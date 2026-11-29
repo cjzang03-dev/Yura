@@ -49,6 +49,7 @@ const _errors = {
   'offline': "I can't reach the internet right now. Check your connection and try again.",
   'blocked': "I can't answer that one, Hiro. Let's talk about something else?",
   'empty': 'Hmm… my mind went blank for a second. Can you say that again?',
+  'region': "Google says its free Gemini brain isn't allowed from this country or network yet. Tell my builder; we'll find another way.",
   'other': 'Something went wrong in my head. Try again in a moment?',
 };
 
@@ -272,11 +273,15 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       busy = false;
       final msg = _errors[e.kind] ?? _errors['other']!;
       chat.add(ChatItem('yura', msg, error: true));
+      // The exact reason, small, so Hiro can screenshot it for fixing.
+      chat.add(ChatItem('note', 'Details: ${e.kind}${e.message.isNotEmpty ? ' · ${e.message.length > 300 ? e.message.substring(0, 300) : e.message}' : ''}', soft: true));
       notifyListeners();
       await say(msg, mood: 'gentle');
     } catch (e) {
       busy = false;
       chat.add(ChatItem('yura', _errors['other']!, error: true));
+      final d = '$e';
+      chat.add(ChatItem('note', 'Details: ${d.length > 300 ? d.substring(0, 300) : d}', soft: true));
       debugPrint('Yura error: $e');
       notifyListeners();
     }

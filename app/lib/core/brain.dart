@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'settings.dart';
 
 class BrainError implements Exception {
-  final String kind; // nokey, badkey, quota, credits, busy, model, offline, blocked, empty, other
+  final String kind; // nokey, badkey, region, quota, credits, busy, model, offline, blocked, empty, other
   final String message;
   BrainError(this.kind, [this.message = '']);
   @override
@@ -78,6 +78,7 @@ Future<String> _gemini(String key, String model, ({String stable, String context
   if (status != 200) {
     final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
     if (status == 429) throw BrainError('quota', msg);
+    if (msg.toLowerCase().contains('location is not supported')) throw BrainError('region', msg);
     if (status == 404) throw BrainError('model', msg);
     if ((status == 400 && msg.toLowerCase().contains('api key')) || status == 403) throw BrainError('badkey', msg);
     if (status >= 500) throw BrainError('busy', msg);
@@ -91,6 +92,19 @@ Future<String> _gemini(String key, String model, ({String stable, String context
     throw BrainError('empty');
   }
   return text;
+}
+
+/// Sends one tiny real message, for the "Test my brain" button.
+/// Returns null when it works, otherwise Google's own explanation.
+Future<String?> testGemini(String key, String model) async {
+  try {
+    await _gemini(key, model, (stable: 'Reply with one word.', context: ''), [(role: 'hiro', text: 'Say hi')]);
+    return null;
+  } on BrainError catch (e) {
+    return '${e.kind}: ${e.message}';
+  } catch (e) {
+    return '$e';
+  }
 }
 
 /// Checks a Gemini key cheaply (lists models; doesn't use the daily message limit).

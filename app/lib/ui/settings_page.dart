@@ -73,6 +73,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _setKey(String which, String key) async {
     key = key.trim();
     if (which == 'gemini') {
+      if (key.isNotEmpty) setState(() => _keyMsg = 'Checking your key with Google…');
       if (key.isNotEmpty && !await checkGeminiKey(key)) {
         setState(() => _keyMsg = "That Gemini key didn't work. Copy it again (no spaces).");
         return;
@@ -82,7 +83,8 @@ class _SettingsPageState extends State<SettingsPage> {
       st.claudeKey = key;
     }
     await s.saveKeys();
-    _keyMsg = key.isEmpty ? 'Key removed.' : 'Key saved ✓';
+    _geminiKey.clear();
+    _keyMsg = key.isEmpty ? 'Key removed.' : 'Key saved ✓ (it stays hidden for safety; the start of it shows above)';
     await _save();
   }
 
@@ -107,7 +109,19 @@ class _SettingsPageState extends State<SettingsPage> {
             }),
             OutlinedButton(onPressed: () => _setKey('gemini', _geminiKey.text), child: const Text('Save')),
           ]),
-          TextButton(onPressed: () => s.launcher.openUrl('https://aistudio.google.com/apikey'), child: const Text('Get a free Gemini key ↗')),
+          Wrap(spacing: 4, children: [
+            TextButton(onPressed: () => s.launcher.openUrl('https://aistudio.google.com/apikey'), child: const Text('Get a free Gemini key ↗')),
+            TextButton(
+                onPressed: st.key.isEmpty
+                    ? null
+                    : () async {
+                        setState(() => _keyMsg = 'Testing my brain…');
+                        final err = await testGemini(st.key, st.model);
+                        setState(() => _keyMsg = err == null ? 'Brain test passed ✓ Gemini is answering.' : 'Brain test failed. Screenshot this for your builder:\n$err');
+                      },
+                child: const Text('Test my brain')),
+          ]),
+          if (_keyMsg.isNotEmpty) _note(_keyMsg),
           _dropdown('Gemini model', st.model, {
             'gemini-2.5-flash': 'gemini-2.5-flash (fast, free)',
             'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite (fastest, free)',
@@ -138,7 +152,6 @@ class _SettingsPageState extends State<SettingsPage> {
               _note('If one brain runs out (limit or credits) and the other has a key, Yura switches by herself.'),
             ],
           ),
-          if (_keyMsg.isNotEmpty) _note(_keyMsg),
         ]),
         _section('🗣️ Voice', [
           _dropdown('Her voice', st.voice, {'': 'Default voice', ...voices}, (v) {
