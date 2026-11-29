@@ -8,15 +8,42 @@ import 'theme.dart';
 class ChatPanel extends StatefulWidget {
   final YuraState s;
   final VoidCallback onSettings;
-  const ChatPanel({super.key, required this.s, required this.onSettings});
+  /// Set when the chat lives in the pull-up sheet on the phone dashboard.
+  final ScrollController? sheet;
+  /// Dragging the top of the sheet (handle and tabs) moves it up or down.
+  final GestureDragUpdateCallback? onHandleDrag;
+  final GestureDragEndCallback? onHandleDragEnd;
+  final VoidCallback? onClose; // back to full-screen Yura
+  final bool autofocus; // open with the keyboard up
+  final ValueNotifier<int>? focusRequest; // bump to put the cursor in the box
+  const ChatPanel({super.key, required this.s, required this.onSettings, this.sheet, this.onHandleDrag, this.onHandleDragEnd, this.onClose, this.autofocus = false, this.focusRequest});
   @override
   State<ChatPanel> createState() => _ChatPanelState();
 }
 
 class _ChatPanelState extends State<ChatPanel> {
   final _input = TextEditingController();
-  final _scroll = ScrollController();
+  final _ownScroll = ScrollController();
+  ScrollController get _scroll => widget.sheet ?? _ownScroll;
   final _task = TextEditingController();
+  final _inputFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // Opened with the keyboard button: put the cursor in the box (keyboard pops up).
+    if (widget.autofocus) WidgetsBinding.instance.addPostFrameCallback((_) => _inputFocus.requestFocus());
+    widget.focusRequest?.addListener(_focus);
+  }
+
+  void _focus() => WidgetsBinding.instance.addPostFrameCallback((_) => _inputFocus.requestFocus());
+
+  @override
+  void dispose() {
+    widget.focusRequest?.removeListener(_focus);
+    _inputFocus.dispose();
+    super.dispose();
+  }
   int _lastCount = 0;
 
   YuraState get s => widget.s;
@@ -51,9 +78,19 @@ class _ChatPanelState extends State<ChatPanel> {
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onVerticalDragUpdate: widget.onHandleDrag,
+          onVerticalDragEnd: widget.onHandleDragEnd,
+          child: Column(children: [
+        if (widget.sheet != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Container(width: 38, height: 4, decoration: BoxDecoration(color: YuraColors.muted.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(9))),
+          ),
         // Header: tabs, status, new chat, settings
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          padding: EdgeInsets.fromLTRB(12, widget.sheet != null ? 4 : 10, 8, widget.sheet != null ? 4 : 10),
           child: Row(children: [
             Container(width: 9, height: 9, decoration: BoxDecoration(color: glow, shape: BoxShape.circle, boxShadow: [BoxShadow(color: glow, blurRadius: 8)])),
             const SizedBox(width: 8),
@@ -65,11 +102,14 @@ class _ChatPanelState extends State<ChatPanel> {
             const Spacer(),
             Text(s.busy ? 'thinking…' : s.listening ? 'listening…' : 'online', style: const TextStyle(color: YuraColors.muted, fontSize: 12.5)),
             IconButton(tooltip: 'New chat', icon: const Icon(Icons.refresh_rounded, size: 20), onPressed: s.newChat),
-            IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined, size: 20), onPressed: widget.onSettings),
+            if (widget.sheet == null) IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined, size: 20), onPressed: widget.onSettings),
+          ]),
+        ),
           ]),
         ),
         const Divider(height: 1, color: YuraColors.line),
         Expanded(child: s.tab == 0 ? _chat(glow) : _today(glow)),
+        if (s.tab == 0) _quick(glow),
         if (s.tab == 0) _inputBar(glow),
       ]),
     );
@@ -130,6 +170,43 @@ class _ChatPanelState extends State<ChatPanel> {
     );
   }
 
+  /// One-tap ideas above the input.
+  Widget _quick(Color glow) {
+    const ideas = [
+      ('📅', 'Plan my day', 'Plan my day'),
+      ('⏰', 'Remind me', 'Remind me '),
+      ('🔥', 'Roast me', 'Roast me'),
+      ('☕', 'Go out', "Let's go somewhere"),
+      ('📚', 'Teach me', 'Teach me something new'),
+    ];
+    return SizedBox(
+      height: 38,
+      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
+        for (final (icon, label, say) in ideas)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ActionChip(
+              label: Text('$icon $label', style: const TextStyle(fontSize: 13)),
+              backgroundColor: YuraColors.field,
+              side: BorderSide(color: glow.withValues(alpha: 0.35)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+              visualDensity: VisualDensity.compact,
+              onPressed: s.busy
+                  ? null
+                  : () {
+                      if (say.endsWith(' ')) {
+                        _input.text = say; // he finishes the sentence
+                        _input.selection = TextSelection.collapsed(offset: say.length);
+                      } else {
+                        s.send(say);
+                      }
+                    },
+            ),
+          ),
+      ]),
+    );
+  }
+
   Widget _inputBar(Color glow) {
     return Padding(
       padding: const EdgeInsets.all(10),
@@ -144,6 +221,7 @@ class _ChatPanelState extends State<ChatPanel> {
         Expanded(
           child: TextField(
             controller: _input,
+            focusNode: _inputFocus,
             onSubmitted: (_) => _send(),
             textInputAction: TextInputAction.send,
             minLines: 1,
@@ -166,7 +244,7 @@ class _ChatPanelState extends State<ChatPanel> {
     final tomorrow = dayKey(DateTime.now().add(const Duration(days: 1)));
     final tasks = s.life.tasks;
     final rems = s.life.reminders;
-    return ListView(padding: const EdgeInsets.all(14), children: [
+    return ListView(controller: widget.sheet, padding: const EdgeInsets.all(14), children: [
       Text(DateFormat('EEEE, MMMM d').format(DateTime.now()), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
       const SizedBox(height: 10),
       Text('📅 Plan', style: TextStyle(color: glow, fontWeight: FontWeight.w600)),

@@ -1,5 +1,7 @@
 // Yura - Your Ultra Reliable Assistant 💜
 import 'package:flutter/material.dart';
+import 'dart:math' show max;
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'app_state.dart';
 import 'core/world.dart';
@@ -33,6 +35,8 @@ class YuraApp extends StatelessWidget {
           title: 'Yura',
           debugShowCheckedModeBanner: false,
           theme: yuraTheme(glow),
+          // Let a mouse drag the chat sheet too (laptop), not only fingers.
+          scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
           home: !s.loaded
               ? const _Splash()
               : (!s.settings.hasBrain && !s.settings.demoSkipped)
@@ -52,9 +56,20 @@ class _Splash extends StatelessWidget {
   Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
-class Home extends StatelessWidget {
+class Home extends StatefulWidget {
   final YuraState s;
   const Home({super.key, required this.s});
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  YuraState get s => widget.s;
+  final _sheet = DraggableScrollableController();
+  double _extent = 0.5; // how much of the screen the chat sheet covers
+  bool _chatOpen = false; // false: full-screen Yura, just talk
+  bool _typing = false; // open the chat with the keyboard up
+  final _focusRequest = ValueNotifier(0); // keyboard button while the chat is open
 
   Future<void> _openSettings(BuildContext context) async {
     if (!await askPin(context, s, 'PIN to open Settings')) return;
@@ -95,16 +110,92 @@ class Home extends StatelessWidget {
                 Positioned(top: 70, right: 18, bottom: 18, width: 390, child: chat),
               ]);
             }
-            return Column(children: [
-              Expanded(
-                flex: 11,
-                child: Stack(fit: StackFit.expand, children: [
-                  Scene(s: s, avatarX: 0.5),
-                  _TopBar(s: s, onSettings: () => _openSettings(context)),
-                  _Talk(s: s, avatarX: 0.5),
-                ]),
+            // Phone: Yura fills the whole screen and you just talk.
+            // The keyboard button (or chat button) pulls up the chat sheet.
+            final h = box.maxHeight;
+            void openChat({bool type = false, int tab = 0}) {
+              setState(() {
+                s.tab = tab;
+                _typing = type;
+                _chatOpen = true;
+                _extent = tab == 1 ? 0.75 : 0.5;
+              });
+            }
+
+            void close() {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() => _chatOpen = false);
+            }
+
+            final topBar = _TopBar(
+              s: s,
+              chatOpen: _chatOpen,
+              onSettings: () => _openSettings(context),
+              onKeyboard: () {
+                if (_chatOpen) {
+                  setState(() => s.tab = 0);
+                  _focusRequest.value++;
+                } else {
+                  openChat(type: true);
+                }
+              },
+              onChat: () => _chatOpen ? close() : openChat(),
+              onToday: () {
+                if (!_chatOpen) return openChat(tab: 1);
+                setState(() => s.tab = s.tab == 1 ? 0 : 1);
+                if (_extent < 0.6) _sheet.animateTo(0.75, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+              },
+            );
+            if (!_chatOpen) {
+              // Just Yura and her room. Tap her (or the mic up top) to talk.
+              return Stack(fit: StackFit.expand, children: [
+                Scene(s: s, avatarX: 0.5),
+                topBar,
+                Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
+              ]);
+            }
+
+            return Stack(fit: StackFit.expand, children: [
+              // Her room grows when the chat is pulled down.
+              Positioned(left: 0, right: 0, top: 0, height: h * max(0.72, 1.14 - _extent), child: Scene(s: s, avatarX: 0.5)),
+              Positioned(left: 0, right: 0, top: h * max(0.72, 1.14 - _extent), bottom: 0, child: const ColoredBox(color: YuraColors.bg)),
+              topBar,
+              if (s.listening) Positioned(left: 0, right: 0, top: 0, bottom: h * _extent - 6, child: _Talk(s: s, avatarX: 0.5)),
+              NotificationListener<DraggableScrollableNotification>(
+                onNotification: (n) {
+                  if ((n.extent - _extent).abs() > 0.01) setState(() => _extent = n.extent);
+                  return false;
+                },
+                child: DraggableScrollableSheet(
+                  controller: _sheet,
+                  initialChildSize: _extent,
+                  minChildSize: 0.12,
+                  maxChildSize: 0.94,
+                  builder: (context, ctl) => SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                      child: ChatPanel(
+                        s: s,
+                        onSettings: () => _openSettings(context),
+                        sheet: ctl,
+                        autofocus: _typing,
+                        focusRequest: _focusRequest,
+                        onClose: close,
+                        onHandleDrag: (d) => _sheet.jumpTo((_sheet.size - d.delta.dy / h).clamp(0.12, 0.94)),
+                        onHandleDragEnd: (d) {
+                          final v = d.velocity.pixelsPerSecond.dy;
+                          final now = _sheet.size;
+                          // Pulled far down (or flicked down from low): back to full-screen Yura.
+                          if (now < 0.3 || (v > 600 && now < 0.45)) return close();
+                          final to = v < -400 ? 0.94 : v > 400 ? 0.5 : (now > 0.72 ? 0.94 : 0.5);
+                          _sheet.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+                        },
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              Expanded(flex: 10, child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 8), child: chat))),
             ]);
           }),
         ),
@@ -115,11 +206,16 @@ class Home extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   final YuraState s;
   final VoidCallback onSettings;
-  const _TopBar({required this.s, required this.onSettings});
+  final VoidCallback? onToday, onKeyboard, onChat;
+  final bool chatOpen;
+  const _TopBar({required this.s, required this.onSettings, this.onToday, this.onKeyboard, this.onChat, this.chatOpen = false});
   @override
   Widget build(BuildContext context) {
     final w = s.weather;
-    final chip = '${Weather.iconFor(s.weatherKind, s.time)}${w.temp != null && s.testWeather.isEmpty ? ' ${w.temp}°' : ''} ${w.city}';
+    final phone = onToday != null;
+    final temp = w.temp != null && s.testWeather.isEmpty ? ' ${w.temp}°' : '';
+    final chip = phone ? '${Weather.iconFor(s.weatherKind, s.time)}$temp' : '${Weather.iconFor(s.weatherKind, s.time)}$temp ${w.city}';
+    final live = s.listening || s.speaking;
     return Positioned(
       top: 0,
       left: 0,
@@ -127,22 +223,85 @@ class _TopBar extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
+          padding: EdgeInsets.fromLTRB(phone ? 12 : 16, 10, 10, 0),
           child: Row(children: [
             Icon(Icons.spa_outlined, color: s.glow, shadows: [Shadow(color: s.glow, blurRadius: 10)]),
+            if (!phone) ...[
+              const SizedBox(width: 8),
+              const Text('Yura', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, shadows: [Shadow(color: Colors.black54, blurRadius: 10)])),
+            ],
             const SizedBox(width: 8),
-            const Text('Yura', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, shadows: [Shadow(color: Colors.black54, blurRadius: 10)])),
-            const SizedBox(width: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(color: YuraColors.glass, borderRadius: BorderRadius.circular(99), border: Border.all(color: YuraColors.line)),
               child: Text(chip, style: const TextStyle(fontSize: 12.5)),
             ),
+            const Spacer(),
+            // Phone: every button lives up here, so nothing covers Yura.
+            if (phone) ...[
+              _RoundButton(
+                icon: live ? Icons.stop_rounded : Icons.mic_rounded,
+                tooltip: live ? 'Stop' : 'Talk',
+                glow: s.glow,
+                active: s.listening,
+                onTap: live ? s.stopAll : s.talk,
+              ),
+              const SizedBox(width: 6),
+              _RoundButton(icon: Icons.keyboard_rounded, tooltip: 'Type', glow: s.glow, onTap: onKeyboard!),
+              const SizedBox(width: 6),
+              _RoundButton(icon: chatOpen ? Icons.keyboard_arrow_down_rounded : Icons.chat_bubble_outline_rounded, tooltip: chatOpen ? 'Hide chat' : 'Chat', glow: s.glow, onTap: onChat!),
+              const SizedBox(width: 6),
+              _RoundButton(icon: Icons.event_note_rounded, tooltip: 'Today', badge: s.life.tasks.where((t) => !t.done).length, glow: s.glow, onTap: onToday!),
+              const SizedBox(width: 6),
+              _RoundButton(icon: Icons.tune_rounded, tooltip: 'Settings', glow: s.glow, onTap: onSettings),
+            ],
           ]),
         ),
       ),
     );
   }
+}
+
+class _RoundButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final int badge;
+  final Color glow;
+  final VoidCallback onTap;
+  final double size = 38;
+  final bool active;
+  const _RoundButton({required this.icon, required this.tooltip, required this.glow, required this.onTap, this.badge = 0, this.active = false});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: active ? glow : YuraColors.glass,
+                shape: BoxShape.circle,
+                border: Border.all(color: active ? glow : YuraColors.line),
+                boxShadow: active ? [BoxShadow(color: glow.withValues(alpha: 0.7), blurRadius: 16)] : null,
+              ),
+              child: Icon(icon, size: size / 2, color: active ? const Color(0xFF120D1F) : YuraColors.text),
+            ),
+            if (badge > 0)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(color: glow, borderRadius: BorderRadius.circular(99)),
+                  child: Text('$badge', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF120D1F))),
+                ),
+              ),
+          ]),
+        ),
+      );
 }
 
 /// Caption and "listening" under Yura.
@@ -158,7 +317,7 @@ class _Talk extends StatelessWidget {
         Positioned(
           left: box.maxWidth * avatarX - width / 2,
           width: width,
-          bottom: 22,
+          bottom: 14,
           child: IgnorePointer(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (s.listening)
@@ -175,7 +334,7 @@ class _Talk extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   constraints: const BoxConstraints(maxHeight: 140),
                   decoration: BoxDecoration(color: YuraColors.glass, borderRadius: BorderRadius.circular(16), border: Border.all(color: YuraColors.line)),
-                  child: Text(s.caption, textAlign: TextAlign.center, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 15.5, height: 1.4)),
+                  child: Text(s.caption, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.35)),
                 ),
               ),
               if (!s.captionOn && !s.listening && !s.speaking && s.chat.where((c) => c.role == 'hiro').isEmpty)

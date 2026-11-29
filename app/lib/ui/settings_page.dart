@@ -47,13 +47,27 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() {});
   }
 
-  Widget _section(String title, List<Widget> children) => Padding(
-        padding: const EdgeInsets.only(top: 22),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: TextStyle(color: s.glow, fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          ...children,
-        ]),
+  /// A folded card: title + a one-line summary; tap to open its options.
+  Widget _section(String title, List<Widget> children, {String summary = ''}) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          decoration: BoxDecoration(color: YuraColors.glass2, borderRadius: BorderRadius.circular(16), border: Border.all(color: YuraColors.line)),
+          clipBehavior: Clip.antiAlias,
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              key: PageStorageKey(title),
+              tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              iconColor: s.glow,
+              collapsedIconColor: YuraColors.muted,
+              title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              subtitle: summary.isEmpty ? null : Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+              children: children,
+            ),
+          ),
+        ),
       );
 
   Widget _note(String t) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t, style: const TextStyle(color: YuraColors.muted, fontSize: 13)));
@@ -103,7 +117,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final voices = {for (final v in s.voiceList) v['name']!: '${v['name']} (${v['locale']})'};
     return Scaffold(
       appBar: AppBar(title: const Text('Settings'), backgroundColor: YuraColors.bg),
-      body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 40), children: [
         _section('🧠 Brain', [
           _dropdown('Which brain', st.brain, const {'gemini': 'Gemini (free)', 'claude': 'Claude (paid, smarter)'}, (v) {
             st.brain = v ?? 'gemini';
@@ -160,7 +174,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _note('If one brain runs out (limit or credits) and the other has a key, Yura switches by herself.'),
             ],
           ),
-        ]),
+        ], summary: "${st.brain == 'claude' ? 'Claude' : 'Gemini'} · ${st.model} · key ${st.key.isEmpty ? 'missing' : '✓'}"),
         _section('🗣️ Voice', [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -229,7 +243,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _save();
             },
           ),
-        ]),
+        ], summary: "${st.realVoice ? 'Real voice · ${st.realVoiceName}' : 'Phone voice'} · hands-free ${st.handsFree ? 'on' : 'off'}"),
         _section('🔥 Personality', [
           _dropdown('Roast level', st.roast, const {'mild': '🌶️ Mild', 'medium': '🌶️🌶️ Medium', 'nomercy': '🌶️🌶️🌶️ No mercy'}, (v) {
             st.roast = v ?? 'medium';
@@ -239,8 +253,8 @@ class _SettingsPageState extends State<SettingsPage> {
             st.glow = v ?? 'purple';
             _save();
           }),
-        ]),
-        _section('🧠 What Yura remembers', [
+        ], summary: 'Roast ${st.roast == 'nomercy' ? 'no mercy' : st.roast} · ${st.glow} glow'),
+        _section('💭 What Yura remembers', [
           _note('She saves lasting things you tell her. You can also say “forget that”.'),
           if (s.life.memories.isEmpty) _note('Nothing yet. Tell Yura about yourself!'),
           for (final (i, m) in s.life.memories.indexed)
@@ -257,7 +271,7 @@ class _SettingsPageState extends State<SettingsPage> {
               },
               child: const Text('Forget everything'),
             ),
-        ]),
+        ], summary: '${s.life.memories.length} things'),
         _section('📇 Contacts', [
           _note('For “message Karma on WhatsApp” or “call Mom”. Include the country code, e.g. +975…'),
           for (final c in st.contacts)
@@ -281,7 +295,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: const Text('Add'),
             ),
           ]),
-        ]),
+        ], summary: '${st.contacts.length} saved'),
         _section('📝 My rules for Yura', [
           _note('She always follows these. You can also just tell her, e.g. “stop using emojis”.'),
           for (final (i, r) in st.rules.indexed)
@@ -302,7 +316,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: const Text('Add'),
             ),
           ]),
-        ]),
+        ], summary: '${st.rules.length} rules'),
         _section("⭐ Yura's wishlist", [
           _note("Things you asked for that she can't do yet. Send this list to get them built."),
           if (st.wishlist.isEmpty) _note('Empty.'),
@@ -319,13 +333,13 @@ class _SettingsPageState extends State<SettingsPage> {
               },
               child: const Text('Copy list'),
             ),
-        ]),
+        ], summary: '${st.wishlist.length} wishes'),
         _section('⏰ Reminders & alarms', [
           _note(isAndroid
               ? 'Reminders ring as real phone alarms, even when Yura is closed. Allow notifications and alarms when asked.'
               : 'Reminders show as notifications while Yura is running.'),
           OutlinedButton(onPressed: () => s.alarms.askPermissions(), child: const Text('Allow notifications & alarms')),
-        ]),
+        ], summary: 'Permissions for alarms that ring'),
         _section('🌦️ Weather & places', [
           Row(children: [
             Expanded(child: TextField(controller: _city, decoration: inputStyle(st.followLocation ? 'City (used when location is off)' : 'City for weather (Thimphu)', glow))),
@@ -402,7 +416,7 @@ class _SettingsPageState extends State<SettingsPage> {
               }),
             ],
           ),
-        ]),
+        ], summary: "${st.followLocation ? 'Follows your location' : (st.city.isEmpty ? 'Thimphu' : st.city)} · effects ${st.fx}"),
         _section('🔐 PIN lock', [
           _note(st.pinHash != null ? 'PIN is on: asked when Yura opens, before Settings and before erasing memories.' : 'No PIN set.'),
           Row(children: [
@@ -441,7 +455,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
           ]),
           if (_pinMsg.isNotEmpty) _note(_pinMsg),
-        ]),
+        ], summary: st.pinHash != null ? 'PIN is on' : 'Off'),
         const SizedBox(height: 20),
         _note('Yura · app v0.1 · your keys, memories and chats stay on this device. Messages go only to the brain you choose.'),
       ]),

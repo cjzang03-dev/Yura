@@ -81,7 +81,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
   } on BrainError catch (e) {
     if (!recoverable.contains(e.kind)) rethrow;
     // Borrow another model (each has its own free limit). A retired model is
-    // replaced for good; a busy one is skipped for 15 minutes.
+    // replaced for good; a busy one is skipped for an hour.
     final others = rankGeminiModels((await _models(settings.key)).where((m) => m != settings.model && m != b).toList());
     for (final next in others.take(4)) {
       try {
@@ -90,7 +90,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
           settings.model = next;
         } else {
           _backup = next;
-          _backupUntil = DateTime.now().add(const Duration(minutes: 15));
+          _backupUntil = DateTime.now().add(const Duration(hours: 1));
         }
         return reply;
       } on BrainError catch (e3) {

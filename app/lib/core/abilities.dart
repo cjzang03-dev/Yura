@@ -94,6 +94,9 @@ final List<Ability> abilities = [
   Ability('memory add', '[[memory add=<a lasting fact about Hiro, short>]]', 'remember something about Hiro', (v, ctx) async {
     final m = await ctx.life.addMemory(v);
     ctx.onLifeChanged();
+    if (m == null && ctx.life.memoryFull) {
+      return Note("🧠 My memory is full (${Life.memoryLimit} things). Open Settings → What Yura remembers and remove old ones, or tell me what to forget.");
+    }
     return m == null ? null : Note('🧠 Remembered: ${m.text}');
   }, raw: true),
   Ability('memory forget', '[[memory forget=<memory number>]]', 'forget one memory', (v, ctx) async {

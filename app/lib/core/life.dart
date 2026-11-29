@@ -64,9 +64,12 @@ class Life {
   /* ---------- memories ---------- */
   List<Memory> get memories => [..._memories]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
+  static const memoryLimit = 300;
+  bool get memoryFull => _memories.length >= memoryLimit;
+
   Future<Memory?> addMemory(String text) async {
     final t = text.trim();
-    if (t.isEmpty || t.length > 240 || _memories.length >= 200) return null;
+    if (t.isEmpty || t.length > 240 || memoryFull) return null;
     if (_memories.any((m) => m.text.toLowerCase() == t.toLowerCase())) return null;
     final m = Memory(newId(), t, DateTime.now().millisecondsSinceEpoch);
     _memories.add(m);

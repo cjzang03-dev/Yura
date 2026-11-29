@@ -9,7 +9,8 @@ import '../core/world.dart';
 class Scene extends StatelessWidget {
   final YuraState s;
   final double avatarX; // 0..1 across the scene
-  const Scene({super.key, required this.s, required this.avatarX});
+  final double lift; // raise Yura (pixels), e.g. above the voice buttons
+  const Scene({super.key, required this.s, required this.avatarX, this.lift = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +66,7 @@ class Scene extends StatelessWidget {
             ),
           ),
         ),
-        Avatar(s: s, avatarX: avatarX, height: size.height * 0.86, width: size.width),
+        Avatar(s: s, avatarX: avatarX, height: size.height * 0.86 - lift, width: size.width, lift: lift),
       ]);
     });
   }
@@ -95,8 +96,8 @@ class _PlaceImage extends StatelessWidget {
 /* ---------------- Yura herself ---------------- */
 class Avatar extends StatefulWidget {
   final YuraState s;
-  final double avatarX, height, width;
-  const Avatar({super.key, required this.s, required this.avatarX, required this.height, required this.width});
+  final double avatarX, height, width, lift;
+  const Avatar({super.key, required this.s, required this.avatarX, required this.height, required this.width, this.lift = 0});
   @override
   State<Avatar> createState() => _AvatarState();
 }
@@ -169,7 +170,7 @@ class _AvatarState extends State<Avatar> with SingleTickerProviderStateMixin {
     final side = min(widget.height, widget.width * 0.95);
     return Positioned(
       left: widget.width * widget.avatarX - side / 2,
-      bottom: 0,
+      bottom: widget.lift,
       width: side,
       height: side,
       child: GestureDetector(
