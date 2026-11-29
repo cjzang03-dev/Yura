@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../core/occasions.dart';
 import '../core/world.dart';
+import 'sway_image.dart';
 
 class _Pose {
   final String asset;
@@ -127,10 +128,21 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
         final Widget view = switch (pose) {
           'walk' => _walking(size, top),
           'standOut' => _standingOut(size, top),
+          'stand' => _standRoom(size, top),
           _ => _whole(_poses[pose]!, size, top),
         };
         return Stack(fit: StackFit.expand, children: [
-          AnimatedSwitcher(duration: const Duration(milliseconds: 800), child: KeyedSubtree(key: ValueKey('$pose-${s.place}'), child: view)),
+          // Pose changes: a soft fade with a slight rise, like she's moving.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 900),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: ScaleTransition(scale: Tween(begin: 0.965, end: 1.0).animate(a), alignment: Alignment.bottomCenter, child: child),
+            ),
+            child: KeyedSubtree(key: ValueKey('$pose-${s.place}'), child: view),
+          ),
           if (night) const IgnorePointer(child: ColoredBox(color: Color(0x30000010))),
           // Her mode colour, glowing a little more while she talks.
           IgnorePointer(
@@ -196,6 +208,53 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
     ]);
   }
 
+  /// Standing in her room: the room picture, with her drawn on top so her
+  /// hair and skirt can move softly.
+  Widget _standRoom(Size size, double top) {
+    final p = _poses['stand']!;
+    final areaH = size.height - top;
+    final centre = alignFor(p.focus, p.w, p.h, size.width, areaH);
+    final scale = max(size.width / p.w, areaH / p.h);
+    final w = p.w * scale, h = p.h * scale;
+    final rect = Rect.fromLTWH((size.width - w) * (centre + 1) / 2, (areaH - h) / 2, w, h);
+    return Stack(fit: StackFit.expand, children: [
+      RepaintBoundary(
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Opacity(opacity: 0.7, child: Image.asset('assets/poses/stand_room.webp', fit: BoxFit.cover, alignment: Alignment(centre, 0))),
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: top,
+        height: areaH,
+        child: ShaderMask(
+          shaderCallback: (r) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
+            stops: [0, 0.07, 0.95, 1],
+          ).createShader(r),
+          blendMode: BlendMode.dstIn,
+          child: ClipRect(
+            child: Stack(children: [
+              Positioned.fromRect(rect: rect, child: Image.asset('assets/poses/stand_room.webp', fit: BoxFit.fill, gaplessPlayback: true)),
+              Positioned.fromRect(
+                rect: rect,
+                child: AnimatedBuilder(
+                  animation: _breath,
+                  builder: (_, child) => Transform.scale(scale: 1 + 0.006 * Curves.easeInOut.transform(_breath.value), alignment: Alignment.bottomCenter, child: child),
+                  child: const SwayImage(asset: 'assets/poses/stand_cut.webp'),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ]);
+  }
+
   /// The place behind her: her room's long floor, or the park/café picture.
   ({String asset, double w, double h, bool darken}) _backdrop() {
     if (s.place == 'room') return (asset: _roomPath.asset, w: _roomPath.w, h: _roomPath.h, darken: false);
@@ -255,7 +314,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
             child: Transform.rotate(angle: sin(t) * 0.006, alignment: Alignment.bottomCenter, child: child),
           );
         },
-        child: Image.asset(_walkCut.asset, fit: BoxFit.fill, gaplessPlayback: true),
+        child: SwayImage(asset: _walkCut.asset, walk: 1, hairSide: 1, phase: _step),
       ),
     ]);
   }
@@ -285,7 +344,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           height: _standCut.h * herScale,
           child: Transform.scale(scale: 1 + 0.006 * Curves.easeInOut.transform(_breath.value), alignment: Alignment.bottomCenter, child: child),
         ),
-        child: Image.asset(_standCut.asset, fit: BoxFit.fill, gaplessPlayback: true),
+        child: SwayImage(asset: _standCut.asset),
       ),
     ]);
   }
