@@ -234,7 +234,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
         location: settings.followLocation ? here.place : '',
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
-      final history = chat.where((c) => c.role != 'note').toList();
+      final history = chat.where((c) => c.role != 'note' && !c.error).toList();
       final turns = history.skip(max(0, history.length - 24)).map((c) => (role: c.role, text: c.text)).toList();
       String raw;
       try {

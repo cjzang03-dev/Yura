@@ -47,6 +47,29 @@ Future<String> think({
 }
 
 /* ---------------- Gemini (free) ---------------- */
+/// Gemini wants the chat to start with Hiro and to take turns (Hiro, Yura,
+/// Hiro…). Her greeting comes first and two of her messages can sit together,
+/// so leading Yura lines are dropped and neighbours from the same side merged.
+List<Map<String, dynamic>> geminiTurns(List<Turn> history) {
+  final out = <Map<String, dynamic>>[];
+  for (final t in history) {
+    final role = t.role == 'hiro' ? 'user' : 'model';
+    if (t.text.trim().isEmpty) continue;
+    if (out.isEmpty && role == 'model') continue;
+    if (out.isNotEmpty && out.last['role'] == role) {
+      out.last['parts'][0]['text'] += '\n${t.text}';
+    } else {
+      out.add({
+        'role': role,
+        'parts': [
+          {'text': t.text}
+        ]
+      });
+    }
+  }
+  return out;
+}
+
 const _geminiBase = 'https://generativelanguage.googleapis.com/v1beta';
 
 Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
@@ -56,15 +79,7 @@ Future<String> _gemini(String key, String model, ({String stable, String context
         {'text': '${system.stable}\n\n${system.context}'}
       ]
     },
-    'contents': [
-      for (final t in history)
-        {
-          'role': t.role == 'hiro' ? 'user' : 'model',
-          'parts': [
-            {'text': t.text}
-          ]
-        }
-    ],
+    'contents': geminiTurns(history),
     'generationConfig': {'temperature': 0.9, 'maxOutputTokens': 2048},
   };
   // Flash models answer faster when they skip deep thinking.

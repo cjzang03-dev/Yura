@@ -47,4 +47,10 @@ void main() {
     expect(offlineReply('what time is it', ctx), contains('4:05 PM'));
     expect(offlineReply('tell me a joke', ctx), contains("I'm offline"));
   });
+
+  test('gemini turns start with Hiro and alternate', () {
+    final t = geminiTurns([(role: 'yura', text: 'Hi!'), (role: 'hiro', text: 'hey'), (role: 'yura', text: 'a'), (role: 'yura', text: 'b'), (role: 'hiro', text: 'ok')]);
+    expect(t.map((x) => x['role']).toList(), ['user', 'model', 'user']);
+    expect(t[1]['parts'][0]['text'], 'a\nb');
+  });
 }
