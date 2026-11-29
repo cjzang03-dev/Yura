@@ -40,6 +40,7 @@ class Settings {
   String city = '';
   double? lat, lon;
   bool routine = true;
+  bool followLocation = true; // use the phone's GPS for weather and "near me"
   // safety
   String? pinHash, pinSalt;
   bool demoSkipped = false;
@@ -51,7 +52,7 @@ class Settings {
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
         'roast': roast, 'glow': glow, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
-        'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine,
+        'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
         'pinHash': pinHash, 'pinSalt': pinSalt, 'demoSkipped': demoSkipped,
       };
 
@@ -77,6 +78,7 @@ class Settings {
     lat = (j['lat'] as num?)?.toDouble();
     lon = (j['lon'] as num?)?.toDouble();
     routine = j['routine'] ?? routine;
+    followLocation = j['followLocation'] ?? followLocation;
     pinHash = j['pinHash'];
     pinSalt = j['pinSalt'];
     demoSkipped = j['demoSkipped'] ?? demoSkipped;

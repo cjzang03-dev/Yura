@@ -209,3 +209,46 @@ String demoReply(String said0, String context) {
   return line('normal', 'tease', here,
       'This is only my demo brain, Hiro, so I know just a few tricks. Try "roast me", "let\'s go for a walk", "open YouTube", "remind me in 1 minute to drink water", or "plan my day". Add your free Gemini key in Settings to talk to the real me!');
 }
+
+/* ---------------- Offline helper (no internet) ---------------- */
+// When the internet is gone, Yura can still do simple things on the phone.
+// `context` is her normal RIGHT NOW block (time, place, plan, reminders).
+String offlineReply(String said0, String context) {
+  final said = said0.toLowerCase().trim();
+  final at = RegExp(r'currently in: ([^.]+)\.').firstMatch(context)?.group(1) ?? '';
+  final here = at.contains('garden') ? 'garden' : at.contains('cafe') ? 'cafe' : 'room';
+  String line(String mood, String text) => '[[mode=normal; mood=$mood; place=$here]]\n$text';
+  const offline = "I'm offline right now, so I can only do simple things";
+
+  final open = RegExp(r'^(?:please )?(?:open|launch|start) (?:the )?(.+?)(?: app)?$').firstMatch(said);
+  if (open != null) return line('neutral', '[[open app=${open.group(1)}]]\nOpening ${open.group(1)}.');
+
+  final remIn = RegExp(r'remind me in (\d+) ?(min|mins|minute|minutes|hour|hours)s? (?:to )?(.+)').firstMatch(said);
+  if (remIn != null) {
+    return line('neutral', '[[remind at=in ${remIn.group(1)} ${remIn.group(2)} | ${remIn.group(3)}]]\nOkay, I\'ll remind you. ($offline, but alarms always work.)');
+  }
+  final remAt = RegExp(r'remind me (?:at|by) (\d{1,2}(?::\d{2})?\s?(?:am|pm)?)(?: (tomorrow|today))? (?:to )?(.+)').firstMatch(said);
+  if (remAt != null) {
+    return line('neutral', '[[remind at=${remAt.group(2) ?? 'today'} ${remAt.group(1)!.replaceAll(' ', '')} | ${remAt.group(3)}]]\nReminder set. Alarms work even offline!');
+  }
+  final add = RegExp(r'(?:add|put) (.+?) (?:to|on|in) (?:my )?(?:plan|list|tasks?|to-?do)(?: for (today|tomorrow))?').firstMatch(said);
+  if (add != null) return line('neutral', '[[task add=${add.group(1)} | ${add.group(2) ?? 'today'}]]\nAdded to your plan.');
+
+  if (RegExp(r"what'?s on my (plan|list)|my plan|my tasks|what do i have").hasMatch(said)) {
+    final plan = RegExp(r"HIRO'S PLAN \(tasks\)\n([\s\S]*?)\n\n").firstMatch(context)?.group(1) ?? '(empty)';
+    final open = plan.split('\n').where((l) => l.contains('[open]')).map((l) => '- ${l.replaceAll(RegExp(r'^\d+\. \[open\] '), '')}').toList();
+    return line('neutral', open.isEmpty ? 'Your plan is empty right now.' : "Here's your plan:\n${open.join('\n')}");
+  }
+  if (RegExp(r'what time|the time|what day|the date|today.?s date').hasMatch(said)) {
+    final t = RegExp(r'Time: ([^.]+)\.').firstMatch(context)?.group(1) ?? '';
+    return line('neutral', "It's $t.");
+  }
+  if (RegExp(r'where am i|my location|which town|which city').hasMatch(said)) {
+    final where = RegExp(r'Hiro is in: ([^\n(]+)').firstMatch(context)?.group(1)?.trim();
+    return line('neutral', where == null ? "I don't know where you are yet. Turn on location for me in Settings." : "You're in $where (from your phone's GPS).");
+  }
+  if (RegExp(r'rest now|^(bye|stop|good ?night)').hasMatch(said)) return line('gentle', 'Okay, resting. Call me when you need me.');
+  if (RegExp(r'^(hi|hey|hello)\b').hasMatch(said)) return line('happy', 'Hi Hiro! $offline: alarms, your plan, opening apps, the time, and where you are.');
+  return line('gentle',
+      "$offline. I can open apps, set reminders, add to your plan, tell you the time and where you are. Everything else needs the internet, so try again when you're back online.");
+}

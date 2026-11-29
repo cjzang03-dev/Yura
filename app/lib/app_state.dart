@@ -9,6 +9,7 @@ import 'core/alarms.dart';
 import 'core/brain.dart';
 import 'core/launcher.dart';
 import 'core/life.dart';
+import 'core/location.dart';
 import 'core/persona.dart';
 import 'core/settings.dart';
 import 'core/util.dart';
@@ -61,6 +62,8 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   final Voice voice = Voice();
   final Alarms alarms = Alarms();
   final Weather weather = Weather();
+  final Here here = Here();
+  bool offline = false;
 
   bool loaded = false;
   bool locked = false;
@@ -123,6 +126,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   Future<void> init() async {
     settings = await SettingsStore.load();
     await life.load();
+    await here.load();
     chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
     mode = modes.contains(await Store.getString('mode')) ? (await Store.getString('mode'))! : 'normal';
     final savedPlace = await Store.getString('place');
@@ -147,6 +151,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       ..add(Timer.periodic(const Duration(minutes: 5), (_) => _routine()))
       ..add(Timer.periodic(const Duration(minutes: 1), (_) => _checkIns()))
       ..add(Timer.periodic(const Duration(minutes: 20), (_) => refreshWeather()))
+      ..add(Timer.periodic(const Duration(minutes: 30), (_) => updateLocation(ask: false)))
       ..add(Timer.periodic(const Duration(minutes: 1), (_) => notifyListeners())); // day/night, clock
     Future.delayed(const Duration(seconds: 4), _routine);
     _checkReminders();
@@ -155,7 +160,12 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   @override
   Future<void> refreshWeather() async {
     try {
-      await weather.refresh(lat: settings.lat, lon: settings.lon, name: settings.city);
+      final useGps = settings.followLocation && here.lat != null;
+      await weather.refresh(
+        lat: useGps ? here.roughLat : settings.lat,
+        lon: useGps ? here.roughLon : settings.lon,
+        name: useGps ? here.town : settings.city,
+      );
     } catch (_) {/* offline: keep last */}
     if (!places[place]!.canVisit(time)) setPlace('room');
     notifyListeners();
@@ -177,8 +187,18 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     notifyListeners();
   }
 
+  /// Refreshes where Hiro is (asks permission the first time).
+  Future<void> updateLocation({bool ask = true}) async {
+    if (!settings.followLocation || !isAndroid) return;
+    if (await here.update(ask: ask)) {
+      await refreshWeather();
+      notifyListeners();
+    }
+  }
+
   void unlock() {
     locked = false;
+    unawaited(updateLocation());
     if (chat.isEmpty || DateTime.now().millisecondsSinceEpoch - chat.last.at > 3 * 3600 * 1000) {
       _addNote(openingLine());
     }
@@ -210,11 +230,21 @@ class YuraState extends ChangeNotifier implements AbilityContext {
         mode: mode,
         life: life,
         device: device,
+        location: settings.followLocation ? here.place : '',
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
       final history = chat.where((c) => c.role != 'note').toList();
       final turns = history.skip(max(0, history.length - 24)).map((c) => (role: c.role, text: c.text)).toList();
-      final raw = await think(settings: settings, system: system, history: turns);
+      String raw;
+      try {
+        raw = await think(settings: settings, system: system, history: turns);
+        offline = false;
+      } on BrainError catch (e) {
+        if (e.kind != 'offline') rethrow;
+        // No internet: her small offline helper handles simple things.
+        offline = true;
+        raw = offlineReply(text, system.context);
+      }
       final reply = parseReply(raw);
       if (reply.mode != null && reply.mode != mode) setMode(reply.mode!);
       if (reply.place != null && reply.place != place) setPlace(reply.place!, hold: true);
@@ -314,14 +344,23 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     partial = '';
     notifyListeners();
     String? problem;
-    final heard = await voice.listen(
-      lang: settings.listen,
-      onPartial: (t) {
-        partial = t;
+    void onPartial(String t) {
+      partial = t;
+      notifyListeners();
+    }
+
+    var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);
+    if (heard.trim().isEmpty && (problem ?? '').contains('network')) {
+      // No internet: try the phone's offline speech recognition once.
+      problem = null;
+      heard = await voice.listen(lang: settings.listen, onDevice: true, onPartial: onPartial, onError: (e) => problem = e);
+      if (heard.trim().isEmpty && problem != null) {
+        _addNote("I'm offline and this phone has no offline speech pack yet, so type to me for now. (Settings → Google → Voice → Offline speech recognition → download English.)");
+        listening = false;
         notifyListeners();
-      },
-      onError: (e) => problem = e,
-    );
+        return;
+      }
+    }
     listening = false;
     partial = '';
     notifyListeners();

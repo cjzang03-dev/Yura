@@ -281,7 +281,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
         _section('🌦️ Weather & places', [
           Row(children: [
-            Expanded(child: TextField(controller: _city, decoration: inputStyle('City for weather (Thimphu)', glow))),
+            Expanded(child: TextField(controller: _city, decoration: inputStyle(st.followLocation ? 'City (used when location is off)' : 'City for weather (Thimphu)', glow))),
             const SizedBox(width: 6),
             OutlinedButton(
               onPressed: () async {
@@ -311,6 +311,24 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ]),
           if (_cityMsg.isNotEmpty) _note(_cityMsg),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Follow my location'),
+            subtitle: Text(
+              s.here.place.isNotEmpty
+                  ? 'Yura knows you\'re in ${s.here.place}. Your exact position stays on the phone; she only gets the town name.'
+                  : 'Use the phone\'s GPS (works offline) for weather and “near me”. Your exact position stays on the phone.',
+              style: const TextStyle(color: YuraColors.muted, fontSize: 12.5),
+            ),
+            value: st.followLocation,
+            onChanged: (v) async {
+              st.followLocation = v;
+              await _save();
+              if (v) await s.updateLocation();
+              await s.refreshWeather();
+              setState(() {});
+            },
+          ),
           _dropdown('Weather effects', st.fx, const {'on': 'On', 'light': 'Light (for slow devices)', 'off': 'Off'}, (v) {
             st.fx = v ?? 'on';
             _save();

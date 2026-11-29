@@ -36,4 +36,15 @@ void main() {
     expect(demoReply('roast me', 'currently in: her room.'), contains('mode=roast'));
     expect(demoReply('remind me in 1 minute to drink water', ''), contains('[[remind at=in 1 minute | drink water]]'));
   });
+
+  test('offline helper handles simple things', () {
+    const ctx = "RIGHT NOW\n- Time: Sunday, November 29, 4:05 PM. Today is 2026-11-29.\n- Hiro is in: Paro, Bhutan (from his phone's location).\n- You are currently in: her room. Places\n\nHIRO'S PLAN (tasks)\n1. [open] Finish pitch (2026-11-29 10:00)\n2. [done] Gym (2026-11-29)\n\nUPCOMING REMINDERS\n(none)";
+    expect(offlineReply('open youtube', ctx), contains('[[open app=youtube]]'));
+    expect(offlineReply('remind me at 5pm to call mom', ctx), contains('[[remind at=today 5pm | call mom]]'));
+    expect(offlineReply("what's on my plan", ctx), contains('- Finish pitch'));
+    expect(offlineReply("what's on my plan", ctx), isNot(contains('Gym')));
+    expect(offlineReply('where am I', ctx), contains('Paro, Bhutan'));
+    expect(offlineReply('what time is it', ctx), contains('4:05 PM'));
+    expect(offlineReply('tell me a joke', ctx), contains("I'm offline"));
+  });
 }

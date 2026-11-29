@@ -35,6 +35,7 @@ class SceneInfo {
   required SceneInfo scene,
   required Life life,
   required String device, // "phone" or "laptop"
+  String location = '', // town from the phone's GPS
 }) {
   String numbered(Iterable<String> items, String empty) {
     final list = items.toList();
@@ -134,7 +135,7 @@ Then the reply text on the next line. Control and action lines are hidden from H
 
   final context = '''RIGHT NOW
 - Time: ${DateFormat('EEEE, MMMM d, h:mm a').format(now)}. Today is ${dayKey(now)}, ${timeKey(now)} (24h). It is ${scene.time == 'day' ? 'daytime' : 'night'}, season: ${scene.season}.
-- Weather: ${w.description}${w.temp != null ? ', ${w.temp}°C' : ''} in ${w.city}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
+${location.isNotEmpty ? '- Hiro is in: $location (from his phone\'s location). Use it for "near me", local time and weather.\n' : ''}- Weather: ${w.description}${w.temp != null ? ', ${w.temp}°C' : ''} in ${w.city}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
 - MODES (current: $mode)
 - You are currently in: ${places[scene.place]?.name ?? scene.place}. Places you can be in right now:
 $placeList

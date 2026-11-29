@@ -109,7 +109,8 @@ class Voice {
   }
 
   /// Listens once. onPartial gets live text; returns the final text ("" if nothing).
-  Future<String> listen({String lang = 'en-US', required ValueChanged<String> onPartial, required void Function(String) onError}) async {
+  /// onDevice: use the phone's offline speech pack (no internet needed).
+  Future<String> listen({String lang = 'en-US', bool onDevice = false, required ValueChanged<String> onPartial, required void Function(String) onError}) async {
     if (!await _ensureStt(onError)) {
       onError('unavailable');
       return '';
@@ -121,6 +122,7 @@ class Voice {
       listenOptions: SpeechListenOptions(
         localeId: lang.replaceAll('-', '_'),
         partialResults: true,
+        onDevice: onDevice,
         cancelOnError: true,
         listenMode: ListenMode.dictation,
         pauseFor: const Duration(seconds: 3),
