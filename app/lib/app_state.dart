@@ -238,7 +238,9 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       final turns = history.skip(max(0, history.length - 24)).map((c) => (role: c.role, text: c.text)).toList();
       String raw;
       try {
+        final model = settings.model;
         raw = await think(settings: settings, system: system, history: turns);
+        if (settings.model != model) unawaited(saveSettings()); // she switched to a newer model
         offline = false;
       } on BrainError catch (e) {
         if (e.kind != 'offline') rethrow;

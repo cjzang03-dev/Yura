@@ -61,4 +61,10 @@ void main() {
       expect(b['generationConfig'].containsKey('thinkingConfig'), m.contains('flash'));
     }
   });
+
+  test('picks the newest flash model', () {
+    expect(pickGeminiModel(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash-preview-tts']), 'gemini-3-flash-preview');
+    expect(pickGeminiModel(['gemini-2.5-pro']), 'gemini-2.5-pro');
+    expect(pickGeminiModel([]), null);
+  });
 }

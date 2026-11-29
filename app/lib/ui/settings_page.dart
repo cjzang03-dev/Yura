@@ -32,7 +32,14 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     _city.text = st.city;
     s.loadVoices();
+    if (st.key.isNotEmpty) {
+      listGeminiModels(st.key).then((m) {
+        if (mounted) setState(() => _models = m);
+      });
+    }
   }
+
+  List<String> _models = [];
 
   Future<void> _save() async {
     await s.saveSettings();
@@ -116,17 +123,16 @@ class _SettingsPageState extends State<SettingsPage> {
                     ? null
                     : () async {
                         setState(() => _keyMsg = 'Testing my brain…');
-                        final err = await testGemini(st.key, st.model);
-                        setState(() => _keyMsg = err == null ? 'Brain test passed ✓ Gemini is answering.' : 'Brain test failed. Screenshot this for your builder:\n$err');
+                        final err = await testGemini(st);
+                        await s.saveSettings();
+                        setState(() => _keyMsg = err == null ? 'Brain test passed ✓ Gemini (${st.model}) is answering.' : 'Brain test failed. Screenshot this for your builder:\n$err');
                       },
                 child: const Text('Test my brain')),
           ]),
           if (_keyMsg.isNotEmpty) _note(_keyMsg),
           _dropdown('Gemini model', st.model, {
-            'gemini-2.5-flash': 'gemini-2.5-flash (fast, free)',
-            'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite (fastest, free)',
-            'gemini-2.5-pro': 'gemini-2.5-pro (smarter, low free limit)',
-            if (!['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].contains(st.model)) st.model: st.model,
+            st.model: st.model,
+            for (final m in _models) m: m.contains('pro') ? '$m (smarter, small free limit)' : m.contains('lite') ? '$m (fastest)' : m,
           }, (v) {
             st.model = v ?? st.model;
             _save();

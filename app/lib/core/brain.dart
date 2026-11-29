@@ -37,7 +37,7 @@ Future<String> think({
     try {
       return b == 'claude'
           ? await _claude(settings.claudeKey, settings.claudeModel, settings.effort, system, history)
-          : await _gemini(settings.key, settings.model, system, history);
+          : await _geminiAuto(settings, system, history);
     } on BrainError catch (e) {
       first ??= e;
       if (!const ['quota', 'credits', 'busy', 'badkey', 'model'].contains(e.kind)) rethrow;
@@ -47,6 +47,67 @@ Future<String> think({
 }
 
 /* ---------------- Gemini (free) ---------------- */
+/// Google retires models often. If the chosen one is gone, Yura asks Google
+/// which models this key can use, picks the best free one, and remembers it.
+/// (The caller saves settings when settings.model changed.)
+Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history) async {
+  try {
+    return await _gemini(settings.key, settings.model, system, history);
+  } on BrainError catch (e) {
+    if (e.kind != 'model') rethrow;
+    final ids = await listGeminiModels(settings.key);
+    final next = pickGeminiModel(ids.where((m) => m != settings.model).toList());
+    if (next == null) rethrow;
+    final reply = await _gemini(settings.key, next, system, history);
+    settings.model = next;
+    return reply;
+  }
+}
+
+/// Models this key may chat with (ids like "gemini-3-flash").
+Future<List<String>> listGeminiModels(String key) async {
+  final out = <String>[];
+  String? page;
+  try {
+    for (var i = 0; i < 5; i++) {
+      final res = await http
+          .get(Uri.parse('$_geminiBase/models?pageSize=100${page != null ? '&pageToken=$page' : ''}'), headers: {'x-goog-api-key': key})
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) break;
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      for (final m in (j['models'] as List? ?? const [])) {
+        final name = '${m['name']}'.replaceFirst('models/', '');
+        final methods = (m['supportedGenerationMethods'] as List? ?? const []).map((x) => '$x');
+        if (methods.contains('generateContent') && isChatModel(name)) out.add(name);
+      }
+      page = j['nextPageToken'] as String?;
+      if (page == null || page.isEmpty) break;
+    }
+  } catch (_) {}
+  return out;
+}
+
+bool isChatModel(String id) =>
+    id.startsWith('gemini-') && !RegExp(r'tts|image|embed|live|audio|robotics|computer|native|aqa|learnlm|thinking-exp|customtools').hasMatch(id);
+
+/// Best everyday model: the newest "flash" (fast and the most generous free limit).
+String? pickGeminiModel(List<String> ids) {
+  double score(String id) {
+    final v = double.tryParse(RegExp(r'gemini-(\d+(?:\.\d+)?)').firstMatch(id)?.group(1) ?? '') ?? 0;
+    var s = v * 10;
+    if (id.contains('flash')) s += 50;
+    if (id.contains('lite')) s -= 30;
+    if (id.contains('pro')) s -= 10; // smarter but a much smaller free limit
+    if (id.contains('preview') || id.contains('exp')) s -= 3;
+    if (RegExp(r'-\d{3}$|-\d{2}-\d{4}$|-\d{2}-\d{2}$').hasMatch(id)) s -= 1; // dated copies
+    if (id.endsWith('-latest')) s -= 2;
+    return s;
+  }
+
+  final list = ids.where(isChatModel).toList()..sort((a, b) => score(b).compareTo(score(a)));
+  return list.firstOrNull;
+}
+
 /// Gemini wants the chat to start with Hiro and to take turns (Hiro, Yura,
 /// Hiro…). Her greeting comes first and two of her messages can sit together,
 /// so leading Yura lines are dropped and neighbours from the same side merged.
@@ -84,7 +145,11 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
     'generationConfig': <String, dynamic>{'temperature': 0.9, 'maxOutputTokens': 2048},
   };
   // Flash models answer faster when they skip deep thinking.
-  if (model.contains('flash')) body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingBudget': 0};
+  if (model.contains('gemini-2.5-flash')) {
+    body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingBudget': 0};
+  } else if (model.contains('flash') && !model.contains('gemini-2')) {
+    body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingLevel': 'low'};
+  }
   return body;
 }
 
@@ -117,9 +182,9 @@ Future<String> _gemini(String key, String model, ({String stable, String context
 
 /// Sends one tiny real message, for the "Test my brain" button.
 /// Returns null when it works, otherwise Google's own explanation.
-Future<String?> testGemini(String key, String model) async {
+Future<String?> testGemini(Settings settings) async {
   try {
-    await _gemini(key, model, (stable: 'Reply with one word.', context: ''), [(role: 'hiro', text: 'Say hi')]);
+    await _geminiAuto(settings, (stable: 'Reply with one word.', context: ''), [(role: 'hiro', text: 'Say hi')]);
     return null;
   } on BrainError catch (e) {
     return '${e.kind}: ${e.message}';
