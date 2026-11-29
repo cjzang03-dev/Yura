@@ -140,6 +140,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       notifyListeners();
     };
     await voice.init();
+    unawaited(launcher.installedApps()); // get the app list ready so "open X" is instant
     await alarms.init();
     // Re-arm alarms (the phone keeps them, but this covers app updates).
     for (final r in life.reminders) {
@@ -227,6 +228,23 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     chat.add(ChatItem('hiro', text));
     _saveChat();
     notifyListeners();
+    // Fast lane: "open Insta" opens straight away, without waiting for her brain.
+    final quickApp = isAndroid ? openRequest(text) : null;
+    if (quickApp != null) {
+      final r = await launcher.openApp(quickApp);
+      if (r.error == null && r.url == null) {
+        final name = r.label.replaceFirst('Opened ', '');
+        final lines = ['Opening $name!', 'There you go, $name.', '$name, coming up.', 'Here\'s $name, Hiro.', 'Done. $name is open.'];
+        final line = lines[Random().nextInt(lines.length)];
+        chat.add(ChatItem('yura', line));
+        chat.add(ChatItem('note', '📲 Opened $name'));
+        _saveChat();
+        busy = false;
+        notifyListeners();
+        await say(line, mood: 'happy');
+        return;
+      }
+    }
     try {
       final system = buildPersona(
         settings: settings,
