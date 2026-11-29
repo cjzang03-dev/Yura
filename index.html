@@ -106,6 +106,7 @@
       </select>
     </label>
     <label class="check"><input type="checkbox" id="sCaptions"> Show captions under Yura</label>
+    <label class="check"><input type="checkbox" id="sVoiceout"> Speak out loud</label>
 
     <h3>🔥 Personality</h3>
     <label>Roast level
@@ -115,6 +116,16 @@
         <option value="nomercy">🌶️🌶️🌶️ No mercy</option>
       </select>
     </label>
+
+    <h3>📝 My rules for Yura</h3>
+    <p class="note">She follows these always. You can also just tell her, e.g. “Yura, stop using emojis”.</p>
+    <ul class="list" id="rulesList"></ul>
+    <span class="row"><input id="newRule" placeholder="Add a rule, e.g. Call me Chief"><button type="button" class="textbtn" id="addRule">Add</button></span>
+
+    <h3>⭐ Yura's wishlist</h3>
+    <p class="note">Things you asked for that she can't do yet. Send this list to get them built.</p>
+    <ul class="list" id="wishList"></ul>
+    <span class="row"><button type="button" class="textbtn" id="copyWishes">Copy list</button></span>
 
     <h3>🌦️ Weather & places</h3>
     <label>Location for weather

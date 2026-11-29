@@ -42,6 +42,9 @@ export function initOrb({ talk }) {
     // Mirror Yura's state into the orb window.
     const sync = () => {
       doc.documentElement.dataset.mode = document.documentElement.dataset.mode;
+      const css = getComputedStyle(document.documentElement);
+      doc.documentElement.style.setProperty("--glow", css.getPropertyValue("--glow"));
+      doc.documentElement.style.setProperty("--glow-soft", css.getPropertyValue("--glow-soft"));
       doc.body.classList.toggle("speaking", document.body.classList.contains("speaking"));
       doc.body.classList.toggle("listening", document.body.classList.contains("listening"));
       const cap = document.getElementById("caption");
@@ -49,7 +52,7 @@ export function initOrb({ talk }) {
     };
     const obs = new MutationObserver(sync);
     obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "style"] });
     obs.observe(document.getElementById("caption"), { attributes: true, childList: true, characterData: true, subtree: true });
     sync();
     document.body.classList.add("orb-out");

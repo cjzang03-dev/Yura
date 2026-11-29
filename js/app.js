@@ -15,7 +15,22 @@ const HISTORY_KEPT = 80; // messages kept on this device
 const DEFAULTS = {
   key: "", model: DEFAULT_MODEL, voice: "", rate: 1, pitch: 1.1, listen: "en-US",
   captions: true, roast: "medium", fx: "on", city: "", lat: null, lon: null,
+  voiceout: true, rules: [], wishlist: [], glow: "purple",
 };
+
+// Her normal-mode glow colours: [colour, soft glow]
+const GLOWS = {
+  purple: ["#a66bff", "rgba(166,107,255,.38)"], pink: ["#ff6fb5", "rgba(255,111,181,.36)"],
+  red: ["#ff5a6a", "rgba(255,90,106,.34)"], blue: ["#5b8cff", "rgba(91,140,255,.36)"],
+  cyan: ["#3fd6e8", "rgba(63,214,232,.32)"], green: ["#4ee08a", "rgba(78,224,138,.32)"],
+  gold: ["#f5c14b", "rgba(245,193,75,.34)"], white: ["#e8e6f5", "rgba(232,230,245,.3)"],
+};
+function applyGlow() {
+  const [c, soft] = GLOWS[settings.glow] || GLOWS.purple;
+  const st = document.documentElement.style;
+  st.setProperty("--glow-normal", c);
+  st.setProperty("--glow-normal-soft", soft);
+}
 let settings = { ...DEFAULTS, ...store.get("settings", {}) };
 const saveSettings = () => store.set("settings", settings);
 
@@ -83,7 +98,7 @@ function greet() {
   const hi = h < 5 ? "Still awake, Hiro? Hmph… I'm here." :
     h < 12 ? "Good morning, Hiro! 💜" : h < 17 ? "Good afternoon, Hiro! 💜" : "Good evening, Hiro! 💜";
   if (!settings.key && globalThis.YURA_DEMO) {
-    addBubble("yura", `${hi} This is my **preview**, so I only know a few tricks. Try typing or saying **"roast me"**, **"let's go for a walk"**, **"let's get coffee"**, **"teach me marketing"**, or **"let's talk business"**. Paste your Gemini key in ⚙️ Settings to talk to the real me.`);
+    addBubble("yura", `${hi} This is my **preview**, so I only know a few tricks. Try typing or saying **"roast me"**, **"let's go for a walk"**, **"let's get coffee"**, **"talk slower"**, **"call me Chief"**, **"teach me marketing"**, or **"open Spotify"**. Paste your Gemini key in ⚙️ Settings to talk to the real me.`);
     return;
   }
   addBubble("yura", settings.key
@@ -141,7 +156,9 @@ async function send(text) {
     const reply = parseReply(raw);
     if (reply.mode && reply.mode !== mode) setMode(reply.mode);
     if (reply.place) setPlace(reply.place);
+    const changes = await applyActions(reply.actions);
     typing.innerHTML = renderText(reply.text);
+    for (const c of changes) addBubble("yura", c, "note");
     remember("yura", reply.text);
     $("msgs").scrollTop = $("msgs").scrollHeight;
     if (reply.mood === "happy" || reply.mood === "laugh") smile(reply.mood === "laugh" ? 2200 : 1400);
@@ -165,6 +182,7 @@ async function say(text, mood) {
   if (mode === "dnd") return;
   let spoken = voice.speakable(text);
   if (!spoken) return;
+  if (!settings.voiceout) { showCaption(spoken); hideCaption(Math.min(9000, 2500 + spoken.length * 45)); return; }
   if (spoken.length > 420) {
     const first = (spoken.match(/[^.!?]+[.!?]+/g) || [spoken]).slice(0, 2).join(" ");
     spoken = `${first} The rest is in the chat, Hiro.`;
@@ -172,6 +190,72 @@ async function say(text, mood) {
   showCaption(spoken);
   await voice.speak(spoken, { voiceName: settings.voice, rate: settings.rate, pitch: settings.pitch, mood });
   hideCaption();
+}
+
+/* ---------- Yura changing herself ---------- */
+const clamp = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
+const onOff = (v) => /^(on|yes|true)$/i.test(v);
+
+// Carries out the [[set …]] [[rule …]] [[wish …]] lines from her reply.
+// Returns short notes shown in the chat, so Hiro always sees what changed.
+async function applyActions(actions) {
+  const notes = [];
+  for (const { kind, key, value } of actions.slice(0, 6)) {
+    const v = value.toLowerCase();
+    if (kind === "set") {
+      if (key === "speed") {
+        settings.rate = v === "normal" ? 1 : clamp(settings.rate + (v === "faster" ? 0.1 : -0.1), 0.7, 1.3);
+        notes.push(`⚙️ Voice speed → ${settings.rate}`);
+      } else if (key === "pitch") {
+        settings.pitch = v === "normal" ? 1.1 : clamp(settings.pitch + (v === "higher" ? 0.1 : -0.1), 0.7, 1.5);
+        notes.push(`⚙️ Voice pitch → ${settings.pitch}`);
+      } else if (key === "voice") {
+        const list = voice.voices();
+        if (list.length) {
+          const cur = voice.pickVoice(settings.voice);
+          const i = list.findIndex((x) => x.name === cur?.name);
+          settings.voice = list[(i + 1) % list.length].name;
+          notes.push(`⚙️ Voice → ${settings.voice}`);
+        } else notes.push("⚙️ No other voices on this device");
+      } else if (key === "captions") {
+        settings.captions = onOff(v); notes.push(`⚙️ Captions ${settings.captions ? "on" : "off"}`);
+      } else if (key === "voiceout") {
+        settings.voiceout = onOff(v); notes.push(`⚙️ Speaking out loud ${settings.voiceout ? "on" : "off"}`);
+      } else if (key === "roast" && ["mild", "medium", "nomercy"].includes(v)) {
+        settings.roast = v; notes.push(`⚙️ Roast level → ${{ mild: "mild 🌶️", medium: "medium 🌶️🌶️", nomercy: "no mercy 🌶️🌶️🌶️" }[v]}`);
+      } else if (key === "effects" && ["on", "light", "off"].includes(v)) {
+        settings.fx = v; saveSettings(); refreshScene(); notes.push(`⚙️ Weather effects → ${v}`);
+      } else if (key === "glow" && GLOWS[v]) {
+        settings.glow = v; applyGlow(); notes.push(`⚙️ Glow colour → ${v}`);
+      } else if (key === "city") {
+        try {
+          const loc = await findCity(value);
+          Object.assign(settings, { city: loc.city, lat: loc.lat, lon: loc.lon });
+          saveSettings(); refreshScene();
+          notes.push(`⚙️ Weather city → ${loc.city}`);
+        } catch { notes.push(`⚙️ Couldn't find "${value}"`); }
+      }
+    } else if (kind === "rule") {
+      settings.rules = settings.rules || [];
+      if (key === "add" && value.length <= 200 && settings.rules.length < 30) {
+        settings.rules.push(value); notes.push(`📝 New rule: ${value}`);
+      } else if (key === "remove") {
+        const n = parseInt(value, 10) - 1;
+        if (settings.rules[n]) notes.push(`🗑️ Rule removed: ${settings.rules.splice(n, 1)[0]}`);
+      }
+    } else if (kind === "wish") {
+      settings.wishlist = settings.wishlist || [];
+      if (key === "add" && value.length <= 200 && settings.wishlist.length < 50) {
+        settings.wishlist.push(value); notes.push(`⭐ Added to wishlist: ${value}`);
+      } else if (key === "remove") {
+        const n = parseInt(value, 10) - 1;
+        if (settings.wishlist[n]) notes.push(`🗑️ Wish removed: ${settings.wishlist.splice(n, 1)[0]}`);
+      }
+    }
+  }
+  saveSettings();
+  if ($("settings").open) openSettings();
+  return notes;
 }
 
 /* ---------- listening ---------- */
@@ -226,8 +310,26 @@ function openSettings() {
   $("sRoast").value = settings.roast;
   $("sFx").value = settings.fx;
   $("sCity").value = settings.city;
+  $("sVoiceout").checked = settings.voiceout;
+  renderList("rulesList", settings.rules, "rules", "No rules yet. Ask Yura, e.g. “call me Chief”.");
+  renderList("wishList", settings.wishlist, "wishlist", "Empty. When Yura can't do something, she can add it here.");
   fillVoices();
   if (!$("settings").open) $("settings").showModal();
+}
+
+function renderList(id, items = [], key, empty) {
+  const ul = $(id);
+  ul.innerHTML = "";
+  if (!items.length) { ul.innerHTML = `<li class="empty">${empty}</li>`; return; }
+  items.forEach((text, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${i + 1}. ${escapeHtml(text)}</span>`;
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "textbtn"; del.textContent = "Delete";
+    del.onclick = () => { settings[key].splice(i, 1); saveSettings(); openSettings(); };
+    li.appendChild(del);
+    ul.appendChild(li);
+  });
 }
 
 function bindSettings() {
@@ -240,6 +342,19 @@ function bindSettings() {
   on("sPitch", "input", (e) => { settings.pitch = +e.target.value; saveSettings(); });
   on("sListen", "change", (e) => { settings.listen = e.target.value; saveSettings(); });
   on("sCaptions", "change", (e) => { settings.captions = e.target.checked; saveSettings(); });
+  on("sVoiceout", "change", (e) => { settings.voiceout = e.target.checked; saveSettings(); });
+  on("addRule", "click", () => {
+    const t = $("newRule").value.trim();
+    if (!t) return;
+    settings.rules = [...(settings.rules || []), t.slice(0, 200)];
+    $("newRule").value = ""; saveSettings(); openSettings();
+  });
+  on("copyWishes", "click", async () => {
+    const text = (settings.wishlist || []).map((w, i) => `${i + 1}. ${w}`).join("\n") || "(empty)";
+    try { await navigator.clipboard.writeText(text); $("copyWishes").textContent = "Copied!"; }
+    catch { $("copyWishes").textContent = "Couldn't copy"; }
+    setTimeout(() => { $("copyWishes").textContent = "Copy list"; }, 1500);
+  });
   on("sRoast", "change", (e) => { settings.roast = e.target.value; saveSettings(); });
   on("sFx", "change", (e) => { settings.fx = e.target.value; saveSettings(); refreshScene(); });
   on("testVoice", "click", () => {
@@ -286,6 +401,7 @@ function renderChatIfEmpty() { if (!chat.length) renderChat(); }
 
 /* ---------- start ---------- */
 function start() {
+  applyGlow();
   initScene();
   startBlinking();
   setMode(mode);

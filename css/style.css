@@ -1,6 +1,8 @@
 :root{
   --bg:#07060d; --glass:rgba(16,13,28,.72); --glass2:rgba(30,25,48,.78); --line:rgba(255,255,255,.09);
-  --text:#efecf8; --muted:#a59fc0; --glow:#a66bff; --glow-soft:rgba(166,107,255,.38);
+  --text:#efecf8; --muted:#a59fc0;
+  --glow-normal:#a66bff; --glow-normal-soft:rgba(166,107,255,.38);
+  --glow:var(--glow-normal); --glow-soft:var(--glow-normal-soft);
   --avatar-x:38%; --chat-w:380px;
 }
 :root[data-mode="teacher"]{--glow:#4da3ff;--glow-soft:rgba(77,163,255,.38)}
@@ -112,6 +114,10 @@ body.listening .mic{border-color:var(--glow);box-shadow:0 0 14px var(--glow-soft
 .sheet details{font-size:13px;color:var(--muted)}
 .sheet summary{cursor:pointer;margin-bottom:8px}
 .note{margin:0;font-size:12.5px;color:var(--muted)}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.list li{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.list li .textbtn{margin:0;flex:none}
+.list li.empty{color:var(--muted);font-size:13px;justify-content:flex-start}
 .note a{color:var(--glow)}
 .small{margin-top:10px;font-size:11.5px}
 

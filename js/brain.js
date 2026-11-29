@@ -81,6 +81,21 @@ function demoReply(system, history) {
   const here = system.match(/currently in: ([^.]+)\./)?.[1] || "";
   const at = here.includes("garden") ? "garden" : here.includes("cafe") ? "cafe" : "room";
 
+  const callMe = said.match(/call me ([\w\s]{1,20}?)(?:[.!,]|$)/);
+  if (callMe) { const n = callMe[1].trim().replace(/^\w/, (c) => c.toUpperCase()); return line(current, "happy", at, `[[rule add=Call Hiro "${n}" instead of Hiro or Boss]]\nFine, fine… ${n} it is. Hmph, it suits you. 💜`); }
+  const glow = said.match(/glow (purple|pink|red|blue|cyan|green|gold|white)/);
+  if (glow) return line("normal", "happy", at, `[[set glow=${glow[1]}]]\nOoh, ${glow[1]}! How do I look, Hiro?`);
+  if (/slower/.test(said)) return line(current, "gentle", at, "[[set speed=slower]]\nOkay… slowing… down. Better, Hiro?");
+  if (/faster|speed up/.test(said)) return line(current, "happy", at, "[[set speed=faster]]\nFaster? Okay! Try to keep up, Hiro!");
+  if (/deeper|lower/.test(said)) return line(current, "neutral", at, "[[set pitch=lower]]\nLike this? A little more serious now.");
+  if (/higher|cuter/.test(said)) return line(current, "happy", at, "[[set pitch=higher]]\nHow about this? Cuter, right?");
+  if (/(different|another|change your) voice/.test(said)) return line(current, "neutral", at, "[[set voice=next]]\nNew voice! Do you like this one, or should I try another?");
+  if (/captions? off|no captions/.test(said)) return line(current, "neutral", at, "[[set captions=off]]\nCaptions off. Just listen to me then. 😌");
+  if (/captions? on/.test(said)) return line(current, "neutral", at, "[[set captions=on]]\nCaptions are back on.");
+  if (/emoji/.test(said)) return line(current, "neutral", at, "[[rule add=Never use emojis]]\nOkay. No more emojis from now on.");
+  if (/no mercy/.test(said)) return line("roast", "laugh", at, "[[set roast=nomercy]]\nNo mercy? You asked for it, Hiro. Your to-do list has been \"almost done\" since last month.");
+  if (/go easy|be nice/.test(said)) return line(current, "gentle", at, "[[set roast=mild]]\nOkay, okay, I'll go easy on you. Gently.");
+  if (/open|spotify|alarm|remind|send|whatsapp|learn to/.test(said)) return line(current, "tease", at, "[[wish add=" + said.replace(/[\[\]]/g, "").slice(0, 80) + "]]\nHmph, I can't do that yet, Hiro. But I've added it to my wishlist so it can be built for me later!");
   if (/roast/.test(said)) return line("roast", "laugh", at, "Roast you? Hiro, you opened YouTube \"for research\" six times today. Your business will be the best-informed one in Bhutan. Eventually. 😏");
   if (/coffee|cafe|café/.test(said)) return places.includes("cafe")
     ? line("normal", "happy", "cafe", "Coffee date? Fine… but you're paying, Hiro. ☕ Look, you can see the dzong from here.")
@@ -95,5 +110,5 @@ function demoReply(system, history) {
   if (/disturb|busy|focus/.test(said)) return line("dnd", "neutral", at, "Okay. I'll stay quiet.");
   if (/normal|stop|enough/.test(said)) return line("normal", "happy", at, "Back to normal! So, what's up, Hiro?");
   if (/who are you|your name|about you/.test(said)) return line(current, "happy", at, "I'm Yura, your Ultra Reliable Assistant! Born 01/01/2000, living in your devices. Kind, smart… and only a tiny bit tsundere. Hmph.");
-  return line(current, "tease", at, "This is only my preview brain, Hiro, so I know just a few tricks. Try: \"roast me\", \"let's go for a walk\", \"let's get coffee\", \"teach me marketing\", or \"let's talk business\". Paste your Gemini key in Settings to talk to the real me!");
+  return line(current, "tease", at, "This is only my preview brain, Hiro, so I know just a few tricks. Try: \"roast me\", \"let's go for a walk\", \"talk slower\", \"call me Chief\", \"teach me marketing\", or \"open Spotify\". Paste your Gemini key in Settings to talk to the real me!");
 }

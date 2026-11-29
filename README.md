@@ -14,6 +14,9 @@ She talks and listens, blinks and breathes, lights up in her mode's colour, and 
 - **Voice:** she speaks with a free American English voice, with her tone changing by mood. You talk by tapping her, pressing **Space**, or using the 🎤 button.
 - **Personality:** kind, a little tsundere, medium roasts, calls you Hiro or Boss, talks about work only when you bring it up
 - **Modes by colour:** 💜 normal, 💙 teacher, 💛 business, 💚 translator, 🧡 roast, grey do-not-disturb. You switch by just asking her.
+- **She changes herself when you ask:** "talk slower", "make your voice deeper", "try another voice", "turn off captions", "don't talk out loud", "roast me with no mercy", "turn off the weather effects", "I'm in Paro now", "glow pink". A note in the chat shows each change.
+- **Your personal rules:** "call me Chief", "no emojis", "keep answers short". She follows them always. See and delete them in Settings.
+- **Wishlist:** when she can't do something, she adds it to her wishlist (Settings → Copy list) so it can be built later.
 - **Floating orb** (Chrome/Edge on computers): the ⤢ button shrinks her into an always-on-top orb
 - **Installable** on laptop and phone, and opens fast
 - **Private:** your key, settings and chat stay on your device. Messages go only to the brain (Gemini).
