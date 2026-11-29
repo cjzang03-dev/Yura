@@ -1,6 +1,7 @@
 import { initScene, setTest, setPlace, placeForMode, sceneState, findCity, refreshScene } from "./scene.js";
 import { startBlinking, smile } from "./avatar.js";
-import { think, listModels, BrainError, DEFAULT_MODEL } from "./brain.js";
+import { think, listModels, BrainError, DEFAULT_MODEL, CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from "./brain.js";
+import { runAbilities, applyGlow } from "./abilities.js";
 import { buildPersona, parseReply } from "./persona.js";
 import * as voice from "./voice.js";
 import { store } from "./store.js";
@@ -16,21 +17,10 @@ const DEFAULTS = {
   key: "", model: DEFAULT_MODEL, voice: "", rate: 1, pitch: 1.1, listen: "en-US",
   captions: true, roast: "medium", fx: "on", city: "", lat: null, lon: null,
   voiceout: true, rules: [], wishlist: [], glow: "purple",
+  brain: "gemini", claudeKey: "", claudeModel: DEFAULT_CLAUDE_MODEL, effort: "low",
 };
 
-// Her normal-mode glow colours: [colour, soft glow]
-const GLOWS = {
-  purple: ["#a66bff", "rgba(166,107,255,.38)"], pink: ["#ff6fb5", "rgba(255,111,181,.36)"],
-  red: ["#ff5a6a", "rgba(255,90,106,.34)"], blue: ["#5b8cff", "rgba(91,140,255,.36)"],
-  cyan: ["#3fd6e8", "rgba(63,214,232,.32)"], green: ["#4ee08a", "rgba(78,224,138,.32)"],
-  gold: ["#f5c14b", "rgba(245,193,75,.34)"], white: ["#e8e6f5", "rgba(232,230,245,.3)"],
-};
-function applyGlow() {
-  const [c, soft] = GLOWS[settings.glow] || GLOWS.purple;
-  const st = document.documentElement.style;
-  st.setProperty("--glow-normal", c);
-  st.setProperty("--glow-normal-soft", soft);
-}
+
 let settings = { ...DEFAULTS, ...store.get("settings", {}) };
 const saveSettings = () => store.set("settings", settings);
 
@@ -97,11 +87,12 @@ function greet() {
   const h = new Date().getHours();
   const hi = h < 5 ? "Still awake, Hiro? Hmph… I'm here." :
     h < 12 ? "Good morning, Hiro! 💜" : h < 17 ? "Good afternoon, Hiro! 💜" : "Good evening, Hiro! 💜";
-  if (!settings.key && globalThis.YURA_DEMO) {
+  const hasBrain = settings.key || settings.claudeKey;
+  if (!hasBrain && globalThis.YURA_DEMO) {
     addBubble("yura", `${hi} This is my **preview**, so I only know a few tricks. Try typing or saying **"roast me"**, **"let's go for a walk"**, **"let's get coffee"**, **"talk slower"**, **"call me Chief"**, **"teach me marketing"**, or **"open Spotify"**. Paste your Gemini key in ⚙️ Settings to talk to the real me.`);
     return;
   }
-  addBubble("yura", settings.key
+  addBubble("yura", hasBrain
     ? `${hi} Tap me or press Space to talk, or just type here.`
     : `${hi} I'm Yura. To wake my brain up, open **Settings** (top right) and paste your free Gemini key. Then we can talk properly.`);
 }
@@ -127,9 +118,11 @@ function hideCaption(delay = 2500) {
 
 /* ---------- talking to the brain ---------- */
 const ERRORS = {
-  nokey: "Hmph, I can't think without my brain key, Hiro. Open **Settings** and paste your Gemini key first.",
+  nokey: "Humph, I can't think without my brain key, Hiro. Open **Settings** and paste your free Gemini key first.",
   badkey: "That key doesn't seem to work. Could you check it in **Settings**? Copy it again from aistudio.google.com/apikey.",
   quota: "I'm out of energy for now. The free brain has a limit. Give me a little while (or until tomorrow) and try again. 😴",
+  credits: "My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in **Settings**.",
+  busy: "My brain is a bit overloaded right now. Try again in a minute?",
   model: "My brain model isn't available. Open **Settings → Find models** and pick another one.",
   offline: "I can't reach the internet right now. Check your connection and try again.",
   blocked: "I can't answer that one, Hiro. Let's talk about something else?",
@@ -152,11 +145,12 @@ async function send(text) {
 
   try {
     const system = buildPersona({ settings, mode, scene: sceneState() });
-    const raw = await think({ key: settings.key, model: settings.model || DEFAULT_MODEL, system, history: chat.slice(-HISTORY_SENT) });
+    const raw = await think({ settings, system, history: chat.slice(-HISTORY_SENT) });
     const reply = parseReply(raw);
     if (reply.mode && reply.mode !== mode) setMode(reply.mode);
     if (reply.place) setPlace(reply.place);
-    const changes = await applyActions(reply.actions);
+    const changes = await runAbilities(reply.actions, abilityCtx);
+    if ($("settings").open) openSettings();
     typing.innerHTML = renderText(reply.text);
     for (const c of changes) addBubble("yura", c, "note");
     remember("yura", reply.text);
@@ -192,71 +186,11 @@ async function say(text, mood) {
   hideCaption();
 }
 
-/* ---------- Yura changing herself ---------- */
-const clamp = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
-const onOff = (v) => /^(on|yes|true)$/i.test(v);
-
-// Carries out the [[set …]] [[rule …]] [[wish …]] lines from her reply.
-// Returns short notes shown in the chat, so Hiro always sees what changed.
-async function applyActions(actions) {
-  const notes = [];
-  for (const { kind, key, value } of actions.slice(0, 6)) {
-    const v = value.toLowerCase();
-    if (kind === "set") {
-      if (key === "speed") {
-        settings.rate = v === "normal" ? 1 : clamp(settings.rate + (v === "faster" ? 0.1 : -0.1), 0.7, 1.3);
-        notes.push(`⚙️ Voice speed → ${settings.rate}`);
-      } else if (key === "pitch") {
-        settings.pitch = v === "normal" ? 1.1 : clamp(settings.pitch + (v === "higher" ? 0.1 : -0.1), 0.7, 1.5);
-        notes.push(`⚙️ Voice pitch → ${settings.pitch}`);
-      } else if (key === "voice") {
-        const list = voice.voices();
-        if (list.length) {
-          const cur = voice.pickVoice(settings.voice);
-          const i = list.findIndex((x) => x.name === cur?.name);
-          settings.voice = list[(i + 1) % list.length].name;
-          notes.push(`⚙️ Voice → ${settings.voice}`);
-        } else notes.push("⚙️ No other voices on this device");
-      } else if (key === "captions") {
-        settings.captions = onOff(v); notes.push(`⚙️ Captions ${settings.captions ? "on" : "off"}`);
-      } else if (key === "voiceout") {
-        settings.voiceout = onOff(v); notes.push(`⚙️ Speaking out loud ${settings.voiceout ? "on" : "off"}`);
-      } else if (key === "roast" && ["mild", "medium", "nomercy"].includes(v)) {
-        settings.roast = v; notes.push(`⚙️ Roast level → ${{ mild: "mild 🌶️", medium: "medium 🌶️🌶️", nomercy: "no mercy 🌶️🌶️🌶️" }[v]}`);
-      } else if (key === "effects" && ["on", "light", "off"].includes(v)) {
-        settings.fx = v; saveSettings(); refreshScene(); notes.push(`⚙️ Weather effects → ${v}`);
-      } else if (key === "glow" && GLOWS[v]) {
-        settings.glow = v; applyGlow(); notes.push(`⚙️ Glow colour → ${v}`);
-      } else if (key === "city") {
-        try {
-          const loc = await findCity(value);
-          Object.assign(settings, { city: loc.city, lat: loc.lat, lon: loc.lon });
-          saveSettings(); refreshScene();
-          notes.push(`⚙️ Weather city → ${loc.city}`);
-        } catch { notes.push(`⚙️ Couldn't find "${value}"`); }
-      }
-    } else if (kind === "rule") {
-      settings.rules = settings.rules || [];
-      if (key === "add" && value.length <= 200 && settings.rules.length < 30) {
-        settings.rules.push(value); notes.push(`📝 New rule: ${value}`);
-      } else if (key === "remove") {
-        const n = parseInt(value, 10) - 1;
-        if (settings.rules[n]) notes.push(`🗑️ Rule removed: ${settings.rules.splice(n, 1)[0]}`);
-      }
-    } else if (kind === "wish") {
-      settings.wishlist = settings.wishlist || [];
-      if (key === "add" && value.length <= 200 && settings.wishlist.length < 50) {
-        settings.wishlist.push(value); notes.push(`⭐ Added to wishlist: ${value}`);
-      } else if (key === "remove") {
-        const n = parseInt(value, 10) - 1;
-        if (settings.wishlist[n]) notes.push(`🗑️ Wish removed: ${settings.wishlist.splice(n, 1)[0]}`);
-      }
-    }
-  }
-  saveSettings();
-  if ($("settings").open) openSettings();
-  return notes;
-}
+/* ---------- abilities ---------- */
+const abilityCtx = {
+  settings, voice, findCity, refreshScene,
+  save: () => saveSettings(),
+};
 
 /* ---------- listening ---------- */
 async function talk() {
@@ -302,6 +236,12 @@ function fillVoices() {
 
 function openSettings() {
   $("sKey").value = settings.key;
+  $("sBrain").value = settings.brain;
+  $("sClaudeKey").value = settings.claudeKey;
+  $("sClaudeModel").innerHTML = Object.entries(CLAUDE_MODELS).map(([id, name]) => `<option value="${id}">${name}</option>`).join("");
+  $("sClaudeModel").value = settings.claudeModel;
+  $("sEffort").value = settings.effort;
+  if (settings.brain === "claude") $("claudeBox").open = true;
   $("sModel").value = settings.model;
   $("sRate").value = settings.rate;
   $("sPitch").value = settings.pitch;
@@ -336,6 +276,10 @@ function bindSettings() {
   const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
   on("settingsBtn", "click", openSettings);
   on("sKey", "change", (e) => { settings.key = e.target.value.trim(); saveSettings(); renderChatIfEmpty(); });
+  on("sBrain", "change", (e) => { settings.brain = e.target.value; saveSettings(); if (settings.brain === "claude") $("claudeBox").open = true; renderChatIfEmpty(); });
+  on("sClaudeKey", "change", (e) => { settings.claudeKey = e.target.value.trim(); saveSettings(); renderChatIfEmpty(); });
+  on("sClaudeModel", "change", (e) => { settings.claudeModel = e.target.value; saveSettings(); });
+  on("sEffort", "change", (e) => { settings.effort = e.target.value; saveSettings(); });
   on("sModel", "change", (e) => { settings.model = e.target.value.trim() || DEFAULT_MODEL; saveSettings(); });
   on("sVoice", "change", (e) => { settings.voice = e.target.value; saveSettings(); });
   on("sRate", "input", (e) => { settings.rate = +e.target.value; saveSettings(); });
@@ -401,7 +345,7 @@ function renderChatIfEmpty() { if (!chat.length) renderChat(); }
 
 /* ---------- start ---------- */
 function start() {
-  applyGlow();
+  applyGlow(settings.glow);
   initScene();
   startBlinking();
   setMode(mode);

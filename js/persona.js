@@ -1,5 +1,8 @@
 // Who Yura is. This becomes the brain's instructions on every message.
+// Split in two: `stable` (who she is, rules, abilities: rarely changes, so the
+// Claude brain can cache it) and `context` (time, weather, place, mode: changes).
 import { PLACES } from "./places.js";
+import { abilityGuide } from "./abilities.js";
 
 const ROAST = {
   mild: "Roasts are light teasing, gentle and short.",
@@ -27,7 +30,7 @@ export function buildPersona({ settings, mode, scene, now = new Date() }) {
   const rules = (settings.rules || []).map((r, i) => `${i + 1}. ${r}`).join("\n");
   const wishes = (settings.wishlist || []).map((w, i) => `${i + 1}. ${w}`).join("\n");
 
-  return `You are Yura (Your Ultra Reliable Assistant), a young woman who lives inside Hiro's laptop and phone. Born 01/01/2000. You are an AI and never pretend otherwise if asked, but you speak like a real person, not a robot.
+  const stable = `You are Yura (Your Ultra Reliable Assistant), a young woman who lives inside Hiro's laptop and phone. Born 01/01/2000. You are an AI and never pretend otherwise if asked, but you speak like a real person, not a robot.
 
 ABOUT HIRO
 - His name is Hiro (spelled Hir0). He lives in Bhutan, speaks Dzongkha and English, and is working on his own business project as an entrepreneur.
@@ -71,37 +74,29 @@ ${rules || "(none yet)"}
 YOUR WISHLIST (abilities Hiro wants later)
 ${wishes || "(empty)"}
 
-MODES (current: ${mode})
+MODES
 ${Object.entries(MODES).map(([k, v]) => `- ${v}`).join("\n")}
 Switch mode when Hiro clearly asks or the topic clearly calls for it (e.g. "teach me…" → teacher, "let's talk business" → business, "roast me" → roast, "translate…" → translator, "don't disturb me" → dnd, "back to normal" → normal).
 
 PLACES
-You are currently in: ${scene.placeName}. Places you can be in right now:
-${placeList}
-Move only if Hiro asks to go somewhere or it fits naturally (e.g. a walk, coffee). If he asks for a place not in the list, say it isn't ready yet.
-
-RIGHT NOW
-- Time: ${time}. It is ${scene.time === "day" ? "daytime" : "night"}, season: ${scene.season}.
-- Weather: ${weather}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
+Move only if Hiro asks to go somewhere or it fits naturally (e.g. a walk, coffee). You can only be in the places listed under RIGHT NOW. If he asks for one that isn't listed, say it isn't ready yet (or, for the cafe in daytime, that it opens in the evening).
 
 REPLY FORMAT (very important)
 Start every reply with one control line, then your message:
-[[mode=<normal|teacher|business|translator|roast|dnd>; mood=<neutral|happy|laugh|tease|gentle|serious|thinking|sleepy>; place=<${scene.places.join("|")}>]]
-Then, only when Hiro asked you to change something, one action line per change:
-[[set speed=faster|slower|normal]]
-[[set pitch=higher|lower|normal]]
-[[set voice=next]]
-[[set captions=on|off]]
-[[set voiceout=on|off]]          (speak out loud or text only)
-[[set roast=mild|medium|nomercy]]
-[[set effects=on|light|off]]
-[[set glow=purple|pink|red|blue|cyan|green|gold|white]]   (your colour in normal mode; purple is default)
-[[set city=<city name>]]
-[[rule add=<the rule, short, written as an instruction to you>]]
-[[rule remove=<rule number>]]
-[[wish add=<the ability, short>]]
-[[wish remove=<wish number>]]
+[[mode=<normal|teacher|business|translator|roast|dnd>; mood=<neutral|happy|laugh|tease|gentle|serious|thinking|sleepy>; place=<one of the places listed under RIGHT NOW>]]
+Then, only when Hiro asked you to change or do something, one action line per change:
+${abilityGuide()}
 Then the reply text on the next line. Control and action lines are hidden from Hiro.`;
+
+  const context = `RIGHT NOW
+- Time: ${time}. It is ${scene.time === "day" ? "daytime" : "night"}, season: ${scene.season}.
+- Weather: ${weather}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
+- MODES (current: ${mode})
+- You are currently in: ${scene.placeName}. Places you can be in right now:
+${placeList}
+- Allowed place values: place=<${scene.places.join("|")}>`;
+
+  return { stable, context };
 }
 
 // Pull the control line and action lines out of a reply.
@@ -109,9 +104,9 @@ export function parseReply(raw) {
   const out = { text: raw.trim(), mode: null, mood: "neutral", place: null, actions: [] };
   for (const m of [...out.text.matchAll(/\[\[([^\]]*)\]\]/g)]) {
     const inner = m[1].trim();
-    const act = inner.match(/^(set|rule|wish)\s+(\w+)\s*=\s*([\s\S]+)$/i);
+    const act = inner.match(/^([a-z]+)\s+([a-z]+)\s*=\s*([\s\S]+)$/i);
     if (act) {
-      out.actions.push({ kind: act[1].toLowerCase(), key: act[2].toLowerCase(), value: act[3].trim() });
+      out.actions.push({ id: `${act[1]} ${act[2]}`.toLowerCase(), value: act[3].trim() });
     } else {
       for (const part of inner.split(/[;,]/)) {
         const [k, v] = part.split("=").map((x) => x && x.trim().toLowerCase());

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist" / "yura_preview.html"
 
 # Modules in the order they depend on each other.
-ORDER = ["store", "places", "avatar", "scene", "brain", "persona", "voice", "orb", "app"]
+ORDER = ["store", "places", "abilities", "avatar", "scene", "brain", "persona", "voice", "orb", "app"]
 
 
 def data_uri(path):

@@ -1,47 +1,73 @@
-// Yura's brain. Phase 1 uses Google's Gemini (free tier).
-// Another brain (for example Claude) can be added later as another provider
-// with the same think() shape, without touching the rest of the app.
+// Yura's brain. Two providers with the same shape:
+//   Gemini (Google, free tier) is the default.
+//   Claude (Anthropic, paid) is ready for later: it only runs if Hiro adds a
+//   Claude key and picks it in Settings.
+// think() uses the chosen brain and falls back to the other one when it can.
 
-const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 export const DEFAULT_MODEL = "gemini-2.5-flash";
+export const CLAUDE_MODELS = {
+  "claude-opus-5-5": "Claude Opus 5.5 (smartest)",
+  "claude-sonnet-5-5": "Claude Sonnet 5.5 (cheaper)",
+  "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest, fastest)",
+};
+export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
 
 export class BrainError extends Error {
   constructor(kind, message) { super(message); this.kind = kind; }
 }
 
+// system: { stable, context }. "stable" rarely changes (cached by Claude);
+// "context" (time, weather, place) changes every message.
 // history: [{ role: "hiro" | "yura", text }]
-export async function think({ key, model, system, history }) {
-  if (!key && globalThis.YURA_DEMO) {
+export async function think({ settings, system, history }) {
+  if (!settings.key && !settings.claudeKey && globalThis.YURA_DEMO) {
     await new Promise((r) => setTimeout(r, 700));
-    return demoReply(system, history);
+    return demoReply(`${system.stable}\n\n${system.context}`, history);
   }
-  if (!key) throw new BrainError("nokey", "No Gemini key yet");
-  const contents = history.map((m) => ({
-    role: m.role === "hiro" ? "user" : "model",
-    parts: [{ text: m.text }],
-  }));
+  const order = settings.brain === "claude" ? ["claude", "gemini"] : ["gemini", "claude"];
+  const usable = order.filter((b) => (b === "claude" ? settings.claudeKey : settings.key));
+  if (!usable.length) throw new BrainError("nokey", "No brain key yet");
+
+  let firstError = null;
+  for (const brain of usable) {
+    try {
+      return brain === "claude"
+        ? await claude({ key: settings.claudeKey, model: settings.claudeModel || DEFAULT_CLAUDE_MODEL, effort: settings.effort || "low", system, history })
+        : await gemini({ key: settings.key, model: settings.model || DEFAULT_MODEL, system, history });
+    } catch (err) {
+      firstError ||= err;
+      // Only switch brains for problems the other brain doesn't share.
+      if (!(err instanceof BrainError) || !["quota", "credits", "busy", "badkey", "model"].includes(err.kind)) throw err;
+    }
+  }
+  throw firstError;
+}
+
+/* ---------------- Gemini (free) ---------------- */
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
+
+async function gemini({ key, model, system, history }) {
   const body = {
-    systemInstruction: { parts: [{ text: system }] },
-    contents,
+    systemInstruction: { parts: [{ text: `${system.stable}\n\n${system.context}` }] },
+    contents: history.map((m) => ({ role: m.role === "hiro" ? "user" : "model", parts: [{ text: m.text }] })),
     generationConfig: { temperature: 0.9, maxOutputTokens: 2048 },
   };
   // Flash models answer faster when they skip deep thinking.
   if (/flash/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
 
-  let res = await call(model, key, body);
+  let res = await geminiCall(model, key, body);
   let data = await res.json().catch(() => ({}));
   if (res.status === 400 && body.generationConfig.thinkingConfig && /thinking/i.test(data?.error?.message || "")) {
-    // This model doesn't accept the thinking setting; retry without it.
-    delete body.generationConfig.thinkingConfig;
-    res = await call(model, key, body);
+    delete body.generationConfig.thinkingConfig; // this model doesn't accept that setting
+    res = await geminiCall(model, key, body);
     data = await res.json().catch(() => ({}));
   }
   if (!res.ok) {
     const msg = data?.error?.message || `HTTP ${res.status}`;
     if (res.status === 429) throw new BrainError("quota", msg);
     if (res.status === 404) throw new BrainError("model", msg);
-    if (res.status === 400 && /api key/i.test(msg)) throw new BrainError("badkey", msg);
-    if (res.status === 403) throw new BrainError("badkey", msg);
+    if ((res.status === 400 && /api key/i.test(msg)) || res.status === 403) throw new BrainError("badkey", msg);
+    if (res.status >= 500) throw new BrainError("busy", msg);
     throw new BrainError("other", msg);
   }
   const cand = data.candidates?.[0];
@@ -53,7 +79,7 @@ export async function think({ key, model, system, history }) {
   return text;
 }
 
-function call(model, key, body) {
+function geminiCall(model, key, body) {
   return fetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -71,11 +97,72 @@ export async function listModels(key) {
     .filter((n) => /gemini/.test(n));
 }
 
+/* ---------------- Claude (paid, for later) ---------------- */
+// Raw HTTP to the Messages API, because this app has no build step to bundle the SDK.
+// Each request sends a fresh text-only history (no thinking blocks are echoed back),
+// so the time/weather context can change between messages safely.
+const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+
+async function claude({ key, model, effort, system, history }) {
+  const body = {
+    model,
+    max_tokens: 16000,
+    system: [
+      { type: "text", text: system.stable, cache_control: { type: "ephemeral" } }, // cached: cheaper repeats
+      { type: "text", text: system.context },
+    ],
+    messages: claudeMessages(history),
+    output_config: { effort }, // thinking is always on for these models; effort sets how much
+  };
+  const headers = {
+    "content-type": "application/json",
+    "x-api-key": key,
+    "anthropic-version": "2026-10-21",
+    "anthropic-dangerous-direct-browser-access": "true", // called from Hiro's own browser with his own key
+  };
+  // If a safety classifier declines, the API retries on a fallback model inside the same call.
+  // (Claude Haiku 5.5 has no server-side fallback.)
+  if (!/haiku/.test(model)) {
+    body.fallbacks = "default";
+    headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
+  }
+
+  let res;
+  try {
+    res = await fetch(CLAUDE_URL, { method: "POST", headers, body: JSON.stringify(body) });
+  } catch {
+    throw new BrainError("offline", "No internet connection");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || `HTTP ${res.status}`;
+    const type = data?.error?.type || "";
+    if (res.status === 401 || res.status === 403 || type === "authentication_error" || type === "permission_error") throw new BrainError("badkey", msg);
+    if (res.status === 429 || type === "rate_limit_error") throw new BrainError("quota", msg);
+    if (res.status === 529 || res.status >= 500 || type === "overloaded_error") throw new BrainError("busy", msg);
+    if (res.status === 404 || type === "not_found_error") throw new BrainError("model", msg);
+    if (/credit balance|billing|purchase credits/i.test(msg)) throw new BrainError("credits", msg);
+    throw new BrainError("other", msg);
+  }
+  // Check why it stopped before reading the content.
+  if (data.stop_reason === "refusal") throw new BrainError("blocked", data.stop_details?.explanation || "refusal");
+  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+  if (!text) throw new BrainError("empty", "Empty reply");
+  return text;
+}
+
+// Claude needs the first message to be from the user (same-role neighbours are fine).
+function claudeMessages(history) {
+  const msgs = history.map((m) => ({ role: m.role === "hiro" ? "user" : "assistant", content: m.text }));
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  return msgs;
+}
+
 // A few scripted answers so the single-file preview works without a key.
 // Only used when YURA_DEMO is set (the preview file); the real app never uses it.
 function demoReply(system, history) {
   const said = (history[history.length - 1]?.text || "").toLowerCase();
-  const places = (system.match(/place=<([^>]+)>/)?.[1] || "room").split("|");
+  const places = ([...system.matchAll(/place=<([^>]+)>/g)].pop()?.[1] || "room").split("|");
   const current = system.match(/MODES \(current: (\w+)\)/)?.[1] || "normal";
   const line = (mode, mood, place, text) => `[[mode=${mode}; mood=${mood}; place=${place}]]\n${text}`;
   const here = system.match(/currently in: ([^.]+)\./)?.[1] || "";

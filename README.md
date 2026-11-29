@@ -19,9 +19,22 @@ She talks and listens, blinks and breathes, lights up in her mode's colour, and 
 - **Wishlist:** when she can't do something, she adds it to her wishlist (Settings → Copy list) so it can be built later.
 - **Floating orb** (Chrome/Edge on computers): the ⤢ button shrinks her into an always-on-top orb
 - **Installable** on laptop and phone, and opens fast
-- **Private:** your key, settings and chat stay on your device. Messages go only to the brain (Gemini).
+- **Two brains:** Gemini (free, the default) and Claude (paid, ready for later). If one runs out (limit or credits) and the other has a key, she switches by herself.
+- **Private:** your keys, settings and chat stay on your device. Messages go only to the brain you choose.
 
-Not yet (later phases): memory between chats, reminders, opening apps, image/video, wake word, Claude brain.
+Not yet (later phases): memory between chats, reminders, opening apps, image/video, wake word.
+
+### Foundations already in place for later phases
+- `js/abilities.js`: every action Yura can take. A new ability = one new entry; she learns it automatically.
+- `js/db.js`: long-term storage on the device (memories, plans, reminders, lessons) for Phase 2.
+- `js/crypto.js`: passphrase encryption (AES-256) so Phase 2 sync uploads only locked data.
+- `js/brain.js`: Gemini + Claude with automatic switching.
+
+## Switching to Claude later (paid)
+1. Create a key at https://console.anthropic.com/settings/keys and add prepaid credits (set a spending limit there).
+2. ⚙️ Settings → **Which brain: Claude** → open **Claude brain** → paste the key.
+3. Model: **Opus 5.5** (smartest, default), **Sonnet 5.5** (cheaper) or **Haiku 5.5** (cheapest). Thinking effort **Low** keeps chat fast and cheap.
+Keep the Gemini key too: if Claude runs out of credits she falls back to Gemini.
 
 ## Setup
 
@@ -59,7 +72,10 @@ The same weather, season and time tests are in **Settings → Test weather, seas
 index.html          the app page
 css/style.css       look and layout
 js/app.js           connects everything: chat, talking, settings
-js/brain.js         the AI brain (Gemini now, swappable later)
+js/brain.js         the AI brains: Gemini (free) and Claude (paid), with switching
+js/abilities.js     everything Yura can do; new abilities plug in here
+js/db.js            long-term storage on the device (Phase 2)
+js/crypto.js        passphrase encryption for sync (Phase 2)
 js/persona.js       who Yura is: personality, rules, modes
 js/voice.js         speaking and listening
 js/avatar.js        blinking, mouth, happy face
@@ -69,4 +85,5 @@ js/orb.js           floating background orb
 sw.js               offline + install support
 assets/             Yura's frames, places, original pictures
 tools/make_frames.py  builds the frames and place pictures from assets/source
+tools/build_preview.py  packs everything into one preview HTML file
 ```

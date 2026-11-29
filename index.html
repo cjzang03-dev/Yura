@@ -81,6 +81,12 @@
     <div class="sheet-head"><h2>Settings</h2><button class="iconbtn" value="close" aria-label="Close">✕</button></div>
 
     <h3>🧠 Brain</h3>
+    <label>Which brain
+      <select id="sBrain">
+        <option value="gemini">Gemini (free)</option>
+        <option value="claude">Claude (paid, smarter)</option>
+      </select>
+    </label>
     <label>Gemini API key
       <input type="password" id="sKey" placeholder="Paste your key here" autocomplete="off">
     </label>
@@ -89,6 +95,24 @@
       <span class="row"><input id="sModel" list="modelList"><button type="button" class="textbtn" id="findModels">Find models</button></span>
     </label>
     <datalist id="modelList"></datalist>
+    <details id="claudeBox">
+      <summary>Claude brain (paid, for later)</summary>
+      <label>Claude API key
+        <input type="password" id="sClaudeKey" placeholder="sk-ant-…" autocomplete="off">
+      </label>
+      <p class="note">From <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. You pay per message from prepaid credits; set a spending limit there. Stored only on this device.</p>
+      <span class="row">
+        <label>Model <select id="sClaudeModel"></select></label>
+        <label>Thinking effort
+          <select id="sEffort">
+            <option value="low">Low (fast, cheapest)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High (deep, slower)</option>
+          </select>
+        </label>
+      </span>
+      <p class="note">If one brain runs out (limit or credits) and the other has a key, Yura switches by herself.</p>
+    </details>
 
     <h3>🗣️ Voice</h3>
     <label>Her voice <select id="sVoice"></select></label>
