@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" data-mode="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yura</title>
+<meta name="description" content="Yura, Your Ultra Reliable Assistant">
+<meta name="theme-color" content="#07060d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Yura's place: background, weather, Yura herself -->
+<main class="scene" id="scene">
+  <img class="place-bg night" id="bgNight" alt="">
+  <img class="place-bg day" id="bgDay" alt="">
+  <div class="place-tint" id="placeTint"></div>
+  <canvas class="fx" id="fx"></canvas>
+  <div class="flash" id="flash"></div>
+  <div class="tint"></div>
+  <div class="shade"></div>
+
+  <button class="avatar" id="avatar" aria-label="Tap Yura to talk">
+    <span class="aura"></span>
+    <span class="body">
+      <img class="base" src="assets/yura/base.webp" alt="Yura">
+      <img class="layer" data-frame="eyes_half" src="assets/yura/eyes_half.webp" alt="">
+      <img class="layer" data-frame="eyes_closed" src="assets/yura/eyes_closed.webp" alt="">
+      <img class="layer" data-frame="mouth_eh" src="assets/yura/mouth_eh.webp" alt="">
+      <img class="layer" data-frame="mouth_ah" src="assets/yura/mouth_ah.webp" alt="">
+      <img class="layer" data-frame="mouth_oh" src="assets/yura/mouth_oh.webp" alt="">
+      <img class="layer happy" data-frame="happy" src="assets/yura/happy.webp" alt="">
+    </span>
+  </button>
+
+  <div class="talk">
+    <div class="tap-hint" id="tapHint">Tap Yura or press Space to talk</div>
+    <div class="listening" id="listening"><span></span><span></span><span></span> Listening…</div>
+    <div class="caption" id="caption"></div>
+  </div>
+
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4c2 2.5 3 5 3 7.5S13.6 17 12 18c-1.6-1-3-3.5-3-6.5S10 6.5 12 4Z"/><path d="M12 18c-3.5 0-7-2-8-6 3 0 5.5 1 8 6Zm0 0c3.5 0 7-2 8-6-3 0-5.5 1-8 6Z"/></svg>
+      Yura
+    </div>
+    <div class="status" id="status" title="Weather"></div>
+    <div class="icons">
+      <button class="iconbtn" id="orbBtn" title="Shrink to floating orb" aria-label="Shrink to floating orb" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><path d="M4 4h5M4 4v5M20 20h-5M20 20v-5"/></svg>
+      </button>
+      <button class="iconbtn" id="settingsBtn" title="Settings" aria-label="Settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+      </button>
+    </div>
+  </header>
+</main>
+
+<!-- Chat -->
+<section class="chat" aria-label="Chat with Yura">
+  <div class="chat-head">
+    <span class="dot"></span><b>Yura</b><span class="muted" id="presence">· online</span>
+    <button class="textbtn" id="newChat" title="Start a new conversation">New chat</button>
+  </div>
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <form class="inputbar" id="form" autocomplete="off">
+    <button type="button" class="mic" id="mic" title="Talk (Space)" aria-label="Talk">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <input id="input" placeholder="Talk to Yura…" enterkeyhint="send">
+    <button class="send" id="send" type="submit">Send</button>
+  </form>
+</section>
+
+<!-- Settings -->
+<dialog class="sheet" id="settings">
+  <form method="dialog" class="sheet-inner" id="settingsForm">
+    <div class="sheet-head"><h2>Settings</h2><button class="iconbtn" value="close" aria-label="Close">✕</button></div>
+
+    <h3>🧠 Brain</h3>
+    <label>Gemini API key
+      <input type="password" id="sKey" placeholder="Paste your key here" autocomplete="off">
+    </label>
+    <p class="note">Stored only on this device. Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
+    <label>Model
+      <span class="row"><input id="sModel" list="modelList"><button type="button" class="textbtn" id="findModels">Find models</button></span>
+    </label>
+    <datalist id="modelList"></datalist>
+
+    <h3>🗣️ Voice</h3>
+    <label>Her voice <select id="sVoice"></select></label>
+    <span class="row">
+      <label>Speed <input type="range" id="sRate" min="0.7" max="1.3" step="0.05"></label>
+      <label>Pitch <input type="range" id="sPitch" min="0.7" max="1.5" step="0.05"></label>
+    </span>
+    <button type="button" class="textbtn" id="testVoice">▶ Test her voice</button>
+    <label>I speak in
+      <select id="sListen">
+        <option value="en-US">English (US)</option>
+        <option value="en-IN">English (India)</option>
+        <option value="dz-BT">Dzongkha (experimental)</option>
+        <option value="hi-IN">Hindi</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="sCaptions"> Show captions under Yura</label>
+
+    <h3>🔥 Personality</h3>
+    <label>Roast level
+      <select id="sRoast">
+        <option value="mild">🌶️ Mild</option>
+        <option value="medium">🌶️🌶️ Medium</option>
+        <option value="nomercy">🌶️🌶️🌶️ No mercy</option>
+      </select>
+    </label>
+
+    <h3>🌦️ Weather & places</h3>
+    <label>Location for weather
+      <span class="row"><input id="sCity" placeholder="Thimphu"><button type="button" class="textbtn" id="useGps">Use my location</button></span>
+    </label>
+    <label>Weather effects
+      <select id="sFx"><option value="on">On</option><option value="light">Light (for slow devices)</option><option value="off">Off</option></select>
+    </label>
+    <details>
+      <summary>Test weather, season and time</summary>
+      <span class="row">
+        <label>Weather <select id="tWeather"><option value="">Live</option><option>clear</option><option>cloudy</option><option>rain</option><option>storm</option><option>snow</option><option>fog</option></select></label>
+        <label>Season <select id="tSeason"><option value="">Live</option><option>spring</option><option>summer</option><option>autumn</option><option>winter</option></select></label>
+        <label>Time <select id="tTime"><option value="">Live</option><option>day</option><option>night</option></select></label>
+      </span>
+    </details>
+
+    <p class="note small">Yura · Phase 1 · everything you type goes only to the brain you choose (Gemini). Your key and chats stay on this device.</p>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
