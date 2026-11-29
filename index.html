@@ -62,10 +62,32 @@
 <!-- Chat -->
 <section class="chat" aria-label="Chat with Yura">
   <div class="chat-head">
-    <span class="dot"></span><b>Yura</b><span class="muted" id="presence">· online</span>
+    <span class="dot"></span>
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tabChat" role="tab" aria-selected="true">Chat</button>
+      <button class="tab" id="tabToday" role="tab" aria-selected="false">Today <span class="count" id="todayCount"></span></button>
+    </div>
+    <span class="muted" id="presence">· online</span>
     <button class="textbtn" id="newChat" title="Start a new conversation">New chat</button>
   </div>
   <div class="msgs" id="msgs" aria-live="polite"></div>
+  <div class="today" id="today" hidden>
+    <div class="today-date" id="todayDate"></div>
+    <div class="notify-bar" id="notifyBar" hidden>
+      <span>🔔 Let Yura ring reminders as notifications</span>
+      <button type="button" class="textbtn" id="notifyBtn">Turn on</button>
+    </div>
+    <h4>📅 Plan</h4>
+    <ul class="plan" id="taskList"></ul>
+    <form class="add-row" id="taskForm" autocomplete="off">
+      <input id="taskInput" placeholder="Add a task…">
+      <input id="taskTime" type="time" aria-label="Time (optional)">
+      <button class="textbtn" type="submit">Add</button>
+    </form>
+    <h4>⏰ Reminders</h4>
+    <ul class="plan" id="remList"></ul>
+    <p class="note">Tip: just tell Yura, “remind me at 5 to call Mom” or “plan my day”.</p>
+  </div>
   <form class="inputbar" id="form" autocomplete="off">
     <button type="button" class="mic" id="mic" title="Talk (Space)" aria-label="Talk">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -141,6 +163,16 @@
       </select>
     </label>
 
+    <h3>🧠 What Yura remembers</h3>
+    <p class="note">She saves lasting things you tell her. You can also say “forget that”.</p>
+    <ul class="list" id="memList"></ul>
+    <span class="row"><button type="button" class="textbtn" id="forgetAll">Forget everything</button></span>
+
+    <h3>📇 Contacts</h3>
+    <p class="note">For “message Karma on WhatsApp” or “call Mom”. Include the country code, e.g. +975…</p>
+    <ul class="list" id="contactList"></ul>
+    <span class="row"><input id="cName" placeholder="Name"><input id="cPhone" placeholder="+975 17…" inputmode="tel"><button type="button" class="textbtn" id="addContact">Add</button></span>
+
     <h3>📝 My rules for Yura</h3>
     <p class="note">She follows these always. You can also just tell her, e.g. “Yura, stop using emojis”.</p>
     <ul class="list" id="rulesList"></ul>
@@ -150,6 +182,20 @@
     <p class="note">Things you asked for that she can't do yet. Send this list to get them built.</p>
     <ul class="list" id="wishList"></ul>
     <span class="row"><button type="button" class="textbtn" id="copyWishes">Copy list</button></span>
+
+    <h3>🌙 Background</h3>
+    <label class="check"><input type="checkbox" id="sBackground"> Run in background (reminders and notifications while she's minimized)</label>
+    <div class="note" id="bgHelp"></div>
+    <label class="check"><input type="checkbox" id="sRoutine"> She moves between her places on her own</label>
+
+    <h3>🔐 PIN lock</h3>
+    <p class="note" id="pinState"></p>
+    <span class="row">
+      <input id="pinNew" type="password" inputmode="numeric" maxlength="6" placeholder="New PIN (4–6 digits)">
+      <button type="button" class="textbtn" id="pinSet">Set PIN</button>
+      <button type="button" class="textbtn" id="pinRemove">Remove</button>
+      <button type="button" class="textbtn" id="lockNow">Lock now</button>
+    </span>
 
     <h3>🌦️ Weather & places</h3>
     <label>Location for weather

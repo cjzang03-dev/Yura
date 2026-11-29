@@ -169,6 +169,29 @@ function demoReply(system, history) {
   const at = here.includes("garden") ? "garden" : here.includes("cafe") ? "cafe" : "room";
 
   if (/sad|tired|exhausted|stress|bad day|upset|lonely|depress|not (feeling|doing) (well|good|okay)|cry|anxious|worried/.test(said)) return line("normal", "gentle", at, "Hey… come here. You don't have to be strong all the time, Hiro. Tell me what happened. I'm listening.");
+  const memSection = system.match(/WHAT YOU REMEMBER ABOUT HIRO\n([\s\S]*?)\n\n/)?.[1] || "";
+  const rememberIt = said.match(/(?:remember (?:that )?|don'?t forget (?:that )?)(.{3,120})/);
+  if (rememberIt && !/remind/.test(said)) { const fact = rememberIt[1].replace(/\bi'?m\b|\bi am\b/g, "Hiro is").replace(/\bi (love|like|hate|want|need|play|work|study)\b/g, (_, v) => `Hiro ${v}s`).replace(/\bi have\b/g, "Hiro has").replace(/\bi\b/g, "Hiro").replace(/\bmy\b/g, "Hiro's").replace(/[.!]$/, ""); return line(current, "happy", at, `[[memory add=${fact}]]\nGot it. I'll remember that, Hiro. 💜`); }
+  if (/what do you (know|remember) about me/.test(said)) return line(current, "happy", at, /\(nothing yet\)/.test(memSection) || !memSection ? "Hmm… not much yet! Tell me about yourself and I'll remember." : `Here's what I remember:\n${memSection.split("\n").map((l) => `- ${l.replace(/^\d+\.\s*/, "")}`).join("\n")}`);
+  const remIn = said.match(/remind me in (\d+) ?(min|minute|minutes|hour|hours)s? (?:to )?(.+)/);
+  if (remIn) return line(current, "neutral", at, `[[remind at=in ${remIn[1]} ${remIn[2]} | ${remIn[3]}]]\nOkay! I'll remind you in ${remIn[1]} ${remIn[2]}.`);
+  const remAt = said.match(/remind me (?:at|by) (\d{1,2}(?::\d{2})?\s?(?:am|pm)?)(?: (tomorrow))? (?:to )?(.+)/);
+  if (remAt) return line(current, "neutral", at, `[[remind at=${remAt[2] || "today"} ${remAt[1].replace(/\s/g, "")} | ${remAt[3]}]]\nReminder set. Don't make me remind you twice, Humph.`);
+  if (/plan my day/.test(said)) return line(current, "happy", at, "[[task add=Work on the business pitch | today | 10:00]]\n[[task add=Lunch break | today | 13:00]]\n[[task add=Learn one marketing lesson with Yura | today | 16:00]]\n[[task add=Walk and relax | today | 18:00]]\nHere's a simple plan for today. Tell me what else you need to do and I'll fit it in!");
+  const addTask = said.match(/(?:add|put) (.+?) (?:to|on|in) (?:my )?(?:plan|list|tasks?|to-?do)(?: for (today|tomorrow))?/);
+  if (addTask) return line(current, "neutral", at, `[[task add=${addTask[1]} | ${addTask[2] || "today"}]]\nAdded to your plan.`);
+  const ytPlay = said.match(/(?:play|put on) (.+?)(?: on youtube)?$/);
+  if (/youtube/.test(said) && ytPlay) return line(current, "happy", at, `[[open youtube=${ytPlay[1].replace(/ on youtube/, "")}]]\nPlaying it on YouTube for you.`);
+  const openApp = said.match(/open (youtube|instagram|tiktok|facebook|spotify|gmail|maps|google|calendar|whatsapp|netflix|canva|news|translate)/);
+  if (openApp) return line(current, "neutral", at, `[[open app=${openApp[1]}]]\nOpening ${openApp[1]}!`);
+  const findPlace = said.match(/(?:find|where is|where are|search for) (.+?) near me/);
+  if (findPlace) return line(current, "neutral", at, `[[open maps=${findPlace[1]} near me]]\nHere, on Maps.`);
+  const wa = said.match(/(?:message|text|tell) (\w+)(?: on whatsapp)?(?: that)? (.+)/);
+  if (wa && /whatsapp|message|text/.test(said)) return line(current, "neutral", at, `[[open whatsapp=${wa[1]} | ${wa[2].replace(/ on whatsapp/, "")}]]\nYour message is ready. Just tap send.`);
+  const callWho = said.match(/call (\w+)/);
+  if (callWho && !/call me/.test(said)) return line(current, "neutral", at, `[[open call=${callWho[1]}]]\nOpening the dialer for ${callWho[1]}.`);
+  const google = said.match(/(?:google|search(?: the web)? for|look up) (.+)/);
+  if (google) return line(current, "neutral", at, `[[open search=${google[1]}]]\nSearching for that.`);
   const callMe = said.match(/call me ([\w\s]{1,20}?)(?:[.!,]|$)/);
   if (callMe) { const n = callMe[1].trim().replace(/^\w/, (c) => c.toUpperCase()); return line(current, "happy", at, `[[rule add=Call Hiro "${n}" instead of Hiro or Boss]]\nFine, fine… ${n} it is. Hmph, it suits you. 💜`); }
   const glow = said.match(/glow (purple|pink|red|blue|cyan|green|gold|white)/);
@@ -183,7 +206,7 @@ function demoReply(system, history) {
   if (/emoji|smiley|those faces/.test(said)) return line(current, "neutral", at, "[[rule add=Never use emojis]]\nOkay. No more emojis from now on.");
   if (/no mercy|savage|destroy me|go hard|harder roast|brutal/.test(said)) return line("roast", "laugh", at, "[[set roast=nomercy]]\nNo mercy? You asked for it, Hiro. Your to-do list has been \"almost done\" since last month.");
   if (/go easy|be nice|too mean|that hurt|softer roast|gentle roast/.test(said)) return line(current, "gentle", at, "[[set roast=mild]]\nOkay, okay, I'll go easy on you. Gently.");
-  if (/\b(open|launch|start|play)\b.*\b(app|spotify|youtube|music|song|chrome|game)|alarm|remind me|send (a )?(message|text)|whatsapp|call (mom|dad|my)|learn to|can you (draw|sing|make (a|an) (image|picture|video))|search the web|google (it|this)/.test(said)) return line(current, "tease", at, "[[wish add=" + said.replace(/[\[\]]/g, "").slice(0, 80) + "]]\nHmph, I can't do that yet, Hiro. But I've added it to my wishlist so it can be built for me later!");
+  if (/\b(open|launch|start)\b.*\b(chrome|word|excel|game|program|settings|files?)|turn (up|down) the volume|screenshot|alarm clock|learn to|can you (draw|sing|make (a|an) (image|picture|video))/.test(said)) return line(current, "tease", at, "[[wish add=" + said.replace(/[\[\]]/g, "").slice(0, 80) + "]]\nHmph, I can't do that yet, Hiro. But I've added it to my wishlist so it can be built for me later!");
   if (/roast|insult me|make fun of me|tease me|burn me|say something mean/.test(said)) return line("roast", "laugh", at, "Roast you? Hiro, you opened YouTube \"for research\" six times today. Your business will be the best-informed one in Bhutan. Eventually. 😏");
   if (/coffee|caf[eé]|tea\b|thirsty|caffeine|hungry|snack|cake|eat something|grab a drink/.test(said)) return places.includes("cafe")
     ? line("normal", "happy", "cafe", "Coffee date? Fine… but you're paying, Hiro. ☕ Look, you can see the dzong from here.")

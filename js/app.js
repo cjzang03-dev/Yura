@@ -6,6 +6,10 @@ import { buildPersona, parseReply } from "./persona.js";
 import * as voice from "./voice.js";
 import { store } from "./store.js";
 import { initOrb } from "./orb.js";
+import * as life from "./life.js";
+import { openLink } from "./links.js";
+import { startReminders, startRoutine, startCheckIns, openingLine, holdPlace, notify, askNotify, notifyAllowed, canNotify } from "./routine.js";
+import { askPin, hasPin, setPin, removePin } from "./lock.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["normal", "teacher", "business", "translator", "roast", "dnd"];
@@ -18,6 +22,7 @@ const DEFAULTS = {
   captions: true, roast: "medium", fx: "on", city: "", lat: null, lon: null,
   voiceout: true, rules: [], wishlist: [], glow: "purple",
   brain: "gemini", claudeKey: "", claudeModel: DEFAULT_CLAUDE_MODEL, effort: "low",
+  contacts: [], routine: true, background: false,
 };
 
 
@@ -76,6 +81,21 @@ function addBubble(role, text, extra = "") {
   return d;
 }
 
+// A small note from Yura (changes, reminders), with an optional open button.
+function addNote(note) {
+  const d = addBubble("yura", note.text, "note");
+  if (note.link) {
+    if (!note.text) d.innerHTML = "";
+    const a = document.createElement("a");
+    a.className = `open-btn${note.link.calendar ? " soft" : ""}`;
+    a.href = note.link.url; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = note.link.label;
+    if (note.text) d.appendChild(document.createElement("br"));
+    d.appendChild(a);
+  }
+  return d;
+}
+
 function renderChat() {
   $("msgs").innerHTML = "";
   if (!chat.length) greet();
@@ -93,7 +113,7 @@ function greet() {
     return;
   }
   addBubble("yura", hasBrain
-    ? `${hi} Tap me or press Space to talk, or just type here.`
+    ? `${openingLine()} Tap me or press Space to talk, or just type here.`
     : `${hi} I'm Yura. To wake my brain up, open **Settings** (top right) and paste your free Gemini key. Then we can talk properly.`);
 }
 
@@ -148,11 +168,14 @@ async function send(text) {
     const raw = await think({ settings, system, history: chat.slice(-HISTORY_SENT) });
     const reply = parseReply(raw);
     if (reply.mode && reply.mode !== mode) setMode(reply.mode);
-    if (reply.place) setPlace(reply.place);
+    if (reply.place && reply.place !== sceneState().place && setPlace(reply.place)) holdPlace();
     const changes = await runAbilities(reply.actions, abilityCtx);
     if ($("settings").open) openSettings();
     typing.innerHTML = renderText(reply.text);
-    for (const c of changes) addBubble("yura", c, "note");
+    for (const c of changes) addNote(c);
+    // Open the first thing she was asked to open (a button stays in the chat too).
+    const toOpen = changes.find((c) => c.link && !c.link.calendar);
+    if (toOpen) openLink(toOpen.link.url);
     remember("yura", reply.text);
     $("msgs").scrollTop = $("msgs").scrollHeight;
     if (reply.mood === "happy" || reply.mood === "laugh") smile(reply.mood === "laugh" ? 2200 : 1400);
@@ -190,7 +213,53 @@ async function say(text, mood) {
 const abilityCtx = {
   settings, voice, findCity, refreshScene,
   save: () => saveSettings(),
+  onLife: () => renderToday(),
 };
+
+/* ---------- Today: plan and reminders ---------- */
+function showTab(which) {
+  const today = which === "today";
+  $("tabChat").classList.toggle("active", !today); $("tabChat").setAttribute("aria-selected", String(!today));
+  $("tabToday").classList.toggle("active", today); $("tabToday").setAttribute("aria-selected", String(today));
+  $("msgs").hidden = today; $("form").hidden = today; $("today").hidden = !today;
+  if (today) renderToday();
+}
+
+function renderToday() {
+  $("todayDate").textContent = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  $("notifyBar").hidden = !canNotify() || notifyAllowed() || Notification.permission === "denied";
+  const now = life.dayKey();
+  const tasks = life.listTasks();
+  $("taskList").innerHTML = tasks.length ? "" : '<li class="empty">Nothing planned. Ask Yura to “plan my day”.</li>';
+  for (const t of tasks) {
+    const li = document.createElement("li");
+    li.className = `${t.done ? "done" : ""} ${!t.done && t.date < now ? "late" : ""}`;
+    const when = t.date === now ? (t.time || "today") : `${t.date === life.parseDay("tomorrow") ? "tomorrow" : t.date}${t.time ? ` ${t.time}` : ""}`;
+    li.innerHTML = `<input type="checkbox" ${t.done ? "checked" : ""} aria-label="Done"><span class="txt">${escapeHtml(t.text)}</span><span class="when">${escapeHtml(when)}</span><button class="x" aria-label="Delete">✕</button>`;
+    li.querySelector("input").onchange = async (e) => { await life.setTaskDoneById(t.id, e.target.checked); renderToday(); };
+    li.querySelector(".x").onclick = async () => { await life.removeTaskById(t.id); renderToday(); };
+    $("taskList").appendChild(li);
+  }
+  const rems = life.listReminders();
+  $("remList").innerHTML = rems.length ? "" : '<li class="empty">No reminders.</li>';
+  for (const r of rems) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="txt">⏰ ${escapeHtml(r.text)}</span><span class="when">${escapeHtml(life.niceWhen(r.at))}</span><a href="${life.calendarLink(r.text, r.at)}" target="_blank" rel="noopener" title="Add to Google Calendar">📅</a><button class="x" aria-label="Delete">✕</button>`;
+    li.querySelector(".x").onclick = async () => { await life.removeReminderById(r.id); renderToday(); };
+    $("remList").appendChild(li);
+  }
+  const open = tasks.filter((t) => !t.done && t.date <= now).length + rems.filter((r) => life.dayKey(new Date(r.at)) === now).length;
+  $("todayCount").textContent = open ? String(open) : "";
+}
+
+// A reminder is due: Yura says it, shows it, and notifies if she's in the background.
+function onReminder(r, late) {
+  const line = late ? `Hiro, you missed a reminder from ${life.niceWhen(r.at)}: ${r.text}` : `Hiro! Reminder: ${r.text}`;
+  addNote({ text: `⏰ ${line}` });
+  if (document.hidden || !document.hasFocus()) notify("⏰ Yura", r.text);
+  say(line, "serious");
+  renderToday();
+}
 
 /* ---------- listening ---------- */
 async function talk() {
@@ -252,6 +321,12 @@ function openSettings() {
   $("sCity").value = settings.city;
   $("sVoiceout").checked = settings.voiceout;
   renderList("rulesList", settings.rules, "rules", "No rules yet. Ask Yura, e.g. “call me Chief”.");
+  renderMemories();
+  renderContacts();
+  $("sBackground").checked = settings.background;
+  $("sRoutine").checked = settings.routine;
+  $("bgHelp").innerHTML = backgroundHelp();
+  $("pinState").textContent = hasPin() ? "PIN is on: asked when Yura opens and before Settings." : "No PIN set. Anyone using this device can open Yura.";
   renderList("wishList", settings.wishlist, "wishlist", "Empty. When Yura can't do something, she can add it here.");
   fillVoices();
   if (!$("settings").open) $("settings").showModal();
@@ -272,9 +347,45 @@ function renderList(id, items = [], key, empty) {
   });
 }
 
+function renderMemories() {
+  const ul = $("memList");
+  const mems = life.listMemories();
+  ul.innerHTML = mems.length ? "" : '<li class="empty">Nothing yet. Tell Yura about yourself!</li>';
+  mems.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${i + 1}. ${escapeHtml(m.text)}</span>`;
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "textbtn"; del.textContent = "Forget";
+    del.onclick = async () => { await life.forgetMemory(i + 1); renderMemories(); };
+    li.appendChild(del); ul.appendChild(li);
+  });
+}
+
+function renderContacts() {
+  const ul = $("contactList");
+  const list = settings.contacts || [];
+  ul.innerHTML = list.length ? "" : '<li class="empty">No contacts yet.</li>';
+  list.forEach((c, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${escapeHtml(c.name)} <span class="muted">${escapeHtml(c.phone || c.email || "")}</span></span>`;
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "textbtn"; del.textContent = "Delete";
+    del.onclick = () => { settings.contacts.splice(i, 1); saveSettings(); renderContacts(); };
+    li.appendChild(del); ul.appendChild(li);
+  });
+}
+
+const isPhone = () => /Android|iPhone|iPad/i.test(navigator.userAgent);
+function backgroundHelp() {
+  if (!settings.background) return "";
+  return isPhone()
+    ? "📱 On phones, Android pauses web apps in the background, so reminders may be late while Yura is closed. Use the 📅 button on reminders to add them to Google Calendar, which always rings. Full background on the phone comes with the Android app."
+    : "💻 Keep Yura open and minimized. Reminders and notifications keep working, and the ⤢ orb floats on top. To start her with Windows: install Yura (⊕ in the address bar), then open <b>chrome://apps</b>, right-click Yura → <b>Start app when you sign in</b>. The laptop helper (coming soon) adds a hotkey to talk from any app.";
+}
+
 function bindSettings() {
   const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
-  on("settingsBtn", "click", openSettings);
+  on("settingsBtn", "click", async () => { if (await askPin({ reason: "PIN to open Settings", remember: true })) openSettings(); });
   on("sKey", "change", (e) => { settings.key = e.target.value.trim(); saveSettings(); renderChatIfEmpty(); });
   on("sBrain", "change", (e) => { settings.brain = e.target.value; saveSettings(); if (settings.brain === "claude") $("claudeBox").open = true; renderChatIfEmpty(); });
   on("sClaudeKey", "change", (e) => { settings.claudeKey = e.target.value.trim(); saveSettings(); renderChatIfEmpty(); });
@@ -287,6 +398,39 @@ function bindSettings() {
   on("sListen", "change", (e) => { settings.listen = e.target.value; saveSettings(); });
   on("sCaptions", "change", (e) => { settings.captions = e.target.checked; saveSettings(); });
   on("sVoiceout", "change", (e) => { settings.voiceout = e.target.checked; saveSettings(); });
+  on("sBackground", "change", async (e) => {
+    settings.background = e.target.checked; saveSettings();
+    if (settings.background) await askNotify();
+    $("bgHelp").innerHTML = backgroundHelp(); renderToday();
+  });
+  on("sRoutine", "change", (e) => { settings.routine = e.target.checked; saveSettings(); });
+  on("forgetAll", "click", async () => {
+    if (!life.listMemories().length) return;
+    if (!(await askPin({ reason: "PIN to erase all memories" }))) return;
+    if (!confirm("Erase everything Yura remembers about you?")) return;
+    await life.forgetAllMemories(); renderMemories();
+  });
+  on("addContact", "click", () => {
+    const name = $("cName").value.trim(), phone = $("cPhone").value.trim();
+    if (!name || !phone) return;
+    settings.contacts = [...(settings.contacts || []), { name, phone, email: "" }];
+    $("cName").value = ""; $("cPhone").value = ""; saveSettings(); renderContacts();
+  });
+  on("pinSet", "click", async () => {
+    const pin = $("pinNew").value.trim();
+    if (!/^\d{4,6}$/.test(pin)) { $("pinState").textContent = "The PIN must be 4 to 6 digits."; return; }
+    if (hasPin() && !(await askPin({ reason: "Enter your current PIN" }))) return;
+    await setPin(pin); $("pinNew").value = ""; openSettings();
+  });
+  on("pinRemove", "click", async () => {
+    if (!hasPin() || !(await askPin({ reason: "Enter your PIN to remove it" }))) return;
+    removePin(); openSettings();
+  });
+  on("lockNow", "click", async () => {
+    if (!hasPin()) { $("pinState").textContent = "Set a PIN first."; return; }
+    $("settings").close();
+    await askPin({ reason: "Yura is locked", canCancel: false });
+  });
   on("addRule", "click", () => {
     const t = $("newRule").value.trim();
     if (!t) return;
@@ -344,13 +488,34 @@ function bindSettings() {
 function renderChatIfEmpty() { if (!chat.length) renderChat(); }
 
 /* ---------- start ---------- */
-function start() {
+async function start() {
   applyGlow(settings.glow);
   initScene();
   startBlinking();
   setMode(mode);
+  try { await life.loadLife(); await life.tidyTasks(); } catch (err) { console.warn("Yura storage:", err); }
+  if (hasPin()) await askPin({ reason: "Hi Hiro! Enter your PIN", canCancel: false });
   renderChat();
+  // Greet with today's summary if it's been a while since they talked.
+  const last = chat[chat.length - 1];
+  if (last && Date.now() - last.at > 3 * 3600e3 && (settings.key || settings.claudeKey)) addBubble("yura", openingLine());
   bindSettings();
+  renderToday();
+  $("tabChat").addEventListener("click", () => showTab("chat"));
+  $("tabToday").addEventListener("click", () => showTab("today"));
+  $("notifyBtn").addEventListener("click", async () => { await askNotify(); renderToday(); });
+  $("taskForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("taskInput").value.trim();
+    if (!text) return;
+    await life.addTask({ text, time: $("taskTime").value });
+    $("taskInput").value = ""; $("taskTime").value = "";
+    renderToday();
+  });
+  startReminders(onReminder);
+  startRoutine({ enabled: () => settings.routine, mode: () => mode });
+  startCheckIns({ say: (line) => { addNote({ text: line }); say(line, "gentle"); }, quiet: () => mode === "dnd" });
+  setInterval(renderToday, 60e3);
   voice.onVoicesReady(() => { if ($("settings").open) fillVoices(); });
 
   $("form").addEventListener("submit", (e) => {
@@ -369,7 +534,7 @@ function start() {
     renderChat();
   });
   document.addEventListener("keydown", (e) => {
-    const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $("settings").open;
+    const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $("settings").open || document.querySelector(".pinlock");
     if (e.code === "Space" && !typing && !e.repeat) { e.preventDefault(); talk(); }
     if (e.code === "Escape") { voice.stopSpeaking(); voice.stopListening(); hideCaption(0); }
   });

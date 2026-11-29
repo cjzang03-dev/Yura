@@ -19,10 +19,18 @@ She talks and listens, blinks and breathes, lights up in her mode's colour, and 
 - **Wishlist:** when she can't do something, she adds it to her wishlist (Settings → Copy list) so it can be built later.
 - **Floating orb** (Chrome/Edge on computers): the ⤢ button shrinks her into an always-on-top orb
 - **Installable** on laptop and phone, and opens fast
+- **Opens apps and sites:** YouTube, Maps, Google, Spotify, Instagram, TikTok… On the phone, links open the real apps. WhatsApp, SMS and email messages are written for you, and you tap Send. Calls open the dialer.
+- **Memory:** she remembers lasting things about you (Settings → What Yura remembers). "What do you know about me?", "forget that".
+- **Today tab:** your plan and reminders. "Plan my day", "remind me at 5 to call Mom". Reminders ring as notifications while she's running; the 📅 button adds them to Google Calendar so they ring even when she's closed.
+- **Contacts:** for WhatsApp, SMS and calls (Settings → Contacts, or just tell her a number).
+- **She speaks first:** a greeting with the weather and your plan, break reminders after 90 minutes, a night check-in.
+- **Daily routine:** garden in the morning, her room by day, the café in the evening. Asking her to go somewhere wins for two hours.
+- **PIN lock:** asked when she opens, before Settings, and before erasing her memory.
+- **Run in background** (Settings → Background): keeps reminders and notifications going while she's minimized.
 - **Two brains:** Gemini (free, the default) and Claude (paid, ready for later). If one runs out (limit or credits) and the other has a key, she switches by herself.
 - **Private:** your keys, settings and chat stay on your device. Messages go only to the brain you choose.
 
-Not yet (later phases): memory between chats, reminders, opening apps, image/video, wake word.
+Not yet: laptop helper (open programs, volume…), automatic sync, web search, lessons with progress, social media studio, stocks practice, Android app.
 
 ### Foundations already in place for later phases
 - `js/abilities.js`: every action Yura can take. A new ability = one new entry; she learns it automatically.
@@ -74,8 +82,12 @@ css/style.css       look and layout
 js/app.js           connects everything: chat, talking, settings
 js/brain.js         the AI brains: Gemini (free) and Claude (paid), with switching
 js/abilities.js     everything Yura can do; new abilities plug in here
-js/db.js            long-term storage on the device (Phase 2)
-js/crypto.js        passphrase encryption for sync (Phase 2)
+js/db.js            long-term storage on the device
+js/crypto.js        passphrase encryption for sync
+js/life.js          memories, tasks, reminders (saved on the device)
+js/links.js         opening apps, sites, WhatsApp, calls, email
+js/routine.js       reminders ringing, daily routine, check-ins, notifications
+js/lock.js          PIN lock
 js/persona.js       who Yura is: personality, rules, modes
 js/voice.js         speaking and listening
 js/avatar.js        blinking, mouth, happy face
