@@ -23,6 +23,7 @@ const _poses = {
   'stand': _Pose('assets/poses/stand.webp', 941, 1672, 0.5, 1),
   'sit': _Pose('assets/poses/sit.webp', 1672, 941, 0.53, 0.66),
   'kira': _Pose('assets/poses/kira.webp', 1190, 1322, 0.5, 1),
+  'talk': _Pose('assets/poses/talk_loop.webp', 480, 864, 0.5, 1), // animated: talking with her hands
 };
 
 // Yura cut out, to put in front of any place: picture size and her outline.
@@ -41,11 +42,12 @@ double alignFor(double focus, double imgW, double imgH, double boxW, double boxH
 }
 
 /// Which way Yura is shown: whole picture, or cut out in front of a place.
-String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds}) {
+String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false}) {
   if (kira) return 'kira';
   if (walking) return 'walk';
   if (place == 'garden') return talking ? 'standOut' : 'walk'; // a stroll in the park
   if (place == 'cafe') return 'standOut';
+  if (speaking) return 'talk'; // her real talking animation, with gestures
   return talking ? 'stand' : (quietSeconds > 40 ? 'sit' : 'stand');
 }
 
@@ -110,6 +112,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
       place: s.place,
       kira: wearsKira(s.settings.outfit, DateTime.now()),
       talking: talking,
+      speaking: s.speaking,
       walking: !talking && DateTime.now().isBefore(_walkUntil),
       quietSeconds: DateTime.now().difference(_active).inSeconds,
     );
@@ -128,6 +131,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           'walk' => _walking(size, top),
           'standOut' => _standingOut(size, top),
           'stand' => _standRoom(size, top),
+          'talk' => _whole(_poses['talk']!, size, top, blurFrom: 'assets/poses/stand.webp'),
           _ => _whole(_poses[pose]!, size, top),
         };
         return Stack(fit: StackFit.expand, children: [
@@ -176,14 +180,23 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
 
   /// A whole picture (Yura + room) placed below the top buttons, centred on her,
   /// with a soft blurred copy of the room around it.
-  Widget _whole(_Pose p, Size size, double top) {
+  Widget _whole(_Pose p, Size size, double top, {String? blurFrom}) {
     final areaH = (size.height - top) * p.fill;
     final areaTop = top + (size.height - top - areaH) * 0.45;
     final centre = alignFor(p.focus, p.w, p.h, size.width, areaH);
     Widget pic() => Image.asset(p.asset,
         fit: BoxFit.cover, alignment: Alignment(centre, 0), width: double.infinity, height: double.infinity, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink());
     return Stack(fit: StackFit.expand, children: [
-      RepaintBoundary(child: ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22), child: Opacity(opacity: 0.7, child: pic()))),
+      // The blurred surroundings use a still picture (cheaper than blurring a moving one).
+      RepaintBoundary(
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Opacity(
+            opacity: 0.7,
+            child: blurFrom == null ? pic() : Image.asset(blurFrom, fit: BoxFit.cover, alignment: Alignment(centre, 0), width: double.infinity, height: double.infinity),
+          ),
+        ),
+      ),
       Positioned(
         left: 0,
         right: 0,

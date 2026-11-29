@@ -116,11 +116,13 @@ void main() {
   });
 
   test('she walks in the park, sits when quiet at home, stands to talk', () {
-    String pose({String place = 'room', bool kira = false, bool talking = false, bool walking = false, int quiet = 0}) =>
-        choosePose(place: place, kira: kira, talking: talking, walking: walking, quietSeconds: quiet);
+    String pose({String place = 'room', bool kira = false, bool talking = false, bool walking = false, int quiet = 0, bool speaking = false}) =>
+        choosePose(place: place, kira: kira, talking: talking, walking: walking, quietSeconds: quiet, speaking: speaking);
     expect(pose(walking: true), 'walk');
     expect(pose(quiet: 100), 'sit');
     expect(pose(talking: true, quiet: 100), 'stand');
+    expect(pose(talking: true, speaking: true), 'talk');
+    expect(pose(kira: true, speaking: true), 'kira');
     expect(pose(place: 'garden'), 'walk');
     expect(pose(place: 'garden', talking: true), 'standOut');
     expect(pose(place: 'cafe'), 'standOut');
