@@ -73,7 +73,7 @@ void main() {
   test('real voice request and wav header', () {
     final b = speechBody('Hi Hiro', 'Leda', 'happy');
     expect(b['generationConfig']['speechConfig']['voiceConfig']['prebuiltVoiceConfig']['voiceName'], 'Leda');
-    expect(b['contents'][0]['parts'][0]['text'], contains('Hi Hiro'));
+    expect(b['contents'][0]['parts'][0]['text'], 'Say happily: Hi Hiro');
     final wav = pcmToWav(Uint8List(4800));
     expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
     expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');

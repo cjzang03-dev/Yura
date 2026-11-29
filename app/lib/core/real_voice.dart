@@ -20,15 +20,17 @@ const realVoices = {
   'Vindemiatrix': 'Vindemiatrix · gentle',
 };
 
+// Gemini's voice reads everything it's given, so the direction is just a
+// short "Say …:" at the start, the format Google's voice models understand.
 const _moodStyle = {
-  'neutral': 'in a warm, natural, friendly way',
-  'happy': 'happily, with a smile in your voice',
-  'laugh': 'laughing a little, amused and playful',
-  'tease': 'teasing playfully, a little smug',
-  'gentle': 'softly and gently, caring',
-  'serious': 'calmly and seriously',
-  'thinking': 'thoughtfully, a little slower',
-  'sleepy': 'sleepily, slow and soft',
+  'neutral': 'Say warmly',
+  'happy': 'Say happily',
+  'laugh': 'Say with a little laugh',
+  'tease': 'Say playfully, teasing',
+  'gentle': 'Say softly and gently',
+  'serious': 'Say calmly and seriously',
+  'thinking': 'Say thoughtfully',
+  'sleepy': 'Say sleepily',
 };
 
 /// Builds the request (kept separate so it can be tested).
@@ -36,7 +38,7 @@ Map<String, dynamic> speechBody(String text, String voiceName, String mood) => <
       'contents': [
         {
           'parts': [
-            {'text': 'You are Yura, a young American woman in her twenties. Read this aloud ${_moodStyle[mood] ?? _moodStyle['neutral']}, like a real person talking to a close friend:\n$text'}
+            {'text': '${_moodStyle[mood] ?? _moodStyle['neutral']}: $text'}
           ]
         }
       ],

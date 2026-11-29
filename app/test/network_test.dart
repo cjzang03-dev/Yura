@@ -94,4 +94,34 @@ void main() {
     expect(none, isNull);
     expect(rv.resting, isTrue);
   });
+
+  test('when the model is busy she borrows another one for that message', () async {
+    final asked = <String>[];
+    final client = MockClient((req) async {
+      if (req.method == 'GET') return _json(_models);
+      asked.add(req.url.path);
+      if (req.url.path.contains('gemini-3-flash-preview')) {
+        return _json({'error': {'message': 'This model is currently experiencing high demand.'}}, 503);
+      }
+      return _json({
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'text': 'Hi from the backup!'}
+              ]
+            }
+          }
+        ]
+      });
+    });
+    final s = Settings()
+      ..key = 'AIzaTEST'
+      ..model = 'gemini-3-flash-preview';
+    final reply = await http.runWithClient(() => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hi')]), () => client);
+    expect(reply, 'Hi from the backup!');
+    expect(s.model, 'gemini-3-flash-preview'); // busy is temporary: keep her usual model
+    expect(asked.where((a) => a.contains('gemini-3-flash-preview')), hasLength(2)); // one retry
+    expect(asked.last, contains('gemini-2.5-pro'));
+  });
 }

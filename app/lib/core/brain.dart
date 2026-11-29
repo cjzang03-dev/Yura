@@ -51,16 +51,33 @@ Future<String> think({
 /// which models this key can use, picks the best free one, and remembers it.
 /// (The caller saves settings when settings.model changed.)
 Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history) async {
+  const recoverable = ['model', 'busy', 'quota'];
   try {
     return await _gemini(settings.key, settings.model, system, history);
   } on BrainError catch (e) {
-    if (e.kind != 'model') rethrow;
-    final ids = await listGeminiModels(settings.key);
-    final next = pickGeminiModel(ids.where((m) => m != settings.model).toList());
-    if (next == null) rethrow;
-    final reply = await _gemini(settings.key, next, system, history);
-    settings.model = next;
-    return reply;
+    if (!recoverable.contains(e.kind)) rethrow;
+    // Busy is usually a short spike: one quick retry on the same model.
+    if (e.kind == 'busy') {
+      await Future.delayed(const Duration(milliseconds: 1500));
+      try {
+        return await _gemini(settings.key, settings.model, system, history);
+      } on BrainError catch (e2) {
+        if (!recoverable.contains(e2.kind)) rethrow;
+      }
+    }
+    // Then borrow another model for this message (each model has its own
+    // free limit). A retired model is replaced for good.
+    final others = rankGeminiModels((await listGeminiModels(settings.key)).where((m) => m != settings.model).toList());
+    for (final next in others.take(3)) {
+      try {
+        final reply = await _gemini(settings.key, next, system, history);
+        if (e.kind == 'model') settings.model = next;
+        return reply;
+      } on BrainError catch (e3) {
+        if (!recoverable.contains(e3.kind)) rethrow;
+      }
+    }
+    rethrow;
   }
 }
 
@@ -103,8 +120,8 @@ String? pickSpeechModel(List<String> ids) {
   return list.firstOrNull;
 }
 
-/// Best everyday model: the newest "flash" (fast and the most generous free limit).
-String? pickGeminiModel(List<String> ids) {
+/// Best everyday models first: the newest "flash" (fast, most generous free limit).
+List<String> rankGeminiModels(List<String> ids) {
   double score(String id) {
     final v = double.tryParse(RegExp(r'gemini-(\d+(?:\.\d+)?)').firstMatch(id)?.group(1) ?? '') ?? 0;
     var s = v * 10;
@@ -117,9 +134,10 @@ String? pickGeminiModel(List<String> ids) {
     return s;
   }
 
-  final list = ids.where(isChatModel).toList()..sort((a, b) => score(b).compareTo(score(a)));
-  return list.firstOrNull;
+  return ids.where(isChatModel).toList()..sort((a, b) => score(b).compareTo(score(a)));
 }
+
+String? pickGeminiModel(List<String> ids) => rankGeminiModels(ids).firstOrNull;
 
 /// Gemini wants the chat to start with Hiro and to take turns (Hiro, Yura,
 /// Hiro…). Her greeting comes first and two of her messages can sit together,
