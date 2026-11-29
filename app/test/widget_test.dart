@@ -53,4 +53,12 @@ void main() {
     expect(t.map((x) => x['role']).toList(), ['user', 'model', 'user']);
     expect(t[1]['parts'][0]['text'], 'a\nb');
   });
+
+  test('gemini request builds for flash and pro models', () {
+    for (final m in ['gemini-2.5-flash', 'gemini-2.5-pro']) {
+      final b = geminiBody(m, (stable: 's', context: 'c'), [(role: 'hiro', text: 'hi')]);
+      expect(b['contents'], isNotEmpty);
+      expect(b['generationConfig'].containsKey('thinkingConfig'), m.contains('flash'));
+    }
+  });
 }

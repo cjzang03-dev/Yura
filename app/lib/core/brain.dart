@@ -72,7 +72,8 @@ List<Map<String, dynamic>> geminiTurns(List<Turn> history) {
 
 const _geminiBase = 'https://generativelanguage.googleapis.com/v1beta';
 
-Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
+/// The request Gemini gets. Typed as dynamic maps so extra settings can be added.
+Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history) {
   final body = <String, dynamic>{
     'systemInstruction': {
       'parts': [
@@ -80,10 +81,15 @@ Future<String> _gemini(String key, String model, ({String stable, String context
       ]
     },
     'contents': geminiTurns(history),
-    'generationConfig': {'temperature': 0.9, 'maxOutputTokens': 2048},
+    'generationConfig': <String, dynamic>{'temperature': 0.9, 'maxOutputTokens': 2048},
   };
   // Flash models answer faster when they skip deep thinking.
-  if (model.contains('flash')) body['generationConfig']['thinkingConfig'] = {'thinkingBudget': 0};
+  if (model.contains('flash')) body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingBudget': 0};
+  return body;
+}
+
+Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
+  final body = geminiBody(model, system, history);
 
   var (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent', {'x-goog-api-key': key}, body);
   if (status == 400 && body['generationConfig']['thinkingConfig'] != null && '${data['error']?['message']}'.toLowerCase().contains('thinking')) {
