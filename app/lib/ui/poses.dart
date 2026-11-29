@@ -27,7 +27,8 @@ const _poses = {
 
 // Yura cut out, to put in front of any place: picture size and her outline.
 const _standCut = (asset: 'assets/poses/stand_cut.webp', w: 941.0, h: 1672.0, top: 15.0, bottom: 1672.0, cx: 480.0);
-const _walkCut = (asset: 'assets/poses/walk_cut.webp', w: 1672.0, h: 941.0, top: 14.0, bottom: 907.0, cx: 798.0);
+// Her walking animation (cut out of a video, one smooth loop).
+const _walkLoop = (asset: 'assets/poses/walk_loop.webp', w: 480.0, h: 864.0, top: 4.0, bottom: 850.0, cx: 240.0);
 const _roomPath = (asset: 'assets/poses/walk_room.webp', w: 1152.0, h: 941.0);
 
 /// Alignment that puts `focus` (0..1 across the picture) in the middle of the box.
@@ -62,7 +63,6 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
   String _place = '';
   Timer? _tick;
   late final AnimationController _scroll = AnimationController(vsync: this, duration: const Duration(seconds: 30))..repeat();
-  late final AnimationController _step = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
   late final AnimationController _breath = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200))..repeat(reverse: true);
 
   YuraState get s => widget.s;
@@ -100,7 +100,6 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
     s.removeListener(_onState);
     _tick?.cancel();
     _scroll.dispose();
-    _step.dispose();
     _breath.dispose();
     super.dispose();
   }
@@ -262,7 +261,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
     return (asset: pic.asset, w: 1672, h: 941, darken: pic.darken);
   }
 
-  /// Walking: the place slides past while she walks in the middle, bobbing with each step.
+  /// Walking: the place slides past while she walks in the middle.
   Widget _walking(Size size, double top) {
     final b = _backdrop();
     final scale = size.height / b.h;
@@ -277,17 +276,18 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           ),
         );
     // Her size: from just below the buttons to near the bottom.
-    final herH = (size.height - top) * 0.8;
-    final herScale = herH / (_walkCut.bottom - _walkCut.top);
-    final herW = _walkCut.w * herScale;
-    final feetY = size.height * 0.95;
+    final herH = (size.height - top) * 0.82;
+    final herScale = herH / (_walkLoop.bottom - _walkLoop.top);
+    final feetY = size.height * 0.96;
+    // The floor moves at her walking speed (about half her height per two steps).
+    final speed = herH * 0.42;
     return Stack(fit: StackFit.expand, clipBehavior: Clip.hardEdge, children: [
       // Endless floor: picture, mirrored picture, picture… scrolling left.
       AnimatedBuilder(
         animation: _scroll,
         builder: (_, _) {
           final period = tileW * 2;
-          final x = -((_scroll.value * 30 * 48) % period); // about 48 px a second
+          final x = -((_scroll.value * 30 * speed) % period);
           return Stack(clipBehavior: Clip.hardEdge, children: [
             for (var i = 0; i < 4; i++) Positioned(left: x + i * tileW, top: 0, child: tile(i.isOdd)),
           ]);
@@ -295,26 +295,19 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
       ),
       // A soft shadow under her feet.
       Positioned(
-        left: size.width / 2 - herW * 0.09,
+        left: size.width / 2 - herH * 0.11,
         top: feetY - 10,
-        width: herW * 0.2,
+        width: herH * 0.24,
         height: 20,
         child: const DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [Color(0x88000000), Colors.transparent]))),
       ),
-      AnimatedBuilder(
-        animation: _step,
-        builder: (_, child) {
-          final t = _step.value * 2 * pi;
-          final bob = -(sin(t * 2).abs()) * 4; // two steps per cycle
-          return Positioned(
-            left: size.width / 2 - _walkCut.cx * herScale,
-            top: feetY - _walkCut.bottom * herScale + bob,
-            width: herW,
-            height: _walkCut.h * herScale,
-            child: Transform.rotate(angle: sin(t) * 0.006, alignment: Alignment.bottomCenter, child: child),
-          );
-        },
-        child: SwayImage(asset: _walkCut.asset, walk: 1, hairSide: 1, phase: _step),
+      // Her real walking animation (a 1-second loop, two steps).
+      Positioned(
+        left: size.width / 2 - _walkLoop.cx * herScale,
+        top: feetY - _walkLoop.bottom * herScale,
+        width: _walkLoop.w * herScale,
+        height: _walkLoop.h * herScale,
+        child: Image.asset(_walkLoop.asset, fit: BoxFit.fill, gaplessPlayback: true),
       ),
     ]);
   }
