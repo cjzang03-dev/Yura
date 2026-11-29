@@ -28,7 +28,7 @@ const _poses = {
 // Yura cut out, to put in front of any place: picture size and her outline.
 const _standCut = (asset: 'assets/poses/stand_cut.webp', w: 941.0, h: 1672.0, top: 15.0, bottom: 1672.0, cx: 480.0);
 // Her walking animation (cut out of a video, one smooth loop).
-const _walkLoop = (asset: 'assets/poses/walk_loop.webp', w: 480.0, h: 864.0, top: 4.0, bottom: 850.0, cx: 240.0);
+const _walkLoop = (asset: 'assets/poses/walk_loop.webp', w: 480.0, h: 864.0, top: 6.0, bottom: 820.0, cx: 215.0);
 const _roomPath = (asset: 'assets/poses/walk_room.webp', w: 1152.0, h: 941.0);
 
 /// Alignment that puts `focus` (0..1 across the picture) in the middle of the box.
