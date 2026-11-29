@@ -8,7 +8,8 @@ import 'settings.dart';
 class BrainError implements Exception {
   final String kind; // nokey, badkey, region, quota, credits, busy, model, offline, blocked, empty, other
   final String message;
-  BrainError(this.kind, [this.message = '']);
+  final Duration? retryAfter; // Google sometimes says "try again in N seconds"
+  BrainError(this.kind, [this.message = '', this.retryAfter]);
   @override
   String toString() => 'BrainError($kind): $message';
 }
@@ -50,61 +51,121 @@ Future<String> think({
 /// Google retires models often. If the chosen one is gone, Yura asks Google
 /// which models this key can use, picks the best free one, and remembers it.
 /// (The caller saves settings when settings.model changed.)
-// While her usual model is overloaded, she keeps using the backup that worked
-// for a while, so each message doesn't wait for the busy one again.
+// How she stays reliable on the free plan:
+// - each model has its own limits, so when one is busy or used up she rests it
+//   and uses the next best one (stable models first, previews last);
+// - a short "slow down" (per-minute limit) is waited out instead;
+// - a model Google retired is replaced for good;
+// - the model that worked is used first for the next hour.
 String? _backup;
 DateTime _backupUntil = DateTime(2000);
 List<String>? _modelCache;
 DateTime _modelCacheAt = DateTime(2000);
+final Map<String, DateTime> _resting = {};
+final Set<String> _retired = {};
 
 Future<List<String>> _models(String key) async {
   if (_modelCache == null || _modelCache!.isEmpty || DateTime.now().difference(_modelCacheAt).inHours >= 6) {
-    _modelCache = await listGeminiModels(key);
-    _modelCacheAt = DateTime.now();
+    final list = await listGeminiModels(key);
+    if (list.isNotEmpty) {
+      _modelCache = list;
+      _modelCacheAt = DateTime.now();
+    }
   }
-  return _modelCache!;
+  return _modelCache ?? const [];
+}
+
+/// Free daily limits reset at midnight Pacific time (about 08:00 UTC).
+DateTime _nextQuotaReset(DateTime now) {
+  final u = now.toUtc();
+  var reset = DateTime.utc(u.year, u.month, u.day, 8);
+  if (!reset.isAfter(u)) reset = reset.add(const Duration(days: 1));
+  return reset.toLocal();
 }
 
 Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history) async {
-  const recoverable = ['model', 'busy', 'quota'];
-  final b = _backup;
-  if (b != null && DateTime.now().isBefore(_backupUntil)) {
-    try {
-      return await _gemini(settings.key, b, system, history);
-    } on BrainError catch (e) {
-      if (!recoverable.contains(e.kind)) rethrow;
-      _backup = null;
-    }
-  }
-  try {
-    return await _gemini(settings.key, settings.model, system, history);
-  } on BrainError catch (e) {
-    if (!recoverable.contains(e.kind)) rethrow;
-    // Borrow another model (each has its own free limit). A retired model is
-    // replaced for good; a busy one is skipped for an hour.
-    final others = rankGeminiModels((await _models(settings.key)).where((m) => m != settings.model && m != b).toList());
-    for (final next in others.take(4)) {
+  const recoverable = ['model', 'busy', 'quota', 'empty'];
+  final now = DateTime.now();
+  final first = <String>[
+    if (_backup != null && now.isBefore(_backupUntil)) _backup!,
+    if (!_retired.contains(settings.model)) settings.model,
+  ];
+  List<String>? rest; // the other models, fetched only if needed
+  BrainError? last;
+  final tried = <String>{};
+  final started = DateTime.now();
+
+  Future<String?> attempt(String m) async {
+    tried.add(m);
+    for (var round = 0; round < 2; round++) {
       try {
-        final reply = await _gemini(settings.key, next, system, history);
-        if (e.kind == 'model') {
-          settings.model = next;
-        } else {
-          _backup = next;
-          _backupUntil = DateTime.now().add(const Duration(hours: 1));
+        final reply = await _gemini(settings.key, m, system, history);
+        _resting.remove(m);
+        if (m != settings.model) {
+          if (_retired.contains(settings.model)) {
+            settings.model = m; // her old model is gone: this one becomes her usual
+          } else {
+            _backup = m;
+            _backupUntil = DateTime.now().add(const Duration(hours: 1));
+          }
+        } else if (_backup != null && m == settings.model) {
+          _backup = null; // her usual model is fine again
         }
         return reply;
-      } on BrainError catch (e3) {
-        if (!recoverable.contains(e3.kind)) rethrow;
+      } on BrainError catch (e) {
+        if (!recoverable.contains(e.kind)) rethrow;
+        last = e;
+        if (e.kind == 'quota' && e.retryAfter != null && e.retryAfter! <= const Duration(seconds: 20) && round == 0) {
+          await Future.delayed(e.retryAfter! + const Duration(milliseconds: 300)); // just "slow down"
+          continue;
+        }
+        switch (e.kind) {
+          case 'model':
+            _retired.add(m);
+          case 'quota':
+            _resting[m] = e.retryAfter != null && e.retryAfter! < const Duration(minutes: 10) ? DateTime.now().add(e.retryAfter!) : _nextQuotaReset(DateTime.now());
+          default: // busy, empty, slow
+            _resting[m] = DateTime.now().add(const Duration(minutes: 10));
+        }
+        if (m == _backup) _backup = null;
+        return null;
       }
     }
-    rethrow;
+    return null;
   }
+
+  bool fresh(String m) => !_retired.contains(m) && !tried.contains(m) && !(_resting[m]?.isAfter(DateTime.now()) ?? false);
+
+  for (final m in first) {
+    if (!fresh(m)) continue;
+    final r = await attempt(m);
+    if (r != null) return r;
+  }
+  rest = rankGeminiModels((await _models(settings.key)).where((m) => !first.contains(m)).toList());
+  for (final m in rest) {
+    if (tried.length >= 5 || DateTime.now().difference(started).inSeconds > 75) break;
+    if (!fresh(m)) continue;
+    final r = await attempt(m);
+    if (r != null) return r;
+  }
+  // Everything is resting: try the one that rests the shortest, once.
+  if (tried.isEmpty) {
+    final all = [...first, ...rest].where((m) => !_retired.contains(m)).toList()
+      ..sort((a, b) => (_resting[a] ?? DateTime(2000)).compareTo(_resting[b] ?? DateTime(2000)));
+    if (all.isNotEmpty) {
+      final r = await attempt(all.first);
+      if (r != null) return r;
+    }
+  }
+  throw last ?? BrainError('busy', 'all models are resting');
 }
 
 /// Forget the remembered backup (used by tests and when the key changes).
 void resetBrainMemory() {
   _backup = null;
   _modelCache = null;
+  _resting.clear();
+  _retired.clear();
 }
 
 /// Models this key may chat with (ids like "gemini-3-flash").
@@ -220,7 +281,7 @@ Future<String> _gemini(String key, String model, ({String stable, String context
   }
   if (status != 200) {
     final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
-    if (status == 429) throw BrainError('quota', msg);
+    if (status == 429) throw BrainError('quota', msg, _retryDelay(data));
     if (msg.toLowerCase().contains('location is not supported')) throw BrainError('region', msg);
     if (status == 404) throw BrainError('model', msg);
     if ((status == 400 && msg.toLowerCase().contains('api key')) || status == 403) throw BrainError('badkey', msg);
@@ -235,6 +296,15 @@ Future<String> _gemini(String key, String model, ({String stable, String context
     throw BrainError('empty');
   }
   return text;
+}
+
+Duration? _retryDelay(Map<String, dynamic> data) {
+  for (final d in (data['error']?['details'] as List? ?? const [])) {
+    final v = d is Map ? d['retryDelay'] : null;
+    final secs = double.tryParse('${v ?? ''}'.replaceAll('s', ''));
+    if (secs != null) return Duration(milliseconds: (secs * 1000).round());
+  }
+  return null;
 }
 
 /// Sends one tiny real message, for the "Test my brain" button.
@@ -307,19 +377,26 @@ Future<String> _claude(String key, String model, String effort, ({String stable,
 }
 
 Future<(int, Map<String, dynamic>)> _post(String url, Map<String, String> headers, Map<String, dynamic> body) async {
-  try {
-    final res = await http
-        .post(Uri.parse(url), headers: {'content-type': 'application/json', ...headers}, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 90));
-    Map<String, dynamic> data = {};
+  for (var round = 0;; round++) {
     try {
-      data = Map<String, dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)));
-    } catch (_) {}
-    return (res.statusCode, data);
-  } on TimeoutException {
-    throw BrainError('busy', 'timeout');
-  } catch (e) {
-    throw BrainError('offline', '$e');
+      final res = await http
+          .post(Uri.parse(url), headers: {'content-type': 'application/json', ...headers}, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 45));
+      Map<String, dynamic> data = {};
+      try {
+        data = Map<String, dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)));
+      } catch (_) {}
+      return (res.statusCode, data);
+    } on TimeoutException {
+      throw BrainError('busy', 'timeout');
+    } catch (e) {
+      // A dropped connection: try once more before calling it offline.
+      if (round == 0) {
+        await Future.delayed(const Duration(milliseconds: 1500));
+        continue;
+      }
+      throw BrainError('offline', '$e');
+    }
   }
 }
 
@@ -370,23 +447,27 @@ String demoReply(String said0, String context) {
 /* ---------------- Offline helper (no internet) ---------------- */
 // When the internet is gone, Yura can still do simple things on the phone.
 // `context` is her normal RIGHT NOW block (time, place, plan, reminders).
-String offlineReply(String said0, String context) {
-  final said = said0.toLowerCase().trim();
+String offlineReply(String said0, String context) => helperReply(said0, context, offline: true)!;
+
+/// Her small built-in helper (no brain needed). With offline=false it only
+/// answers clear commands and returns null for everything else.
+String? helperReply(String said0, String context, {required bool offline}) {
+  final said = said0.toLowerCase().trim().replaceAll(RegExp(r'[.!?]+$'), '');
   final at = RegExp(r'currently in: ([^.]+)\.').firstMatch(context)?.group(1) ?? '';
   final here = at.contains('garden') ? 'garden' : at.contains('cafe') ? 'cafe' : 'room';
   String line(String mood, String text) => '[[mode=normal; mood=$mood; place=$here]]\n$text';
-  const offline = "I'm offline right now, so I can only do simple things";
+  final offlineNote = offline ? " (I'm offline, but alarms always work.)" : '';
 
   final open = RegExp(r'^(?:please )?(?:open|launch|start) (?:the )?(.+?)(?: app)?$').firstMatch(said);
   if (open != null) return line('neutral', '[[open app=${open.group(1)}]]\nOpening ${open.group(1)}.');
 
   final remIn = RegExp(r'remind me in (\d+) ?(min|mins|minute|minutes|hour|hours)s? (?:to )?(.+)').firstMatch(said);
   if (remIn != null) {
-    return line('neutral', '[[remind at=in ${remIn.group(1)} ${remIn.group(2)} | ${remIn.group(3)}]]\nOkay, I\'ll remind you. ($offline, but alarms always work.)');
+    return line('neutral', '[[remind at=in ${remIn.group(1)} ${remIn.group(2)} | ${remIn.group(3)}]]\nOkay, I\'ll remind you.$offlineNote');
   }
   final remAt = RegExp(r'remind me (?:at|by) (\d{1,2}(?::\d{2})?\s?(?:am|pm)?)(?: (tomorrow|today))? (?:to )?(.+)').firstMatch(said);
   if (remAt != null) {
-    return line('neutral', '[[remind at=${remAt.group(2) ?? 'today'} ${remAt.group(1)!.replaceAll(' ', '')} | ${remAt.group(3)}]]\nReminder set. Alarms work even offline!');
+    return line('neutral', '[[remind at=${remAt.group(2) ?? 'today'} ${remAt.group(1)!.replaceAll(' ', '')} | ${remAt.group(3)}]]\nReminder set.$offlineNote');
   }
   final add = RegExp(r'(?:add|put) (.+?) (?:to|on|in) (?:my )?(?:plan|list|tasks?|to-?do)(?: for (today|tomorrow))?').firstMatch(said);
   if (add != null) return line('neutral', '[[task add=${add.group(1)} | ${add.group(2) ?? 'today'}]]\nAdded to your plan.');
@@ -405,7 +486,9 @@ String offlineReply(String said0, String context) {
     return line('neutral', where == null ? "I don't know where you are yet. Turn on location for me in Settings." : "You're in $where (from your phone's GPS).");
   }
   if (RegExp(r'rest now|^(bye|stop|good ?night)').hasMatch(said)) return line('gentle', 'Okay, resting. Call me when you need me.');
-  if (RegExp(r'^(hi|hey|hello)\b').hasMatch(said)) return line('happy', 'Hi Hiro! $offline: alarms, your plan, opening apps, the time, and where you are.');
+  if (!offline) return null;
+  const off = "I'm offline right now, so I can only do simple things";
+  if (RegExp(r'^(hi|hey|hello)\b').hasMatch(said)) return line('happy', 'Hi Hiro! $off: alarms, your plan, opening apps, the time, and where you are.');
   return line('gentle',
-      "$offline. I can open apps, set reminders, add to your plan, tell you the time and where you are. Everything else needs the internet, so try again when you're back online.");
+      "$off. I can open apps, set reminders, add to your plan, tell you the time and where you are. Everything else needs the internet, so try again when you're back online.");
 }

@@ -154,4 +154,49 @@ void main() {
     expect(wav, isNotNull);
     expect(bodies.last['contents'][0]['parts'][0]['text'], 'Hi Hiro');
   });
+
+  test('short "slow down" is waited out; a used-up model rests and is skipped next time', () async {
+    final asked = <String>[];
+    var slowOnce = true;
+    final client = MockClient((req) async {
+      if (req.method == 'GET') return _json(_models);
+      asked.add(req.url.path);
+      if (req.url.path.contains('gemini-3-flash-preview')) {
+        if (slowOnce) {
+          slowOnce = false;
+          return _json({'error': {'message': 'Rate limit', 'details': [{'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '0.2s'}]}}, 429);
+        }
+        return _json({'error': {'message': 'Daily quota exceeded'}}, 429);
+      }
+      return _json({
+        'candidates': [
+          {'content': {'parts': [{'text': 'ok'}]}}
+        ]
+      });
+    });
+    final s = Settings()
+      ..key = 'AIzaTEST'
+      ..model = 'gemini-3-flash-preview';
+    Future<String> ask() => http.runWithClient(() => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hi')]), () => client);
+    expect(await ask(), 'ok');
+    expect(asked.where((a) => a.contains('gemini-3-flash-preview')), hasLength(2)); // waited, retried, then daily limit
+    asked.clear();
+    expect(await ask(), 'ok');
+    expect(asked.where((a) => a.contains('gemini-3-flash-preview')), isEmpty); // resting until tomorrow
+  });
+
+  test('when every model fails she says so (and the helper still knows commands)', () async {
+    final client = MockClient((req) async {
+      if (req.method == 'GET') return _json(_models);
+      return _json({'error': {'message': 'overloaded'}}, 503);
+    });
+    final s = Settings()..key = 'AIzaTEST';
+    await expectLater(
+        http.runWithClient(() => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hi')]), () => client),
+        throwsA(isA<BrainError>().having((e) => e.kind, 'kind', 'busy')));
+    expect(helperReply('open insta', '', offline: false), contains('[[open app=insta]]'));
+    expect(helperReply('remind me in 5 minutes to stretch', '', offline: false), isNot(contains('offline')));
+    expect(helperReply('hi', '', offline: false), isNull);
+    expect(offlineReply('hi', ''), contains('offline'));
+  });
 }

@@ -43,9 +43,9 @@ class ChatItem {
 const _errors = {
   'nokey': "Humph, I can't think without my brain key, Hiro. Open Settings and paste your free Gemini key first.",
   'badkey': "That key doesn't seem to work. Could you check it in Settings? Copy it again from aistudio.google.com/apikey.",
-  'quota': "I'm out of energy for now. The free brain has a daily limit. Give me a little while (or until tomorrow) and try again.",
+  'quota': "I've used up today's free brain messages. They refill every day around 2 pm Bhutan time. Simple things like opening apps and reminders still work until then.",
   'credits': 'My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in Settings.',
-  'busy': 'My brain is a bit overloaded right now. Try again in a minute?',
+  'busy': "Google's free brain is very busy right now, even my backups. Give me a minute and ask again? Simple things like opening apps and reminders still work.",
   'model': "My brain model isn't available. Open Settings and pick another model.",
   'offline': "I can't reach the internet right now. Check your connection and try again.",
   'blocked': "I can't answer that one, Hiro. Let's talk about something else?",
@@ -263,10 +263,16 @@ class YuraState extends ChangeNotifier implements AbilityContext {
         if (settings.model != model) unawaited(saveSettings()); // she switched to a newer model
         offline = false;
       } on BrainError catch (e) {
-        if (e.kind != 'offline') rethrow;
-        // No internet: her small offline helper handles simple things.
-        offline = true;
-        raw = offlineReply(text, system.context);
+        if (e.kind == 'offline') {
+          // No internet: her small offline helper handles simple things.
+          offline = true;
+          raw = offlineReply(text, system.context);
+        } else {
+          // Brain busy or out of free messages: simple commands still work.
+          final quick = const ['busy', 'quota', 'empty', 'model'].contains(e.kind) ? helperReply(text, system.context, offline: false) : null;
+          if (quick == null) rethrow;
+          raw = quick;
+        }
       }
       final reply = parseReply(raw);
       if (reply.mode != null && reply.mode != mode) setMode(reply.mode!);
