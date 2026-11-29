@@ -50,28 +50,48 @@ Future<String> think({
 /// Google retires models often. If the chosen one is gone, Yura asks Google
 /// which models this key can use, picks the best free one, and remembers it.
 /// (The caller saves settings when settings.model changed.)
+// While her usual model is overloaded, she keeps using the backup that worked
+// for a while, so each message doesn't wait for the busy one again.
+String? _backup;
+DateTime _backupUntil = DateTime(2000);
+List<String>? _modelCache;
+DateTime _modelCacheAt = DateTime(2000);
+
+Future<List<String>> _models(String key) async {
+  if (_modelCache == null || _modelCache!.isEmpty || DateTime.now().difference(_modelCacheAt).inHours >= 6) {
+    _modelCache = await listGeminiModels(key);
+    _modelCacheAt = DateTime.now();
+  }
+  return _modelCache!;
+}
+
 Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history) async {
   const recoverable = ['model', 'busy', 'quota'];
+  final b = _backup;
+  if (b != null && DateTime.now().isBefore(_backupUntil)) {
+    try {
+      return await _gemini(settings.key, b, system, history);
+    } on BrainError catch (e) {
+      if (!recoverable.contains(e.kind)) rethrow;
+      _backup = null;
+    }
+  }
   try {
     return await _gemini(settings.key, settings.model, system, history);
   } on BrainError catch (e) {
     if (!recoverable.contains(e.kind)) rethrow;
-    // Busy is usually a short spike: one quick retry on the same model.
-    if (e.kind == 'busy') {
-      await Future.delayed(const Duration(milliseconds: 1500));
-      try {
-        return await _gemini(settings.key, settings.model, system, history);
-      } on BrainError catch (e2) {
-        if (!recoverable.contains(e2.kind)) rethrow;
-      }
-    }
-    // Then borrow another model for this message (each model has its own
-    // free limit). A retired model is replaced for good.
-    final others = rankGeminiModels((await listGeminiModels(settings.key)).where((m) => m != settings.model).toList());
-    for (final next in others.take(3)) {
+    // Borrow another model (each has its own free limit). A retired model is
+    // replaced for good; a busy one is skipped for 15 minutes.
+    final others = rankGeminiModels((await _models(settings.key)).where((m) => m != settings.model && m != b).toList());
+    for (final next in others.take(4)) {
       try {
         final reply = await _gemini(settings.key, next, system, history);
-        if (e.kind == 'model') settings.model = next;
+        if (e.kind == 'model') {
+          settings.model = next;
+        } else {
+          _backup = next;
+          _backupUntil = DateTime.now().add(const Duration(minutes: 15));
+        }
         return reply;
       } on BrainError catch (e3) {
         if (!recoverable.contains(e3.kind)) rethrow;
@@ -79,6 +99,12 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
     }
     rethrow;
   }
+}
+
+/// Forget the remembered backup (used by tests and when the key changes).
+void resetBrainMemory() {
+  _backup = null;
+  _modelCache = null;
 }
 
 /// Models this key may chat with (ids like "gemini-3-flash").

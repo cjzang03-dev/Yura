@@ -20,6 +20,7 @@ final _models = {
 };
 
 void main() {
+  setUp(resetBrainMemory);
   test('brain switches from a retired model to a working one', () async {
     final asked = <String>[];
     final client = MockClient((req) async {
@@ -121,7 +122,36 @@ void main() {
     final reply = await http.runWithClient(() => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hi')]), () => client);
     expect(reply, 'Hi from the backup!');
     expect(s.model, 'gemini-3-flash-preview'); // busy is temporary: keep her usual model
-    expect(asked.where((a) => a.contains('gemini-3-flash-preview')), hasLength(2)); // one retry
     expect(asked.last, contains('gemini-2.5-pro'));
+    // The next message goes straight to the backup, without waiting for the busy model.
+    asked.clear();
+    await http.runWithClient(() => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'again')]), () => client);
+    expect(asked, hasLength(1));
+    expect(asked.single, contains('gemini-2.5-pro'));
+  });
+
+  test('voice falls back to plain words if the mood instruction is refused', () async {
+    final s = Settings()..key = 'AIzaTEST';
+    final bodies = <Map>[];
+    final client = MockClient((req) async {
+      if (req.method == 'GET') return _json(_models);
+      final body = jsonDecode(req.body) as Map;
+      bodies.add(body);
+      if (body.containsKey('systemInstruction')) return _json({'error': {'message': 'Developer instruction is not enabled'}}, 400);
+      return _json({
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'inlineData': {'mimeType': 'audio/L16;codec=pcm;rate=24000', 'data': base64Encode(List.filled(480, 0))}}
+              ]
+            }
+          }
+        ]
+      });
+    });
+    final wav = await http.runWithClient(() => RealVoice().make(s, 'Hi Hiro', 'tease'), () => client);
+    expect(wav, isNotNull);
+    expect(bodies.last['contents'][0]['parts'][0]['text'], 'Hi Hiro');
   });
 }

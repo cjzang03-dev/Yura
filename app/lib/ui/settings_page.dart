@@ -90,6 +90,7 @@ class _SettingsPageState extends State<SettingsPage> {
     } else {
       st.claudeKey = key;
     }
+    resetBrainMemory();
     await s.saveKeys();
     _geminiKey.clear();
     _keyMsg = key.isEmpty ? 'Key removed.' : 'Key saved ✓ (it stays hidden for safety; the start of it shows above)';

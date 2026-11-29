@@ -20,25 +20,32 @@ const realVoices = {
   'Vindemiatrix': 'Vindemiatrix · gentle',
 };
 
-// Gemini's voice reads everything it's given, so the direction is just a
-// short "Say …:" at the start, the format Google's voice models understand.
+// Gemini's voice reads everything in the text, so the mood never goes there.
 const _moodStyle = {
-  'neutral': 'Say warmly',
-  'happy': 'Say happily',
-  'laugh': 'Say with a little laugh',
-  'tease': 'Say playfully, teasing',
-  'gentle': 'Say softly and gently',
-  'serious': 'Say calmly and seriously',
-  'thinking': 'Say thoughtfully',
-  'sleepy': 'Say sleepily',
+  'neutral': 'warm and friendly',
+  'happy': 'happy, smiling',
+  'laugh': 'amused, with a little laugh',
+  'tease': 'playful and teasing',
+  'gentle': 'soft and gentle',
+  'serious': 'calm and serious',
+  'thinking': 'thoughtful',
+  'sleepy': 'sleepy and soft',
 };
 
 /// Builds the request (kept separate so it can be tested).
-Map<String, dynamic> speechBody(String text, String voiceName, String mood) => <String, dynamic>{
+/// The mood goes in a separate instruction (never read aloud); only her
+/// words go in the text. withStyle=false sends just the words.
+Map<String, dynamic> speechBody(String text, String voiceName, String mood, {bool withStyle = true}) => <String, dynamic>{
+      if (withStyle)
+        'systemInstruction': {
+          'parts': [
+            {'text': 'You are a voice actor for Yura, a young American woman. Read the user text aloud exactly as written, word for word, and nothing else. Tone: ${_moodStyle[mood] ?? _moodStyle['neutral']}.'}
+          ]
+        },
       'contents': [
         {
           'parts': [
-            {'text': '${_moodStyle[mood] ?? _moodStyle['neutral']}: $text'}
+            {'text': text}
           ]
         }
       ],
@@ -81,6 +88,7 @@ Uint8List pcmToWav(Uint8List pcm, {int rate = 24000, int channels = 1, int bits 
 class RealVoice {
   DateTime? _restUntil; // after the daily limit, rest a while before trying again
   String lastProblem = '';
+  bool _style = true; // send her mood as a separate instruction
 
   bool get resting => _restUntil != null && DateTime.now().isBefore(_restUntil!);
 
@@ -96,13 +104,19 @@ class RealVoice {
           return null;
         }
       }
-      final res = await http
+      Future<http.Response> ask() => http
           .post(
             Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/${Uri.encodeComponent(s.ttsModel)}:generateContent'),
             headers: {'content-type': 'application/json', 'x-goog-api-key': s.key},
-            body: jsonEncode(speechBody(text, s.realVoiceName, mood)),
+            body: jsonEncode(speechBody(text, s.realVoiceName, mood, withStyle: _style)),
           )
           .timeout(const Duration(seconds: 30));
+      var res = await ask();
+      // If this voice model doesn't take a mood instruction, send just the words from now on.
+      if (res.statusCode == 400 && _style) {
+        _style = false;
+        res = await ask();
+      }
       if (res.statusCode != 200) {
         String msg = 'HTTP ${res.statusCode}';
         try {
