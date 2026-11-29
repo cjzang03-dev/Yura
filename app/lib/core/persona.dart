@@ -158,12 +158,22 @@ class ParsedReply {
   ParsedReply(this.text);
 }
 
+/// "open YouTube", "please launch insta", "start the calculator app" → the app name.
+/// Used when Hiro clearly asked to open an app but her reply forgot the action.
+String? openRequest(String said) {
+  final t = said.trim().toLowerCase().replaceAll(RegExp(r'[.!?,]+$'), '');
+  final m = RegExp(r'^(?:(?:hey |ok |okay )?yura,? )?(?:please |can you |could you )?(?:open|launch|start) (?:up )?(?:the |my )?(.+?)(?: app)?(?: for me)?(?: please)?$').firstMatch(t);
+  final name = m?.group(1)?.trim();
+  if (name == null || name.isEmpty || name.split(' ').length > 3) return null;
+  return name;
+}
+
 /// Pulls the hidden control line and action lines out of a reply.
 ParsedReply parseReply(String raw) {
   final out = ParsedReply(raw.trim());
   for (final m in RegExp(r'\[\[([^\]]*)\]\]').allMatches(raw)) {
     final inner = m.group(1)!.trim();
-    final act = RegExp(r'^([a-zA-Z]+)\s+([a-zA-Z]+)\s*=\s*([\s\S]+)$').firstMatch(inner);
+    final act = RegExp(r'^([a-zA-Z]+)[\s_]+([a-zA-Z]+)\s*[=:]\s*([\s\S]+)$').firstMatch(inner);
     if (act != null) {
       out.actions.add((id: '${act.group(1)} ${act.group(2)}'.toLowerCase(), value: act.group(3)!.trim()));
     } else {
@@ -178,6 +188,7 @@ ParsedReply parseReply(String raw) {
     }
     out.text = out.text.replaceFirst(m.group(0)!, '');
   }
-  out.text = out.text.trim();
+  // Stray code fences or empty lines left behind by the hidden lines.
+  out.text = out.text.replaceAll(RegExp(r'^```\w*\s*$', multiLine: true), '').trim();
   return out;
 }

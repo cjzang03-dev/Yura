@@ -253,6 +253,11 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       final reply = parseReply(raw);
       if (reply.mode != null && reply.mode != mode) setMode(reply.mode!);
       if (reply.place != null && reply.place != place) setPlace(reply.place!, hold: true);
+      // Safety net: Hiro said "open X" but her reply forgot the action line.
+      final askedApp = openRequest(text);
+      if (askedApp != null && !reply.actions.any((a) => a.id.startsWith('open '))) {
+        reply.actions.add((id: 'open app', value: askedApp));
+      }
       final notes = await runAbilities(reply.actions, this);
       chat.add(ChatItem('yura', reply.text));
       for (final n in notes) {

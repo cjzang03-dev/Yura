@@ -82,4 +82,16 @@ void main() {
     expect(wav.length, 4844);
     expect(pickSpeechModel(['gemini-2.5-pro-preview-tts', 'gemini-2.5-flash-preview-tts', 'gemini-3-flash']), 'gemini-2.5-flash-preview-tts');
   });
+
+  test('open requests are understood and odd action lines still work', () {
+    expect(openRequest('open YouTube'), 'youtube');
+    expect(openRequest('Yura, please open my TikTok app.'), 'tiktok');
+    expect(openRequest('can you launch the calculator for me'), 'calculator');
+    expect(openRequest('open up and tell me how you feel about life today'), isNull);
+    expect(openRequest('I want to open a shop'), isNull);
+    final r = parseReply('```\n[[mode=normal; mood=happy; place=room]]\n[[open_app: Instagram]]\n```\nOpening Instagram!');
+    expect(r.actions.single.id, 'open app');
+    expect(r.actions.single.value, 'Instagram');
+    expect(r.text, 'Opening Instagram!');
+  });
 }

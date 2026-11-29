@@ -95,8 +95,12 @@ class Launcher {
     if (isAndroid) {
       final app = await findApp(name);
       if (app != null) {
-        final ok = await InstalledApps.startApp(app.packageName) ?? false;
+        var ok = false;
+        try {
+          ok = await InstalledApps.startApp(app.packageName) ?? false;
+        } catch (_) {}
         if (ok) return OpenResult(label: 'Opened ${app.name}');
+        if (!webApps.containsKey(key)) return OpenResult(error: "I found ${app.name}, but Android didn't let me open it");
       }
     }
     if (isWindows && !webApps.containsKey(key)) {
@@ -110,7 +114,10 @@ class Launcher {
       }
     }
     final url = webApps[key];
-    if (url == null) return OpenResult(error: "I couldn't find an app called \"${name.trim()}\"");
+    if (url == null) {
+      final seen = isAndroid ? ' (I can see ${(await installedApps()).length} apps on this phone)' : '';
+      return OpenResult(error: "I couldn't find an app called \"${name.trim()}\"$seen");
+    }
     return OpenResult(label: 'Open ${name.trim()}', url: url);
   }
 
