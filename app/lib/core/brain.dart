@@ -154,7 +154,7 @@ List<String> rankGeminiModels(List<String> ids) {
     if (id.contains('flash')) s += 50;
     if (id.contains('lite')) s -= 30;
     if (id.contains('pro')) s -= 10; // smarter but a much smaller free limit
-    if (id.contains('preview') || id.contains('exp')) s -= 3;
+    if (id.contains('preview') || id.contains('exp')) s -= 15; // previews get overloaded much more often
     if (RegExp(r'-\d{3}$|-\d{2}-\d{4}$|-\d{2}-\d{2}$').hasMatch(id)) s -= 1; // dated copies
     if (id.endsWith('-latest')) s -= 2;
     return s;

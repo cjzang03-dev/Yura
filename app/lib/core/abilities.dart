@@ -161,6 +161,11 @@ final List<Ability> abilities = [
     ctx.settings.realVoice = _on(v);
     return Note('⚙️ Real voice ${ctx.settings.realVoice ? 'on' : 'off (phone voice)'}');
   }),
+  Ability('set outfit', '[[set outfit=kira|usual|auto]]', 'what you wear: your kira, your usual clothes, or auto (kira on special days)', (v, ctx) {
+    if (!['kira', 'usual', 'auto'].contains(v)) return null;
+    ctx.settings.outfit = v;
+    return Note('👘 Outfit → ${v == 'auto' ? 'kira on special days' : v}');
+  }),
   Ability('set captions', '[[set captions=on|off]]', 'captions under you', (v, ctx) {
     ctx.settings.captions = _on(v);
     return Note('⚙️ Captions ${ctx.settings.captions ? 'on' : 'off'}');

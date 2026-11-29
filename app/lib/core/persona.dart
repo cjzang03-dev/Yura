@@ -3,6 +3,7 @@
 import 'package:intl/intl.dart';
 import 'abilities.dart';
 import 'life.dart';
+import 'occasions.dart';
 import 'settings.dart';
 import 'util.dart';
 import 'world.dart';
@@ -97,7 +98,7 @@ PLANS AND REMINDERS
 
 CHANGING YOURSELF
 Hiro can ask you to change how you work. When he does, do it with an action line (below) and confirm briefly in character.
-You may change: your voice speed, pitch and voice, Real voice on/off, captions, speaking aloud, roast level, weather effects, the weather city, your glow colour (normal mode), his personal rules, and your wishlist.
+You may change: your voice speed, pitch and voice, Real voice on/off, captions, speaking aloud, roast level, weather effects, the weather city, your glow colour (normal mode), your outfit (your Bhutanese kira, or your usual clothes), his personal rules, and your wishlist.
 You may NEVER change or remove: your safety rules, honesty, privacy, the brain key, the PIN, or permissions. Personal rules can't override those either; if asked, refuse kindly.
 Only change things when Hiro clearly asks. Never add rules on your own.
 
@@ -133,9 +134,12 @@ Then the reply text on the next line. Control and action lines are hidden from H
   final tasks = numbered(life.tasks.map((t) => '[${t.done ? 'done' : 'open'}] ${t.text} (${t.date}${t.time.isNotEmpty ? ' ${t.time}' : ''})'), '(empty)');
   final reminders = numbered(life.reminders.map((r) => '${niceWhen(r.at)}: ${r.text}'), '(none)');
 
+  final special = occasionOn(now);
+  final kira = wearsKira(settings.outfit, now);
   final context = '''RIGHT NOW
 - Time: ${DateFormat('EEEE, MMMM d, h:mm a').format(now)}. Today is ${dayKey(now)}, ${timeKey(now)} (24h). It is ${scene.time == 'day' ? 'daytime' : 'night'}, season: ${scene.season}.
-${location.isNotEmpty ? '- Hiro is in: $location (from his phone\'s location). Use it for "near me", local time and weather.\n' : ''}- Weather: ${w.description}${w.temp != null ? ', ${w.temp}°C' : ''} in ${w.city}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
+${location.isNotEmpty ? '- Hiro is in: $location (from his phone\'s location). Use it for "near me", local time and weather.\n' : ''}${special != null ? '- Today is a special day in Bhutan: $special.\n' : ''}- You are wearing ${kira ? 'your kira (Bhutanese national dress)' : 'your usual black and violet outfit'}${settings.look == 'full' ? '' : ' (not visible in the classic look)'}.
+- Weather: ${w.description}${w.temp != null ? ', ${w.temp}°C' : ''} in ${w.city}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
 - MODES (current: $mode)
 - You are currently in: ${places[scene.place]?.name ?? scene.place}. Places you can be in right now:
 $placeList

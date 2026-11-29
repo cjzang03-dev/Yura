@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/real_voice.dart';
+import 'package:yura/ui/poses.dart';
+import 'package:yura/core/occasions.dart';
 import 'package:yura/core/persona.dart';
 import 'package:yura/core/util.dart';
 import 'package:yura/core/brain.dart';
@@ -65,7 +67,8 @@ void main() {
   });
 
   test('picks the newest flash model', () {
-    expect(pickGeminiModel(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash-preview-tts']), 'gemini-3-flash-preview');
+    expect(pickGeminiModel(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash-preview-tts']), 'gemini-2.5-flash');
+    expect(pickGeminiModel(['gemini-3-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-preview']), 'gemini-3-flash'); // stable beats preview
     expect(pickGeminiModel(['gemini-2.5-pro']), 'gemini-2.5-pro');
     expect(pickGeminiModel([]), null);
   });
@@ -93,5 +96,34 @@ void main() {
     expect(r.actions.single.id, 'open app');
     expect(r.actions.single.value, 'Instagram');
     expect(r.text, 'Opening Instagram!');
+  });
+
+  test('full-body pictures are centred on her', () {
+    // A wide picture on a tall phone: the middle of the picture is shown when she's in the middle.
+    expect(alignFor(0.5, 1672, 941, 390, 844), closeTo(0, 0.001));
+    expect(alignFor(0.0, 1672, 941, 390, 844), -1);
+    expect(alignFor(1.0, 1672, 941, 390, 844), 1);
+    // A tall picture that already fits needs no shifting.
+    expect(alignFor(0.5, 941, 1672, 390, 844), closeTo(0, 0.001));
+  });
+
+  test('kira on special days', () {
+    expect(wearsKira('auto', DateTime(2026, 12, 17)), isTrue);
+    expect(wearsKira('auto', DateTime(2026, 12, 18)), isFalse);
+    expect(wearsKira('kira', DateTime(2026, 12, 18)), isTrue);
+    expect(wearsKira('usual', DateTime(2026, 12, 17)), isFalse);
+    expect(occasionOn(DateTime(2027, 2, 21)), contains('King'));
+  });
+
+  test('she walks in the park, sits when quiet at home, stands to talk', () {
+    String pose({String place = 'room', bool kira = false, bool talking = false, bool walking = false, int quiet = 0}) =>
+        choosePose(place: place, kira: kira, talking: talking, walking: walking, quietSeconds: quiet);
+    expect(pose(walking: true), 'walk');
+    expect(pose(quiet: 100), 'sit');
+    expect(pose(talking: true, quiet: 100), 'stand');
+    expect(pose(place: 'garden'), 'walk');
+    expect(pose(place: 'garden', talking: true), 'standOut');
+    expect(pose(place: 'cafe'), 'standOut');
+    expect(pose(kira: true, place: 'garden'), 'kira');
   });
 }

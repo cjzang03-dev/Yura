@@ -35,6 +35,8 @@ class Settings {
   // personality
   String roast = 'medium';
   String glow = 'purple';
+  String outfit = 'auto'; // auto: kira on special days · kira · usual
+  String look = 'full'; // full: full-body Yura in her room · classic: rooms, weather, face animation
   List<String> rules = [];
   List<String> wishlist = [];
   List<Contact> contacts = [];
@@ -54,7 +56,7 @@ class Settings {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
         'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel,
-        'roast': roast, 'glow': glow, 'rules': rules, 'wishlist': wishlist,
+        'roast': roast, 'glow': glow, 'look': look, 'outfit': outfit, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
         'pinHash': pinHash, 'pinSalt': pinSalt, 'demoSkipped': demoSkipped,
@@ -77,6 +79,8 @@ class Settings {
     ttsModel = j['ttsModel'] ?? ttsModel;
     roast = j['roast'] ?? roast;
     glow = j['glow'] ?? glow;
+    look = j['look'] ?? look;
+    outfit = j['outfit'] ?? outfit;
     rules = List<String>.from(j['rules'] ?? const []);
     wishlist = List<String>.from(j['wishlist'] ?? const []);
     contacts = ((j['contacts'] as List?) ?? const []).map((c) => Contact.fromJson(Map<String, dynamic>.from(c))).toList();

@@ -245,6 +245,14 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ], summary: "${st.realVoice ? 'Real voice · ${st.realVoiceName}' : 'Phone voice'} · hands-free ${st.handsFree ? 'on' : 'off'}"),
         _section('🔥 Personality', [
+          _dropdown('Her outfit', st.outfit, const {'auto': 'Kira on special days', 'kira': 'Always kira', 'usual': 'Always usual clothes'}, (v) {
+            st.outfit = v ?? 'auto';
+            _save();
+          }),
+          _dropdown('Her look', st.look, const {'full': 'Full body (stands, sits, walks)', 'classic': 'Classic (rooms, weather, blinking face)'}, (v) {
+            st.look = v ?? 'full';
+            _save();
+          }),
           _dropdown('Roast level', st.roast, const {'mild': '🌶️ Mild', 'medium': '🌶️🌶️ Medium', 'nomercy': '🌶️🌶️🌶️ No mercy'}, (v) {
             st.roast = v ?? 'medium';
             _save();

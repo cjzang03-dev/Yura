@@ -8,6 +8,7 @@ import 'core/world.dart';
 import 'ui/chat_panel.dart';
 import 'ui/onboarding.dart';
 import 'ui/pin.dart';
+import 'ui/poses.dart';
 import 'ui/scene.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
@@ -149,7 +150,7 @@ class _HomeState extends State<Home> {
             if (!_chatOpen) {
               // Just Yura and her room. Tap her (or the mic up top) to talk.
               return Stack(fit: StackFit.expand, children: [
-                Scene(s: s, avatarX: 0.5),
+                s.settings.look == 'full' ? PoseScene(s: s) : Scene(s: s, avatarX: 0.5),
                 topBar,
                 Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
               ]);
@@ -157,7 +158,12 @@ class _HomeState extends State<Home> {
 
             return Stack(fit: StackFit.expand, children: [
               // Her room grows when the chat is pulled down.
-              Positioned(left: 0, right: 0, top: 0, height: h * max(0.72, 1.14 - _extent), child: Scene(s: s, avatarX: 0.5)),
+              Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: h * max(0.72, 1.14 - _extent),
+                  child: s.settings.look == 'full' ? PoseScene(s: s) : Scene(s: s, avatarX: 0.5)),
               Positioned(left: 0, right: 0, top: h * max(0.72, 1.14 - _extent), bottom: 0, child: const ColoredBox(color: YuraColors.bg)),
               topBar,
               if (s.listening) Positioned(left: 0, right: 0, top: 0, bottom: h * _extent - 6, child: _Talk(s: s, avatarX: 0.5)),
@@ -337,13 +343,6 @@ class _Talk extends StatelessWidget {
                   child: Text(s.caption, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.35)),
                 ),
               ),
-              if (!s.captionOn && !s.listening && !s.speaking && s.chat.where((c) => c.role == 'hiro').isEmpty)
-                Container(
-                  margin: const EdgeInsets.only(top: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(color: YuraColors.glass, borderRadius: BorderRadius.circular(99), border: Border.all(color: YuraColors.line)),
-                  child: const Text('Tap Yura or the mic to talk', style: TextStyle(color: YuraColors.muted, fontSize: 13)),
-                ),
             ]),
           ),
         ),
