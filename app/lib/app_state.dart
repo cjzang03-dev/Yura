@@ -14,6 +14,7 @@ import 'core/persona.dart';
 import 'core/settings.dart';
 import 'core/util.dart';
 import 'core/voice.dart';
+import 'core/real_voice.dart';
 import 'core/world.dart';
 
 const modes = ['normal', 'teacher', 'business', 'translator', 'roast', 'dnd'];
@@ -221,6 +222,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     if (text.isEmpty || busy) return;
     touch();
     busy = true;
+    _sayToken++;
     await voice.stop();
     chat.add(ChatItem('hiro', text));
     _saveChat();
@@ -299,6 +301,10 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   /// Speak a reply. Long answers: say the start; the rest is in the chat.
+  final realVoice = RealVoice();
+  int _sayToken = 0;
+  bool _toldVoiceRest = false;
+
   Future<void> say(String text, {String mood = 'neutral'}) async {
     if (mode == 'dnd') return;
     var spoken = speakable(text);
@@ -312,6 +318,22 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       spoken = '${first.isEmpty ? spoken.substring(0, 300) : first} The rest is in the chat, Hiro.';
     }
     _showCaption(spoken);
+    final my = ++_sayToken;
+    if (settings.realVoice && settings.key.isNotEmpty) {
+      final model = settings.ttsModel;
+      final wav = await realVoice.make(settings, pronounce(spoken), mood);
+      if (settings.ttsModel != model) unawaited(saveSettings());
+      if (my != _sayToken) return; // stopped or replaced while the voice was loading
+      if (wav != null && await voice.playWav(wav)) {
+        _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
+        return;
+      }
+      if (realVoice.resting && !_toldVoiceRest) {
+        _toldVoiceRest = true;
+        chat.add(ChatItem('note', 'Real voice is resting (free daily limit). Using the phone voice for now.', soft: true));
+        notifyListeners();
+      }
+    }
     await voice.speak(spoken, voice: settings.voice, rate: settings.rate, pitch: settings.pitch, mood: mood);
     _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
   }
@@ -331,6 +353,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   Future<void> stopAll() async {
+    _sayToken++;
     await voice.stop();
     await voice.stopListening();
     captionOn = false;
@@ -345,6 +368,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       await voice.stopListening();
       return;
     }
+    _sayToken++;
     await voice.stop();
     captionOn = false;
     listening = true;
@@ -388,6 +412,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   void newChat() {
+    _sayToken++;
     voice.stop();
     chat = [];
     _saveChat();

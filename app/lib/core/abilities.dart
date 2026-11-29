@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'launcher.dart';
 import 'life.dart';
+import 'real_voice.dart';
 import 'settings.dart';
 import 'util.dart';
 import 'world.dart';
@@ -144,8 +145,18 @@ final List<Ability> abilities = [
     return Note('⚙️ Voice pitch → ${s.pitch}');
   }),
   Ability('set voice', '[[set voice=next]]', 'try another voice', (v, ctx) {
+    final s = ctx.settings;
+    if (s.realVoice) {
+      final names = realVoices.keys.toList();
+      s.realVoiceName = names[(names.indexOf(s.realVoiceName) + 1) % names.length];
+      return Note('⚙️ Real voice → ${realVoices[s.realVoiceName]}');
+    }
     ctx.nextVoice();
-    return Note('⚙️ Voice → ${ctx.settings.voice.isEmpty ? 'default' : ctx.settings.voice}');
+    return Note('⚙️ Voice → ${s.voice.isEmpty ? 'default' : s.voice}');
+  }),
+  Ability('set realvoice', '[[set realvoice=on|off]]', 'your natural Real voice, or the phone voice', (v, ctx) {
+    ctx.settings.realVoice = _on(v);
+    return Note('⚙️ Real voice ${ctx.settings.realVoice ? 'on' : 'off (phone voice)'}');
   }),
   Ability('set captions', '[[set captions=on|off]]', 'captions under you', (v, ctx) {
     ctx.settings.captions = _on(v);

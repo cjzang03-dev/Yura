@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yura/core/real_voice.dart';
 import 'package:yura/core/persona.dart';
 import 'package:yura/core/util.dart';
 import 'package:yura/core/brain.dart';
@@ -66,5 +68,16 @@ void main() {
     expect(pickGeminiModel(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash-preview-tts']), 'gemini-3-flash-preview');
     expect(pickGeminiModel(['gemini-2.5-pro']), 'gemini-2.5-pro');
     expect(pickGeminiModel([]), null);
+  });
+
+  test('real voice request and wav header', () {
+    final b = speechBody('Hi Hiro', 'Leda', 'happy');
+    expect(b['generationConfig']['speechConfig']['voiceConfig']['prebuiltVoiceConfig']['voiceName'], 'Leda');
+    expect(b['contents'][0]['parts'][0]['text'], contains('Hi Hiro'));
+    final wav = pcmToWav(Uint8List(4800));
+    expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+    expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+    expect(wav.length, 4844);
+    expect(pickSpeechModel(['gemini-2.5-pro-preview-tts', 'gemini-2.5-flash-preview-tts', 'gemini-3-flash']), 'gemini-2.5-flash-preview-tts');
   });
 }

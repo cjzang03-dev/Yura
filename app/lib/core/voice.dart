@@ -1,6 +1,7 @@
 // Yura's voice (text-to-speech) and ears (speech recognition), using the
 // device's own free speech engines (Google on Android, Microsoft on Windows).
 import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -14,6 +15,8 @@ const _moods = {
 
 class Voice {
   final _tts = FlutterTts();
+  final _player = AudioPlayer();
+  Timer? _lips;
   final _stt = SpeechToText();
   bool _sttReady = false;
   bool speaking = false;
@@ -61,10 +64,41 @@ class Voice {
 
   Future<void> stop() async {
     _token++;
+    _lips?.cancel();
     try {
       await _tts.stop();
     } catch (_) {}
+    try {
+      await _player.stop();
+    } catch (_) {}
     _finish();
+  }
+
+  /// Plays her Real voice (a WAV file). Returns false if it couldn't play.
+  Future<bool> playWav(Uint8List wav) async {
+    await stop();
+    final my = ++_token;
+    _done = Completer<void>();
+    StreamSubscription? sub;
+    try {
+      sub = _player.onPlayerComplete.listen((_) => _finish());
+      await _player.play(BytesSource(wav, mimeType: 'audio/wav'));
+      _setSpeaking(true);
+      // Mouth moves while she talks.
+      _lips = Timer.periodic(const Duration(milliseconds: 190), (_) => onWord?.call());
+      // 24 kHz, 16-bit mono = 48000 bytes per second, plus a safety margin.
+      final secs = (wav.length / 48000).ceil() + 4;
+      await _done!.future.timeout(Duration(seconds: secs), onTimeout: () {});
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      await sub?.cancel();
+      if (my == _token) {
+        _lips?.cancel();
+        _finish();
+      }
+    }
   }
 
   /// Speaks; completes when done or stopped.

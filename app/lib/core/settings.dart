@@ -29,6 +29,9 @@ class Settings {
   bool captions = true;
   bool voiceout = true;
   bool handsFree = true; // keep listening after she answers
+  bool realVoice = true; // Gemini's natural voice (free daily limit), phone voice as backup
+  String realVoiceName = 'Leda';
+  String ttsModel = ''; // chosen automatically
   // personality
   String roast = 'medium';
   String glow = 'purple';
@@ -50,6 +53,7 @@ class Settings {
   Map<String, dynamic> toJson() => {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
+        'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel,
         'roast': roast, 'glow': glow, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
@@ -68,6 +72,9 @@ class Settings {
     captions = j['captions'] ?? captions;
     voiceout = j['voiceout'] ?? voiceout;
     handsFree = j['handsFree'] ?? handsFree;
+    realVoice = j['realVoice'] ?? realVoice;
+    realVoiceName = j['realVoiceName'] ?? realVoiceName;
+    ttsModel = j['ttsModel'] ?? ttsModel;
     roast = j['roast'] ?? roast;
     glow = j['glow'] ?? glow;
     rules = List<String>.from(j['rules'] ?? const []);

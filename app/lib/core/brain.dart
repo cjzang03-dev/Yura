@@ -65,7 +65,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
 }
 
 /// Models this key may chat with (ids like "gemini-3-flash").
-Future<List<String>> listGeminiModels(String key) async {
+Future<List<String>> listGeminiModels(String key, {bool speech = false}) async {
   final out = <String>[];
   String? page;
   try {
@@ -78,7 +78,7 @@ Future<List<String>> listGeminiModels(String key) async {
       for (final m in (j['models'] as List? ?? const [])) {
         final name = '${m['name']}'.replaceFirst('models/', '');
         final methods = (m['supportedGenerationMethods'] as List? ?? const []).map((x) => '$x');
-        if (methods.contains('generateContent') && isChatModel(name)) out.add(name);
+        if (methods.contains('generateContent') && (speech ? isSpeechModel(name) : isChatModel(name))) out.add(name);
       }
       page = j['nextPageToken'] as String?;
       if (page == null || page.isEmpty) break;
@@ -89,6 +89,19 @@ Future<List<String>> listGeminiModels(String key) async {
 
 bool isChatModel(String id) =>
     id.startsWith('gemini-') && !RegExp(r'tts|image|embed|live|audio|robotics|computer|native|aqa|learnlm|thinking-exp|customtools').hasMatch(id);
+
+bool isSpeechModel(String id) => id.startsWith('gemini-') && id.contains('tts');
+
+/// Best voice model: the newest flash TTS (pro voices have a much smaller free limit).
+String? pickSpeechModel(List<String> ids) {
+  double score(String id) {
+    final v = double.tryParse(RegExp(r'gemini-(\d+(?:\.\d+)?)').firstMatch(id)?.group(1) ?? '') ?? 0;
+    return v * 10 + (id.contains('flash') ? 50 : 0) - (id.contains('pro') ? 20 : 0) - (id.contains('lite') ? 5 : 0);
+  }
+
+  final list = ids.where(isSpeechModel).toList()..sort((a, b) => score(b).compareTo(score(a)));
+  return list.firstOrNull;
+}
 
 /// Best everyday model: the newest "flash" (fast and the most generous free limit).
 String? pickGeminiModel(List<String> ids) {

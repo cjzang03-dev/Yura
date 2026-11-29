@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../core/abilities.dart' show glowNames;
 import '../core/brain.dart';
 import '../core/launcher.dart' show isAndroid;
+import '../core/real_voice.dart';
 import '../core/settings.dart';
 import '../core/world.dart';
 import 'pin.dart';
@@ -160,22 +161,48 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
         _section('🗣️ Voice', [
-          _dropdown('Her voice', st.voice, {'': 'Default voice', ...voices}, (v) {
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('🎙️ Real voice'),
+            subtitle: Text(
+                st.realVoice
+                    ? 'Google\'s natural voice with feelings (free daily limit, needs internet). When it runs out she uses the phone voice.${s.realVoice.resting ? '\nResting now (limit reached), back later.' : ''}'
+                    : 'Off: she uses the phone voice below.',
+                style: const TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: st.realVoice,
+            onChanged: (v) {
+              st.realVoice = v;
+              _save();
+            },
+          ),
+          if (st.realVoice)
+            _dropdown('Real voice', st.realVoiceName, {
+              ...realVoices,
+              if (!realVoices.containsKey(st.realVoiceName)) st.realVoiceName: st.realVoiceName,
+            }, (v) {
+              st.realVoiceName = v ?? 'Leda';
+              _save();
+            }),
+          if (st.realVoice && s.realVoice.lastProblem.isNotEmpty) _note('Last real-voice problem: ${s.realVoice.lastProblem}'),
+          _dropdown('Phone voice (backup)', st.voice, {'': 'Default voice', ...voices}, (v) {
             st.voice = v ?? '';
             _save();
           }),
-          Text('Speed ${st.rate.toStringAsFixed(2)}'),
+          Text('Speed ${st.rate.toStringAsFixed(2)}${st.realVoice ? ' (phone voice)' : ''}'),
           Slider(value: st.rate.clamp(0.7, 1.3), min: 0.7, max: 1.3, divisions: 12, activeColor: glow, onChanged: (v) {
             st.rate = v;
             _save();
           }),
-          Text('Pitch ${st.pitch.toStringAsFixed(2)}'),
+          Text('Pitch ${st.pitch.toStringAsFixed(2)}${st.realVoice ? ' (phone voice)' : ''}'),
           Slider(value: st.pitch.clamp(0.7, 1.5), min: 0.7, max: 1.5, divisions: 16, activeColor: glow, onChanged: (v) {
             st.pitch = v;
             _save();
           }),
           OutlinedButton.icon(
-            onPressed: () => s.say("Hi Hiro! This is how I sound. Not bad, right? Humph, of course not.", mood: 'happy'),
+            onPressed: () async {
+              await s.say("Hi Hiro! This is how I sound. Not bad, right? Humph, of course not.", mood: 'happy');
+              if (mounted) setState(() {});
+            },
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text('Test her voice'),
           ),
