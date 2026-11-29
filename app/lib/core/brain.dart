@@ -1,0 +1,211 @@
+// Yura's brain: Gemini (free, default) and Claude (paid, for later).
+// think() uses the chosen brain and switches to the other one if it runs out.
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'settings.dart';
+
+class BrainError implements Exception {
+  final String kind; // nokey, badkey, quota, credits, busy, model, offline, blocked, empty, other
+  final String message;
+  BrainError(this.kind, [this.message = '']);
+  @override
+  String toString() => 'BrainError($kind): $message';
+}
+
+const claudeModels = {
+  'claude-opus-5-5': 'Claude Opus 5.5 (smartest)',
+  'claude-sonnet-5-5': 'Claude Sonnet 5.5 (cheaper)',
+  'claude-haiku-5-5': 'Claude Haiku 5.5 (cheapest, fastest)',
+};
+
+typedef Turn = ({String role, String text}); // role: hiro | yura
+
+Future<String> think({
+  required Settings settings,
+  required ({String stable, String context}) system,
+  required List<Turn> history,
+}) async {
+  if (!settings.hasBrain) {
+    await Future.delayed(const Duration(milliseconds: 600));
+    return demoReply(history.isEmpty ? '' : history.last.text, system.context);
+  }
+  final order = settings.brain == 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
+  final usable = order.where((b) => b == 'claude' ? settings.claudeKey.isNotEmpty : settings.key.isNotEmpty).toList();
+  BrainError? first;
+  for (final b in usable) {
+    try {
+      return b == 'claude'
+          ? await _claude(settings.claudeKey, settings.claudeModel, settings.effort, system, history)
+          : await _gemini(settings.key, settings.model, system, history);
+    } on BrainError catch (e) {
+      first ??= e;
+      if (!const ['quota', 'credits', 'busy', 'badkey', 'model'].contains(e.kind)) rethrow;
+    }
+  }
+  throw first ?? BrainError('nokey');
+}
+
+/* ---------------- Gemini (free) ---------------- */
+const _geminiBase = 'https://generativelanguage.googleapis.com/v1beta';
+
+Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
+  final body = <String, dynamic>{
+    'systemInstruction': {
+      'parts': [
+        {'text': '${system.stable}\n\n${system.context}'}
+      ]
+    },
+    'contents': [
+      for (final t in history)
+        {
+          'role': t.role == 'hiro' ? 'user' : 'model',
+          'parts': [
+            {'text': t.text}
+          ]
+        }
+    ],
+    'generationConfig': {'temperature': 0.9, 'maxOutputTokens': 2048},
+  };
+  // Flash models answer faster when they skip deep thinking.
+  if (model.contains('flash')) body['generationConfig']['thinkingConfig'] = {'thinkingBudget': 0};
+
+  var (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent', {'x-goog-api-key': key}, body);
+  if (status == 400 && body['generationConfig']['thinkingConfig'] != null && '${data['error']?['message']}'.toLowerCase().contains('thinking')) {
+    (body['generationConfig'] as Map).remove('thinkingConfig');
+    (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent', {'x-goog-api-key': key}, body);
+  }
+  if (status != 200) {
+    final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
+    if (status == 429) throw BrainError('quota', msg);
+    if (status == 404) throw BrainError('model', msg);
+    if ((status == 400 && msg.toLowerCase().contains('api key')) || status == 403) throw BrainError('badkey', msg);
+    if (status >= 500) throw BrainError('busy', msg);
+    throw BrainError('other', msg);
+  }
+  final cand = (data['candidates'] as List?)?.firstOrNull;
+  final parts = (cand?['content']?['parts'] as List?) ?? const [];
+  final text = parts.where((p) => p['text'] != null && p['thought'] != true).map((p) => p['text']).join().trim();
+  if (text.isEmpty) {
+    if (cand?['finishReason'] == 'SAFETY' || data['promptFeedback']?['blockReason'] != null) throw BrainError('blocked');
+    throw BrainError('empty');
+  }
+  return text;
+}
+
+/// Checks a Gemini key cheaply (lists models; doesn't use the daily message limit).
+Future<bool> checkGeminiKey(String key) async {
+  try {
+    final res = await http.get(Uri.parse('$_geminiBase/models?pageSize=5'), headers: {'x-goog-api-key': key}).timeout(const Duration(seconds: 20));
+    return res.statusCode == 200;
+  } catch (_) {
+    return false;
+  }
+}
+
+/* ---------------- Claude (paid, for later) ---------------- */
+// Raw HTTP to the Messages API. Each request sends a fresh text-only history
+// (no thinking blocks echoed back), so the time/weather context can change safely.
+Future<String> _claude(String key, String model, String effort, ({String stable, String context}) system, List<Turn> history) async {
+  final msgs = [for (final t in history) {'role': t.role == 'hiro' ? 'user' : 'assistant', 'content': t.text}];
+  while (msgs.isNotEmpty && msgs.first['role'] != 'user') {
+    msgs.removeAt(0);
+  }
+  final body = <String, dynamic>{
+    'model': model,
+    'max_tokens': 16000,
+    'system': [
+      {'type': 'text', 'text': system.stable, 'cache_control': {'type': 'ephemeral'}}, // cached: cheaper repeats
+      {'type': 'text', 'text': system.context},
+    ],
+    'messages': msgs,
+    'output_config': {'effort': effort}, // thinking is always on for these models; effort sets how much
+  };
+  final headers = {
+    'x-api-key': key,
+    'anthropic-version': '2026-10-21',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+  // If a safety classifier declines, the API retries on a fallback model inside the same call.
+  if (!model.contains('haiku')) {
+    body['fallbacks'] = 'default';
+    headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  }
+  final (status, data) = await _post('https://api.anthropic.com/v1/messages', headers, body);
+  if (status != 200) {
+    final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
+    final type = '${data['error']?['type'] ?? ''}';
+    if (status == 401 || status == 403 || type == 'authentication_error' || type == 'permission_error') throw BrainError('badkey', msg);
+    if (status == 429 || type == 'rate_limit_error') throw BrainError('quota', msg);
+    if (status == 529 || status >= 500 || type == 'overloaded_error') throw BrainError('busy', msg);
+    if (status == 404 || type == 'not_found_error') throw BrainError('model', msg);
+    if (RegExp('credit balance|billing|purchase credits', caseSensitive: false).hasMatch(msg)) throw BrainError('credits', msg);
+    throw BrainError('other', msg);
+  }
+  // Check why it stopped before reading the content.
+  if (data['stop_reason'] == 'refusal') throw BrainError('blocked', '${data['stop_details']?['explanation'] ?? ''}');
+  final text = ((data['content'] as List?) ?? const []).where((b) => b['type'] == 'text').map((b) => b['text']).join().trim();
+  if (text.isEmpty) throw BrainError('empty');
+  return text;
+}
+
+Future<(int, Map<String, dynamic>)> _post(String url, Map<String, String> headers, Map<String, dynamic> body) async {
+  try {
+    final res = await http
+        .post(Uri.parse(url), headers: {'content-type': 'application/json', ...headers}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 90));
+    Map<String, dynamic> data = {};
+    try {
+      data = Map<String, dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)));
+    } catch (_) {}
+    return (res.statusCode, data);
+  } on TimeoutException {
+    throw BrainError('busy', 'timeout');
+  } catch (e) {
+    throw BrainError('offline', '$e');
+  }
+}
+
+/* ---------------- Demo brain (no key yet) ---------------- */
+// A few scripted answers so Hiro can try the app before adding his free key.
+String demoReply(String said0, String context) {
+  final said = said0.toLowerCase();
+  final at = RegExp(r'currently in: ([^.]+)\.').firstMatch(context)?.group(1) ?? '';
+  final here = at.contains('garden') ? 'garden' : at.contains('cafe') ? 'cafe' : 'room';
+  final places = (RegExp(r'place=<([^>]+)>').allMatches(context).lastOrNull?.group(1) ?? 'room').split('|');
+  String line(String mode, String mood, String place, String text) => '[[mode=$mode; mood=$mood; place=$place]]\n$text';
+
+  if (RegExp(r'sad|tired|exhausted|stress|bad day|upset|lonely').hasMatch(said)) {
+    return line('normal', 'gentle', here, "Hey… come here. You don't have to be strong all the time, Hiro. Tell me what happened. I'm listening.");
+  }
+  if (RegExp(r'roast|make fun of me|tease me').hasMatch(said)) {
+    return line('roast', 'laugh', here, 'Roast you? Hiro, you opened YouTube "for research" six times today. Your business will be the best-informed one in Bhutan. Eventually.');
+  }
+  if (RegExp(r'coffee|caf[eé]|tea\b|hungry|snack').hasMatch(said)) {
+    return places.contains('cafe')
+        ? line('normal', 'happy', 'cafe', "Coffee date? Fine… but you're paying, Hiro. Look, you can see the dzong from here.")
+        : line('normal', 'tease', here, 'Humph, the café only opens in the evening, Hiro. How about a walk in the garden instead?');
+  }
+  if (RegExp(r'walk|garden|outside|go out|bored').hasMatch(said)) {
+    return line('normal', 'happy', 'garden', 'A walk? Okay! The garden is so pretty right now. Come on, before you change your mind.');
+  }
+  final open = RegExp(r'open (\w+)').firstMatch(said);
+  if (open != null) return line('normal', 'neutral', here, '[[open app=${open.group(1)}]]\nOpening ${open.group(1)}!');
+  final rem = RegExp(r'remind me in (\d+) ?(min|minute|minutes|hour|hours)s? (?:to )?(.+)').firstMatch(said);
+  if (rem != null) {
+    return line('normal', 'neutral', here, '[[remind at=in ${rem.group(1)} ${rem.group(2)} | ${rem.group(3)}]]\nOkay! I\'ll remind you in ${rem.group(1)} ${rem.group(2)}.');
+  }
+  if (said.contains('plan my day')) {
+    return line('normal', 'happy', here,
+        '[[task add=Work on the business pitch | today | 10:00]]\n[[task add=Lunch break | today | 13:00]]\n[[task add=Learn one marketing lesson | today | 16:00]]\nHere\'s a simple plan for today. Tell me what else you need to do!');
+  }
+  if (RegExp(r'teach|learn|explain').hasMatch(said)) {
+    return line('teacher', 'neutral', here,
+        'Great choice! Lesson one of marketing:\n- **Know your customer**: who exactly are you selling to?\n- **Know their problem**: what keeps them up at night?\n- **Show your solution**: why you, not someone else?\n\nQuick question: who is your ideal customer?');
+  }
+  if (RegExp(r'business|project|startup').hasMatch(said)) {
+    return line('business', 'serious', here, 'Sure thing, Boss. What are we working on today: the plan, the pitch, or the numbers?');
+  }
+  return line('normal', 'tease', here,
+      'This is only my demo brain, Hiro, so I know just a few tricks. Try "roast me", "let\'s go for a walk", "open YouTube", "remind me in 1 minute to drink water", or "plan my day". Add your free Gemini key in Settings to talk to the real me!');
+}

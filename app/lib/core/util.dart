@@ -1,0 +1,106 @@
+// Small helpers: dates/times, and turning text into something nice to say.
+import 'package:intl/intl.dart';
+
+String _pad(int n) => n.toString().padLeft(2, '0');
+String dayKey([DateTime? d]) {
+  d ??= DateTime.now();
+  return '${d.year}-${_pad(d.month)}-${_pad(d.day)}';
+}
+
+String timeKey([DateTime? d]) {
+  d ??= DateTime.now();
+  return '${_pad(d.hour)}:${_pad(d.minute)}';
+}
+
+const _weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+/// "today", "tomorrow", "friday", "2026-12-01" → "YYYY-MM-DD"
+String parseDay(String? v) {
+  final s = (v ?? '').trim().toLowerCase();
+  final now = DateTime.now();
+  if (s.isEmpty || s == 'today') return dayKey(now);
+  if (s == 'tomorrow') return dayKey(now.add(const Duration(days: 1)));
+  if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s)) return s;
+  final wd = _weekdays.indexWhere((w) => s.startsWith(w.substring(0, 3)));
+  if (wd >= 0) {
+    var diff = (wd + 1 - now.weekday) % 7;
+    if (diff == 0) diff = 7;
+    return dayKey(now.add(Duration(days: diff)));
+  }
+  return dayKey(now);
+}
+
+/// "17:00", "5pm", "5:30 pm" → "17:00"; nothing usable → ""
+String parseTime(String? v) {
+  final m = RegExp(r'^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$').firstMatch((v ?? '').trim().toLowerCase());
+  if (m == null) return '';
+  var h = int.parse(m.group(1)!);
+  final min = int.parse(m.group(2) ?? '0');
+  if (m.group(3) == 'pm' && h < 12) h += 12;
+  if (m.group(3) == 'am' && h == 12) h = 0;
+  if (h > 23 || min > 59) return '';
+  return '${_pad(h)}:${_pad(min)}';
+}
+
+/// "2026-11-29 17:00", "today 5pm", "tomorrow 9:30", "in 10 minutes" → DateTime
+DateTime? parseWhen(String? v) {
+  final s = (v ?? '').trim().toLowerCase();
+  final rel = RegExp(r'^in\s+(\d+)\s*(min|mins|minute|minutes|hour|hours|h|m)$').firstMatch(s);
+  if (rel != null) {
+    final n = int.parse(rel.group(1)!);
+    return DateTime.now().add(rel.group(2)!.startsWith('h') ? Duration(hours: n) : Duration(minutes: n));
+  }
+  final parts = s.split(RegExp(r'\s+'));
+  final rest = parts.skip(1).join(' ');
+  final time = parseTime(rest).isNotEmpty ? parseTime(rest) : parseTime(parts.first);
+  if (time.isEmpty) return null;
+  final day = parseTime(parts.first).isNotEmpty ? dayKey() : parseDay(parts.first);
+  return DateTime.tryParse('${day}T$time:00');
+}
+
+String niceWhen(DateTime d) {
+  final today = dayKey();
+  final tmr = dayKey(DateTime.now().add(const Duration(days: 1)));
+  final day = dayKey(d) == today ? 'today' : dayKey(d) == tmr ? 'tomorrow' : DateFormat('EEE, MMM d').format(d);
+  return '$day ${DateFormat('h:mm a').format(d)}';
+}
+
+/// Words free voices read badly (or spell out), and how to say them.
+final _sayAs = <RegExp, String>{
+  RegExp(r'\bh+m+p+h+\b', caseSensitive: false): 'humph',
+  RegExp(r'\bh+m+f+\b', caseSensitive: false): 'humph',
+  RegExp(r'\bh+m{2,}\b', caseSensitive: false): 'hmm',
+  RegExp(r'\bt+s+k+\b|\btch\b', caseSensitive: false): 'tsk',
+  RegExp(r'\b(?:ha){2,}h?\b', caseSensitive: false): 'haha',
+  RegExp(r'\blol\b', caseSensitive: false): 'haha',
+  RegExp(r'\bu+g+h+\b', caseSensitive: false): 'ugh',
+  RegExp(r'\bHir0\b'): 'Hiro',
+  RegExp(r'[~→←•]'): ' ',
+};
+
+/// Clean a reply for speaking and captions: no markdown, emoji or Dzongkha script
+/// (no free voice can read it yet).
+String speakable(String text) {
+  var t = text
+      .replaceAll(RegExp(r'^\s*(?:[-•*]|\d+[.)])\s+', multiLine: true), '')
+      .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
+      .replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m.group(1)!)
+      .replaceAll(RegExp(r'\*\*|__|\*|_|#+\s'), '')
+      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m.group(1)!)
+      .replaceAll(RegExp(r'[ༀ-࿿]+'), ' ')
+      .replaceAll(RegExp(r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]', unicode: true), '');
+  return t.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+String pronounce(String text) {
+  var t = text;
+  _sayAs.forEach((re, say) => t = t.replaceAll(re, say));
+  return t.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+String calendarLink(String text, DateTime at, {int minutes = 30}) {
+  String f(DateTime d) => '${d.year}${_pad(d.month)}${_pad(d.day)}T${_pad(d.hour)}${_pad(d.minute)}00';
+  final end = at.add(Duration(minutes: minutes));
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=${Uri.encodeComponent(text)}'
+      '&dates=${f(at)}/${f(end)}&details=${Uri.encodeComponent('Reminder from Yura 💜')}';
+}

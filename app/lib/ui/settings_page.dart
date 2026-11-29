@@ -1,0 +1,385 @@
+// Settings: brain, voice, personality, memory, contacts, rules, world, PIN.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../app_state.dart';
+import '../core/abilities.dart' show glowNames;
+import '../core/brain.dart';
+import '../core/launcher.dart' show isAndroid;
+import '../core/settings.dart';
+import '../core/world.dart';
+import 'pin.dart';
+import 'theme.dart';
+
+class SettingsPage extends StatefulWidget {
+  final YuraState s;
+  const SettingsPage({super.key, required this.s});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  YuraState get s => widget.s;
+  Settings get st => s.settings;
+  final _city = TextEditingController();
+  final _cName = TextEditingController(), _cPhone = TextEditingController();
+  final _rule = TextEditingController();
+  final _pin = TextEditingController();
+  final _geminiKey = TextEditingController(), _claudeKey = TextEditingController();
+  String _cityMsg = '', _keyMsg = '', _pinMsg = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _city.text = st.city;
+    s.loadVoices();
+  }
+
+  Future<void> _save() async {
+    await s.saveSettings();
+    setState(() {});
+  }
+
+  Widget _section(String title, List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(top: 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(color: s.glow, fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ...children,
+        ]),
+      );
+
+  Widget _note(String t) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t, style: const TextStyle(color: YuraColors.muted, fontSize: 13)));
+
+  Widget _dropdown<T>(String label, T value, Map<T, String> items, ValueChanged<T?> onChanged) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: DropdownButtonFormField<T>(
+          initialValue: items.containsKey(value) ? value : null,
+          isExpanded: true,
+          decoration: inputStyle(label, s.glow).copyWith(labelText: label),
+          items: [for (final e in items.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
+          onChanged: onChanged,
+        ),
+      );
+
+  Widget _item(String text, String action, VoidCallback onTap) => Container(
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.only(left: 12),
+        decoration: BoxDecoration(color: YuraColors.field, borderRadius: BorderRadius.circular(10), border: Border.all(color: YuraColors.line)),
+        child: Row(children: [Expanded(child: Text(text)), TextButton(onPressed: onTap, child: Text(action))]),
+      );
+
+  String _masked(String k) => k.isEmpty ? 'not set' : '${k.substring(0, k.length > 6 ? 6 : k.length)}••••••';
+
+  Future<void> _setKey(String which, String key) async {
+    key = key.trim();
+    if (which == 'gemini') {
+      if (key.isNotEmpty && !await checkGeminiKey(key)) {
+        setState(() => _keyMsg = "That Gemini key didn't work. Copy it again (no spaces).");
+        return;
+      }
+      st.key = key;
+    } else {
+      st.claudeKey = key;
+    }
+    await s.saveKeys();
+    _keyMsg = key.isEmpty ? 'Key removed.' : 'Key saved ✓';
+    await _save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glow = s.glow;
+    final voices = {for (final v in s.voiceList) v['name']!: '${v['name']} (${v['locale']})'};
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings'), backgroundColor: YuraColors.bg),
+      body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
+        _section('🧠 Brain', [
+          _dropdown('Which brain', st.brain, const {'gemini': 'Gemini (free)', 'claude': 'Claude (paid, smarter)'}, (v) {
+            st.brain = v ?? 'gemini';
+            _save();
+          }),
+          _note('Gemini key: ${_masked(st.key)}'),
+          Row(children: [
+            Expanded(child: TextField(controller: _geminiKey, obscureText: true, decoration: inputStyle('Paste a new Gemini key', glow))),
+            const SizedBox(width: 6),
+            IconButton(tooltip: 'Paste', icon: const Icon(Icons.content_paste_rounded), onPressed: () async {
+              _geminiKey.text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+            }),
+            OutlinedButton(onPressed: () => _setKey('gemini', _geminiKey.text), child: const Text('Save')),
+          ]),
+          TextButton(onPressed: () => s.launcher.openUrl('https://aistudio.google.com/apikey'), child: const Text('Get a free Gemini key ↗')),
+          _dropdown('Gemini model', st.model, {
+            'gemini-2.5-flash': 'gemini-2.5-flash (fast, free)',
+            'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite (fastest, free)',
+            'gemini-2.5-pro': 'gemini-2.5-pro (smarter, low free limit)',
+            if (!['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].contains(st.model)) st.model: st.model,
+          }, (v) {
+            st.model = v ?? st.model;
+            _save();
+          }),
+          ExpansionTile(
+            title: const Text('Claude brain (paid, for later)'),
+            tilePadding: EdgeInsets.zero,
+            children: [
+              _note('Claude key: ${_masked(st.claudeKey)}. From console.anthropic.com; pay per message from prepaid credits.'),
+              Row(children: [
+                Expanded(child: TextField(controller: _claudeKey, obscureText: true, decoration: inputStyle('sk-ant-…', glow))),
+                const SizedBox(width: 6),
+                OutlinedButton(onPressed: () => _setKey('claude', _claudeKey.text), child: const Text('Save')),
+              ]),
+              _dropdown('Claude model', st.claudeModel, claudeModels, (v) {
+                st.claudeModel = v ?? st.claudeModel;
+                _save();
+              }),
+              _dropdown('Thinking effort', st.effort, const {'low': 'Low (fast, cheapest)', 'medium': 'Medium', 'high': 'High (deep, slower)'}, (v) {
+                st.effort = v ?? 'low';
+                _save();
+              }),
+              _note('If one brain runs out (limit or credits) and the other has a key, Yura switches by herself.'),
+            ],
+          ),
+          if (_keyMsg.isNotEmpty) _note(_keyMsg),
+        ]),
+        _section('🗣️ Voice', [
+          _dropdown('Her voice', st.voice, {'': 'Default voice', ...voices}, (v) {
+            st.voice = v ?? '';
+            _save();
+          }),
+          Text('Speed ${st.rate.toStringAsFixed(2)}'),
+          Slider(value: st.rate.clamp(0.7, 1.3), min: 0.7, max: 1.3, divisions: 12, activeColor: glow, onChanged: (v) {
+            st.rate = v;
+            _save();
+          }),
+          Text('Pitch ${st.pitch.toStringAsFixed(2)}'),
+          Slider(value: st.pitch.clamp(0.7, 1.5), min: 0.7, max: 1.5, divisions: 16, activeColor: glow, onChanged: (v) {
+            st.pitch = v;
+            _save();
+          }),
+          OutlinedButton.icon(
+            onPressed: () => s.say("Hi Hiro! This is how I sound. Not bad, right? Humph, of course not.", mood: 'happy'),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Test her voice'),
+          ),
+          _dropdown('I speak in', st.listen, const {'en-US': 'English (US)', 'en-IN': 'English (India)', 'dz-BT': 'Dzongkha (experimental)', 'hi-IN': 'Hindi'}, (v) {
+            st.listen = v ?? 'en-US';
+            _save();
+          }),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show captions under Yura'), value: st.captions, onChanged: (v) {
+            st.captions = v;
+            _save();
+          }),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Speak out loud'), value: st.voiceout, onChanged: (v) {
+            st.voiceout = v;
+            _save();
+          }),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Hands-free conversation'),
+            subtitle: const Text('After she answers, she listens again by herself. Say “bye” or go quiet to stop.', style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: st.handsFree,
+            onChanged: (v) {
+              st.handsFree = v;
+              _save();
+            },
+          ),
+        ]),
+        _section('🔥 Personality', [
+          _dropdown('Roast level', st.roast, const {'mild': '🌶️ Mild', 'medium': '🌶️🌶️ Medium', 'nomercy': '🌶️🌶️🌶️ No mercy'}, (v) {
+            st.roast = v ?? 'medium';
+            _save();
+          }),
+          _dropdown('Her colour (normal mode)', st.glow, {for (final g in glowNames) g: g[0].toUpperCase() + g.substring(1)}, (v) {
+            st.glow = v ?? 'purple';
+            _save();
+          }),
+        ]),
+        _section('🧠 What Yura remembers', [
+          _note('She saves lasting things you tell her. You can also say “forget that”.'),
+          if (s.life.memories.isEmpty) _note('Nothing yet. Tell Yura about yourself!'),
+          for (final (i, m) in s.life.memories.indexed)
+            _item('${i + 1}. ${m.text}', 'Forget', () async {
+              await s.life.forgetMemory(i + 1);
+              setState(() {});
+            }),
+          if (s.life.memories.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                if (!await askPin(context, s, 'PIN to erase all memories')) return;
+                await s.life.forgetAll();
+                setState(() {});
+              },
+              child: const Text('Forget everything'),
+            ),
+        ]),
+        _section('📇 Contacts', [
+          _note('For “message Karma on WhatsApp” or “call Mom”. Include the country code, e.g. +975…'),
+          for (final c in st.contacts)
+            _item('${c.name}  ${c.phone}', 'Delete', () {
+              st.contacts.remove(c);
+              _save();
+            }),
+          Row(children: [
+            Expanded(child: TextField(controller: _cName, decoration: inputStyle('Name', glow))),
+            const SizedBox(width: 6),
+            Expanded(child: TextField(controller: _cPhone, keyboardType: TextInputType.phone, decoration: inputStyle('+975 17…', glow))),
+            const SizedBox(width: 6),
+            OutlinedButton(
+              onPressed: () {
+                if (_cName.text.trim().isEmpty || _cPhone.text.trim().isEmpty) return;
+                st.contacts.add(Contact(name: _cName.text.trim(), phone: _cPhone.text.trim()));
+                _cName.clear();
+                _cPhone.clear();
+                _save();
+              },
+              child: const Text('Add'),
+            ),
+          ]),
+        ]),
+        _section('📝 My rules for Yura', [
+          _note('She always follows these. You can also just tell her, e.g. “stop using emojis”.'),
+          for (final (i, r) in st.rules.indexed)
+            _item('${i + 1}. $r', 'Delete', () {
+              st.rules.removeAt(i);
+              _save();
+            }),
+          Row(children: [
+            Expanded(child: TextField(controller: _rule, decoration: inputStyle('Add a rule, e.g. Call me Chief', glow))),
+            const SizedBox(width: 6),
+            OutlinedButton(
+              onPressed: () {
+                if (_rule.text.trim().isEmpty) return;
+                st.rules.add(_rule.text.trim());
+                _rule.clear();
+                _save();
+              },
+              child: const Text('Add'),
+            ),
+          ]),
+        ]),
+        _section("⭐ Yura's wishlist", [
+          _note("Things you asked for that she can't do yet. Send this list to get them built."),
+          if (st.wishlist.isEmpty) _note('Empty.'),
+          for (final (i, w) in st.wishlist.indexed)
+            _item('${i + 1}. $w', 'Delete', () {
+              st.wishlist.removeAt(i);
+              _save();
+            }),
+          if (st.wishlist.isNotEmpty)
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: [for (final (i, w) in st.wishlist.indexed) '${i + 1}. $w'].join('\n')));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wishlist copied')));
+              },
+              child: const Text('Copy list'),
+            ),
+        ]),
+        _section('⏰ Reminders & alarms', [
+          _note(isAndroid
+              ? 'Reminders ring as real phone alarms, even when Yura is closed. Allow notifications and alarms when asked.'
+              : 'Reminders show as notifications while Yura is running.'),
+          OutlinedButton(onPressed: () => s.alarms.askPermissions(), child: const Text('Allow notifications & alarms')),
+        ]),
+        _section('🌦️ Weather & places', [
+          Row(children: [
+            Expanded(child: TextField(controller: _city, decoration: inputStyle('City for weather (Thimphu)', glow))),
+            const SizedBox(width: 6),
+            OutlinedButton(
+              onPressed: () async {
+                final name = _city.text.trim();
+                if (name.isEmpty) {
+                  st
+                    ..city = ''
+                    ..lat = null
+                    ..lon = null;
+                } else {
+                  final loc = await Weather.findCity(name).catchError((_) => null);
+                  if (loc == null) {
+                    setState(() => _cityMsg = 'City not found, try again.');
+                    return;
+                  }
+                  st
+                    ..city = loc.city
+                    ..lat = loc.lat
+                    ..lon = loc.lon;
+                  _city.text = loc.city;
+                }
+                _cityMsg = 'Saved ✓';
+                await _save();
+                await s.refreshWeather();
+              },
+              child: const Text('Save'),
+            ),
+          ]),
+          if (_cityMsg.isNotEmpty) _note(_cityMsg),
+          _dropdown('Weather effects', st.fx, const {'on': 'On', 'light': 'Light (for slow devices)', 'off': 'Off'}, (v) {
+            st.fx = v ?? 'on';
+            _save();
+          }),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('She moves between her places on her own'), value: st.routine, onChanged: (v) {
+            st.routine = v;
+            _save();
+          }),
+          ExpansionTile(
+            title: const Text('Test weather, season and time'),
+            tilePadding: EdgeInsets.zero,
+            children: [
+              _dropdown('Weather', s.testWeather, const {'': 'Live', 'clear': 'clear', 'cloudy': 'cloudy', 'rain': 'rain', 'storm': 'storm', 'snow': 'snow', 'fog': 'fog'}, (v) {
+                s.testWeather = v ?? '';
+                _save();
+              }),
+              _dropdown('Season', s.testSeason, const {'': 'Live', 'spring': 'spring', 'summer': 'summer', 'autumn': 'autumn', 'winter': 'winter'}, (v) {
+                s.testSeason = v ?? '';
+                _save();
+              }),
+              _dropdown('Time', s.testTime, const {'': 'Live', 'day': 'day', 'night': 'night'}, (v) {
+                s.testTime = v ?? '';
+                _save();
+              }),
+            ],
+          ),
+        ]),
+        _section('🔐 PIN lock', [
+          _note(st.pinHash != null ? 'PIN is on: asked when Yura opens, before Settings and before erasing memories.' : 'No PIN set.'),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _pin,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: inputStyle('New PIN (4–6 digits)', glow).copyWith(counterText: ''),
+              ),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton(
+              onPressed: () async {
+                if (!RegExp(r'^\d{4,6}$').hasMatch(_pin.text)) {
+                  setState(() => _pinMsg = 'The PIN must be 4 to 6 digits.');
+                  return;
+                }
+                if (!await askPin(context, s, 'Enter your current PIN')) return;
+                await s.setPin(_pin.text);
+                _pin.clear();
+                setState(() => _pinMsg = 'PIN saved ✓');
+              },
+              child: const Text('Set'),
+            ),
+            const SizedBox(width: 6),
+            if (st.pinHash != null)
+              OutlinedButton(
+                onPressed: () async {
+                  if (!await askPin(context, s, 'Enter your PIN to remove it')) return;
+                  await s.setPin(null);
+                  setState(() => _pinMsg = 'PIN removed.');
+                },
+                child: const Text('Remove'),
+              ),
+          ]),
+          if (_pinMsg.isNotEmpty) _note(_pinMsg),
+        ]),
+        const SizedBox(height: 20),
+        _note('Yura · app v0.1 · your keys, memories and chats stay on this device. Messages go only to the brain you choose.'),
+      ]),
+    );
+  }
+}

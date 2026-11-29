@@ -1,0 +1,456 @@
+// The heart of the app: connects Yura's brain, voice, world, memory and plans.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'core/abilities.dart';
+import 'core/alarms.dart';
+import 'core/brain.dart';
+import 'core/launcher.dart';
+import 'core/life.dart';
+import 'core/persona.dart';
+import 'core/settings.dart';
+import 'core/util.dart';
+import 'core/voice.dart';
+import 'core/world.dart';
+
+const modes = ['normal', 'teacher', 'business', 'translator', 'roast', 'dnd'];
+
+const glowColors = {
+  'purple': Color(0xFFA66BFF), 'pink': Color(0xFFFF6FB5), 'red': Color(0xFFFF5A6A), 'blue': Color(0xFF5B8CFF),
+  'cyan': Color(0xFF3FD6E8), 'green': Color(0xFF4EE08A), 'gold': Color(0xFFF5C14B), 'white': Color(0xFFE8E6F5),
+};
+const modeColors = {
+  'teacher': Color(0xFF4DA3FF), 'business': Color(0xFFF5C14B), 'translator': Color(0xFF3FDC8F),
+  'roast': Color(0xFFFF8A3D), 'dnd': Color(0xFF8A85A0),
+};
+
+class ChatItem {
+  final String role; // hiro | yura | note
+  final String text;
+  final int at;
+  final String? url, button;
+  final bool soft, error;
+  ChatItem(this.role, this.text, {int? at, this.url, this.button, this.soft = false, this.error = false})
+      : at = at ?? DateTime.now().millisecondsSinceEpoch;
+  Map<String, dynamic> toJson() => {'role': role, 'text': text, 'at': at};
+  static ChatItem fromJson(Map<String, dynamic> j) => ChatItem(j['role'], j['text'], at: j['at']);
+}
+
+const _errors = {
+  'nokey': "Humph, I can't think without my brain key, Hiro. Open Settings and paste your free Gemini key first.",
+  'badkey': "That key doesn't seem to work. Could you check it in Settings? Copy it again from aistudio.google.com/apikey.",
+  'quota': "I'm out of energy for now. The free brain has a daily limit. Give me a little while (or until tomorrow) and try again.",
+  'credits': 'My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in Settings.',
+  'busy': 'My brain is a bit overloaded right now. Try again in a minute?',
+  'model': "My brain model isn't available. Open Settings and pick another model.",
+  'offline': "I can't reach the internet right now. Check your connection and try again.",
+  'blocked': "I can't answer that one, Hiro. Let's talk about something else?",
+  'empty': 'Hmm… my mind went blank for a second. Can you say that again?',
+  'other': 'Something went wrong in my head. Try again in a moment?',
+};
+
+class YuraState extends ChangeNotifier implements AbilityContext {
+  @override
+  late Settings settings;
+  @override
+  final Life life = Life();
+  @override
+  final Launcher launcher = Launcher();
+  final Voice voice = Voice();
+  final Alarms alarms = Alarms();
+  final Weather weather = Weather();
+
+  bool loaded = false;
+  bool locked = false;
+  String mode = 'normal';
+  String place = 'room';
+  List<ChatItem> chat = [];
+  bool busy = false, listening = false, speaking = false, happy = false;
+  String caption = '';
+  bool captionOn = false;
+  String partial = '';
+  int tab = 0; // 0 chat, 1 today
+  final ValueNotifier<int> word = ValueNotifier(0); // ticks on each spoken word
+
+  // Test overrides (Settings → Test weather, season and time)
+  String testWeather = '', testSeason = '', testTime = '';
+  int _holdPlaceUntil = 0;
+  int _lastActive = DateTime.now().millisecondsSinceEpoch, _sessionStart = DateTime.now().millisecondsSinceEpoch;
+  final List<Timer> _timers = [];
+  Timer? _captionTimer;
+
+  String get device => isAndroid ? 'phone' : 'laptop';
+
+  /* ---------- world ---------- */
+  String get time {
+    if (testTime.isNotEmpty) return testTime;
+    final now = DateTime.now();
+    if (weather.sunrise != null && weather.sunset != null) {
+      return now.isAfter(weather.sunrise!) && now.isBefore(weather.sunset!) ? 'day' : 'night';
+    }
+    return now.hour >= 6 && now.hour < 18 ? 'day' : 'night';
+  }
+
+  String get season => testSeason.isNotEmpty ? testSeason : seasonNow();
+  String get weatherKind => testWeather.isNotEmpty ? testWeather : weather.kind;
+  List<String> get visitable => places.values.where((p) => p.canVisit(time)).map((p) => p.id).toList();
+
+  Color get glow => modeColors[mode] ?? glowColors[settings.glow] ?? glowColors['purple']!;
+
+  bool setPlace(String id, {bool hold = false}) {
+    final p = places[id];
+    if (p == null || !p.canVisit(time)) return false;
+    if (hold) _holdPlaceUntil = DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch;
+    if (place == id) return true;
+    place = id;
+    Store.setString('place', id);
+    notifyListeners();
+    return true;
+  }
+
+  void setMode(String m) {
+    if (!modes.contains(m)) return;
+    mode = m;
+    Store.setString('mode', m);
+    final want = modePlaces[m];
+    if (want != null && places.containsKey(want)) setPlace(want);
+    notifyListeners();
+  }
+
+  /* ---------- start ---------- */
+  Future<void> init() async {
+    settings = await SettingsStore.load();
+    await life.load();
+    chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
+    mode = modes.contains(await Store.getString('mode')) ? (await Store.getString('mode'))! : 'normal';
+    final savedPlace = await Store.getString('place');
+    if (savedPlace != null && places.containsKey(savedPlace)) place = savedPlace;
+    locked = settings.pinHash != null;
+    voice.onWord = () => word.value++;
+    voice.onSpeaking = (v) {
+      speaking = v;
+      notifyListeners();
+    };
+    await voice.init();
+    await alarms.init();
+    // Re-arm alarms (the phone keeps them, but this covers app updates).
+    for (final r in life.reminders) {
+      await alarms.schedule(r);
+    }
+    loaded = true;
+    notifyListeners();
+    unawaited(refreshWeather());
+    _timers
+      ..add(Timer.periodic(const Duration(seconds: 5), (_) => _checkReminders()))
+      ..add(Timer.periodic(const Duration(minutes: 5), (_) => _routine()))
+      ..add(Timer.periodic(const Duration(minutes: 1), (_) => _checkIns()))
+      ..add(Timer.periodic(const Duration(minutes: 20), (_) => refreshWeather()))
+      ..add(Timer.periodic(const Duration(minutes: 1), (_) => notifyListeners())); // day/night, clock
+    Future.delayed(const Duration(seconds: 4), _routine);
+    _checkReminders();
+  }
+
+  @override
+  Future<void> refreshWeather() async {
+    try {
+      await weather.refresh(lat: settings.lat, lon: settings.lon, name: settings.city);
+    } catch (_) {/* offline: keep last */}
+    if (!places[place]!.canVisit(time)) setPlace('room');
+    notifyListeners();
+  }
+
+  /* ---------- PIN ---------- */
+  String _hash(String pin, String salt) => sha256.convert(utf8.encode('$salt:$pin')).toString();
+  bool checkPin(String pin) => settings.pinHash == null || _hash(pin, settings.pinSalt ?? '') == settings.pinHash;
+  Future<void> setPin(String? pin) async {
+    if (pin == null) {
+      settings.pinHash = null;
+      settings.pinSalt = null;
+    } else {
+      final salt = List.generate(8, (_) => Random.secure().nextInt(256).toRadixString(16)).join();
+      settings.pinSalt = salt;
+      settings.pinHash = _hash(pin, salt);
+    }
+    await saveSettings();
+    notifyListeners();
+  }
+
+  void unlock() {
+    locked = false;
+    if (chat.isEmpty || DateTime.now().millisecondsSinceEpoch - chat.last.at > 3 * 3600 * 1000) {
+      _addNote(openingLine());
+    }
+    notifyListeners();
+  }
+
+  /* ---------- talking ---------- */
+  void touch() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastActive > 15 * 60 * 1000) _sessionStart = now;
+    _lastActive = now;
+  }
+
+  bool _fromVoice = false;
+
+  Future<void> send(String text, {bool fromVoice = false}) async {
+    _fromVoice = fromVoice;
+    text = text.trim();
+    if (text.isEmpty || busy) return;
+    touch();
+    busy = true;
+    await voice.stop();
+    chat.add(ChatItem('hiro', text));
+    _saveChat();
+    notifyListeners();
+    try {
+      final system = buildPersona(
+        settings: settings,
+        mode: mode,
+        life: life,
+        device: device,
+        scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
+      );
+      final history = chat.where((c) => c.role != 'note').toList();
+      final turns = history.skip(max(0, history.length - 24)).map((c) => (role: c.role, text: c.text)).toList();
+      final raw = await think(settings: settings, system: system, history: turns);
+      final reply = parseReply(raw);
+      if (reply.mode != null && reply.mode != mode) setMode(reply.mode!);
+      if (reply.place != null && reply.place != place) setPlace(reply.place!, hold: true);
+      final notes = await runAbilities(reply.actions, this);
+      chat.add(ChatItem('yura', reply.text));
+      for (final n in notes) {
+        chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
+      }
+      _saveChat();
+      busy = false;
+      notifyListeners();
+      // Open the first thing she was asked to open (a button stays in the chat too).
+      final toOpen = notes.where((n) => n.url != null && !n.soft).firstOrNull;
+      if (toOpen != null) unawaited(launcher.openUrl(toOpen.url!));
+      if (reply.mood == 'happy' || reply.mood == 'laugh') _smile(reply.mood == 'laugh' ? 2200 : 1400);
+      await say(reply.text, mood: reply.mood);
+      // Hands-free: after she answers a spoken message, she listens again by herself,
+      // until Hiro goes quiet or says goodbye.
+      final bye = RegExp(r"^(bye|goodbye|stop|that'?s all|thanks?,? yura|thank you,? yura|good ?night)\b|\brest now\b", caseSensitive: false).hasMatch(text);
+      if (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd') {
+        await Future.delayed(const Duration(milliseconds: 350));
+        unawaited(talk(continuing: true));
+      }
+    } on BrainError catch (e) {
+      busy = false;
+      final msg = _errors[e.kind] ?? _errors['other']!;
+      chat.add(ChatItem('yura', msg, error: true));
+      notifyListeners();
+      await say(msg, mood: 'gentle');
+    } catch (e) {
+      busy = false;
+      chat.add(ChatItem('yura', _errors['other']!, error: true));
+      debugPrint('Yura error: $e');
+      notifyListeners();
+    }
+  }
+
+  void _smile(int ms) {
+    happy = true;
+    notifyListeners();
+    Future.delayed(Duration(milliseconds: ms), () {
+      happy = false;
+      notifyListeners();
+    });
+  }
+
+  /// Speak a reply. Long answers: say the start; the rest is in the chat.
+  Future<void> say(String text, {String mood = 'neutral'}) async {
+    if (mode == 'dnd') return;
+    var spoken = speakable(text);
+    if (spoken.isEmpty) return;
+    if (!settings.voiceout) {
+      _showCaption(spoken, hideAfter: Duration(milliseconds: min(9000, 2500 + spoken.length * 45)));
+      return;
+    }
+    if (spoken.length > 420) {
+      final first = RegExp(r'[^.!?]+[.!?]+').allMatches(spoken).take(2).map((m) => m.group(0)).join(' ');
+      spoken = '${first.isEmpty ? spoken.substring(0, 300) : first} The rest is in the chat, Hiro.';
+    }
+    _showCaption(spoken);
+    await voice.speak(spoken, voice: settings.voice, rate: settings.rate, pitch: settings.pitch, mood: mood);
+    _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
+  }
+
+  void _showCaption(String text, {Duration? hideAfter}) {
+    _captionTimer?.cancel();
+    if (!settings.captions) return;
+    caption = text;
+    captionOn = true;
+    notifyListeners();
+    if (hideAfter != null) {
+      _captionTimer = Timer(hideAfter, () {
+        captionOn = false;
+        notifyListeners();
+      });
+    }
+  }
+
+  Future<void> stopAll() async {
+    await voice.stop();
+    await voice.stopListening();
+    captionOn = false;
+    notifyListeners();
+  }
+
+  /// Tap Yura / mic / Space: listen, then send what was heard.
+  /// `continuing`: she's listening again by herself in a hands-free conversation.
+  Future<void> talk({bool continuing = false}) async {
+    touch();
+    if (listening) {
+      await voice.stopListening();
+      return;
+    }
+    await voice.stop();
+    captionOn = false;
+    listening = true;
+    partial = '';
+    notifyListeners();
+    String? problem;
+    final heard = await voice.listen(
+      lang: settings.listen,
+      onPartial: (t) {
+        partial = t;
+        notifyListeners();
+      },
+      onError: (e) => problem = e,
+    );
+    listening = false;
+    partial = '';
+    notifyListeners();
+    if (heard.trim().isNotEmpty) {
+      await send(heard, fromVoice: true);
+    } else if (continuing) {
+      return; // Hiro went quiet: the conversation ends softly.
+    } else if (problem != null && problem != 'error_no_match' && problem != 'error_speech_timeout') {
+      _addNote(problem == 'unavailable'
+          ? "I can't hear on this device. Check that the microphone is allowed for Yura, or just type to me. 💜"
+          : "I couldn't hear that. Try again?");
+    }
+  }
+
+  void _addNote(String text) {
+    chat.add(ChatItem('note', text));
+    notifyListeners();
+  }
+
+  void newChat() {
+    voice.stop();
+    chat = [];
+    _saveChat();
+    if (mode != 'normal') setMode('normal');
+    _addNote(openingLine());
+  }
+
+  void _saveChat() {
+    final keep = chat.where((c) => c.role != 'note').toList();
+    Store.saveList('chat', keep.skip(max(0, keep.length - 80)).map((c) => c.toJson()).toList());
+  }
+
+  /* ---------- speaking first ---------- */
+  String openingLine() {
+    final h = DateTime.now().hour;
+    final hi = h < 5 ? 'Still awake, Hiro? Humph… I\'m here.' : h < 12 ? 'Good morning, Hiro!' : h < 17 ? 'Good afternoon, Hiro!' : 'Good evening, Hiro!';
+    final w = weather.temp != null ? " It's ${weather.temp}° and ${weather.description} in ${weather.city}." : '';
+    final umbrella = ['rain', 'storm'].contains(weatherKind) ? ' Take an umbrella if you go out!' : '';
+    final open = life.tasks.where((t) => !t.done && t.date.compareTo(dayKey()) <= 0).length;
+    final tasks = open > 0 ? ' You have $open thing${open > 1 ? 's' : ''} on your plan today.' : '';
+    final next = life.reminders.firstOrNull;
+    final rem = next != null && next.at.difference(DateTime.now()).inHours < 12 ? ' Next reminder: ${next.text}, ${niceWhen(next.at)}.' : '';
+    final tail = settings.hasBrain ? ' Tap me or press the mic to talk.' : " I'm using my demo brain for now. Add your free Gemini key in Settings to wake me up properly!";
+    return '$hi$w$umbrella$tasks$rem$tail';
+  }
+
+  Future<void> _checkReminders() async {
+    for (final r in life.due()) {
+      final late = DateTime.now().difference(r.at).inMinutes > 3;
+      await life.markFired(r);
+      final line = late ? 'Hiro, you missed a reminder from ${niceWhen(r.at)}: ${r.text}' : 'Hiro! Reminder: ${r.text}';
+      _addNote('⏰ $line');
+      unawaited(say(line, mood: 'serious'));
+    }
+  }
+
+  void _routine() {
+    if (!settings.routine || DateTime.now().millisecondsSinceEpoch < _holdPlaceUntil) return;
+    if (modePlaces[mode] != null && places.containsKey(modePlaces[mode])) return;
+    final h = DateTime.now().hour;
+    final wet = ['rain', 'storm', 'snow'].contains(weatherKind);
+    final want = (h >= 6 && h < 10 && !wet && visitable.contains('garden'))
+        ? 'garden'
+        : (h >= 17 && h < 22 && visitable.contains('cafe'))
+            ? 'cafe'
+            : 'room';
+    setPlace(want);
+  }
+
+  int _lastBreak = 0;
+  String _lastNight = '';
+  void _checkIns() {
+    if (mode == 'dnd' || busy) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final active = now - _lastActive < 10 * 60 * 1000;
+    if (active && now - _sessionStart > 90 * 60 * 1000 && now - _lastBreak > 90 * 60 * 1000) {
+      _lastBreak = now;
+      final line = (['Hiro, you\'ve been at it for an hour and a half. Stand up, stretch, drink some water. I\'ll wait.',
+        'Break time! Humph, don\'t look at me like that. Your eyes need a rest. Five minutes.']..shuffle()).first;
+      _addNote(line);
+      say(line, mood: 'gentle');
+    }
+    final h = DateTime.now().hour;
+    if ((h >= 23 || h < 2) && active && _lastNight != dayKey()) {
+      _lastNight = dayKey();
+      const line = "It's getting late, Hiro… You did enough today. Get some sleep, okay? I'll be here tomorrow.";
+      _addNote(line);
+      say(line, mood: 'gentle');
+    }
+  }
+
+  /* ---------- AbilityContext ---------- */
+  @override
+  Future<void> saveSettings() async {
+    await SettingsStore.save(settings);
+    notifyListeners();
+  }
+
+  Future<void> saveKeys() => SettingsStore.saveKeys(settings);
+
+  List<Map<String, String>> voiceList = [];
+  @override
+  void nextVoice() {
+    if (voiceList.isEmpty) return;
+    final i = voiceList.indexWhere((v) => v['name'] == settings.voice);
+    settings.voice = voiceList[(i + 1) % voiceList.length]['name']!;
+  }
+
+  Future<void> loadVoices() async {
+    voiceList = await voice.voices();
+    notifyListeners();
+  }
+
+  @override
+  void onLifeChanged() => notifyListeners();
+  @override
+  Future<void> scheduleReminder(Reminder r) async {
+    await alarms.askPermissions();
+    await alarms.schedule(r);
+  }
+
+  @override
+  Future<void> cancelReminder(Reminder r) => alarms.cancel(r);
+
+  @override
+  void dispose() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+}

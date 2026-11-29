@@ -1,0 +1,140 @@
+// Yura's settings. Brain keys live in the device's secure vault
+// (Android Keystore / Windows Credential Manager); everything else in
+// normal app storage on the device.
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class Contact {
+  String name, phone, email;
+  Contact({required this.name, this.phone = '', this.email = ''});
+  Map<String, dynamic> toJson() => {'name': name, 'phone': phone, 'email': email};
+  factory Contact.fromJson(Map<String, dynamic> j) =>
+      Contact(name: j['name'] ?? '', phone: j['phone'] ?? '', email: j['email'] ?? '');
+}
+
+class Settings {
+  // brain
+  String key = '';
+  String model = 'gemini-2.5-flash';
+  String brain = 'gemini';
+  String claudeKey = '';
+  String claudeModel = 'claude-opus-5-5';
+  String effort = 'low';
+  // voice
+  String voice = '';
+  double rate = 1.0;
+  double pitch = 1.1;
+  String listen = 'en-US';
+  bool captions = true;
+  bool voiceout = true;
+  bool handsFree = true; // keep listening after she answers
+  // personality
+  String roast = 'medium';
+  String glow = 'purple';
+  List<String> rules = [];
+  List<String> wishlist = [];
+  List<Contact> contacts = [];
+  // world
+  String fx = 'on';
+  String city = '';
+  double? lat, lon;
+  bool routine = true;
+  // safety
+  String? pinHash, pinSalt;
+  bool demoSkipped = false;
+
+  bool get hasBrain => key.isNotEmpty || claudeKey.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
+        'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
+        'roast': roast, 'glow': glow, 'rules': rules, 'wishlist': wishlist,
+        'contacts': contacts.map((c) => c.toJson()).toList(),
+        'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine,
+        'pinHash': pinHash, 'pinSalt': pinSalt, 'demoSkipped': demoSkipped,
+      };
+
+  void fromJson(Map<String, dynamic> j) {
+    model = j['model'] ?? model;
+    brain = j['brain'] ?? brain;
+    claudeModel = j['claudeModel'] ?? claudeModel;
+    effort = j['effort'] ?? effort;
+    voice = j['voice'] ?? voice;
+    rate = (j['rate'] as num?)?.toDouble() ?? rate;
+    pitch = (j['pitch'] as num?)?.toDouble() ?? pitch;
+    listen = j['listen'] ?? listen;
+    captions = j['captions'] ?? captions;
+    voiceout = j['voiceout'] ?? voiceout;
+    handsFree = j['handsFree'] ?? handsFree;
+    roast = j['roast'] ?? roast;
+    glow = j['glow'] ?? glow;
+    rules = List<String>.from(j['rules'] ?? const []);
+    wishlist = List<String>.from(j['wishlist'] ?? const []);
+    contacts = ((j['contacts'] as List?) ?? const []).map((c) => Contact.fromJson(Map<String, dynamic>.from(c))).toList();
+    fx = j['fx'] ?? fx;
+    city = j['city'] ?? city;
+    lat = (j['lat'] as num?)?.toDouble();
+    lon = (j['lon'] as num?)?.toDouble();
+    routine = j['routine'] ?? routine;
+    pinHash = j['pinHash'];
+    pinSalt = j['pinSalt'];
+    demoSkipped = j['demoSkipped'] ?? demoSkipped;
+  }
+}
+
+class SettingsStore {
+  static const _secure = FlutterSecureStorage();
+  static const _prefsKey = 'yura.settings';
+
+  static Future<Settings> load() async {
+    final s = Settings();
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsKey);
+    if (raw != null) {
+      try {
+        s.fromJson(jsonDecode(raw));
+      } catch (_) {/* start fresh */}
+    }
+    try {
+      s.key = await _secure.read(key: 'gemini_key') ?? '';
+      s.claudeKey = await _secure.read(key: 'claude_key') ?? '';
+    } catch (_) {/* vault unavailable */}
+    return s;
+  }
+
+  static Future<void> save(Settings s) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, jsonEncode(s.toJson()));
+  }
+
+  static Future<void> saveKeys(Settings s) async {
+    try {
+      await _secure.write(key: 'gemini_key', value: s.key);
+      await _secure.write(key: 'claude_key', value: s.claudeKey);
+    } catch (_) {/* vault unavailable */}
+  }
+}
+
+/// Simple JSON lists kept on the device: chat, memories, tasks, reminders.
+class Store {
+  static Future<List<Map<String, dynamic>>> list(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('yura.$name');
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List).map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveList(String name, List<Map<String, dynamic>> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('yura.$name', jsonEncode(items));
+  }
+
+  static Future<String?> getString(String name) async => (await SharedPreferences.getInstance()).getString('yura.$name');
+  static Future<void> setString(String name, String value) async =>
+      (await SharedPreferences.getInstance()).setString('yura.$name', value);
+}

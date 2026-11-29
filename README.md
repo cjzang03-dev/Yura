@@ -1,5 +1,7 @@
 # Yura 💜
 
+> **Phone app:** download the latest `yura.apk` from [Releases](https://github.com/cjzang03-dev/yura/releases/latest). It's built automatically from `app/` (Flutter) by GitHub Actions. The web version below still works in any browser.
+
 **Your Ultra Reliable Assistant**: Hiro's personal AI companion that lives in her own little world on his laptop and phone.
 
 She talks and listens, blinks and breathes, lights up in her mode's colour, and moves between her room, the garden and the café. Her world follows the real time, weather and season in Bhutan.
