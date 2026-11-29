@@ -47,6 +47,25 @@ export function speakable(text) {
     .trim();
 }
 
+// Words free voices read badly (or spell out letter by letter), and how to say them.
+const SAY_AS = [
+  [/\bh+m+p+h+\b/gi, "humph"],           // Hmph, Hmmph
+  [/\bh+m+f+\b/gi, "humph"],
+  [/\bh+m{2,}\b/gi, "hmm"],               // Hmmmm
+  [/\bmm+\b/gi, "mmm"],
+  [/\bt+s+k+\b|\btch\b/gi, "tsk"],
+  [/\bh+e+h+\b/gi, "heh"],
+  [/\b(?:ha){2,}h?\b/gi, "haha"],
+  [/\blol\b/gi, "haha"],
+  [/\bu+g+h+\b/gi, "ugh"],
+  [/\bp+f+t+\b/gi, "pft"],
+  [/\bHir0\b/g, "Hiro"],
+  [/[~→←↑↓•]/g, " "],
+];
+export function pronounce(text) {
+  return SAY_AS.reduce((t, [re, say]) => t.replace(re, say), text);
+}
+
 function sentences(text) {
   // Chrome stops long utterances early, so speak sentence by sentence.
   return (text.match(/[^.!?…]+[.!?…]*["')\]]*\s*/g) || [text]).map((s) => s.trim()).filter(Boolean);
@@ -63,7 +82,7 @@ export function stopSpeaking() {
 // Speaks text; resolves when done or stopped.
 export function speak(text, { voiceName, rate = 1, pitch = 1.1, mood = "neutral" } = {}) {
   stopSpeaking();
-  const clean = speakable(text);
+  const clean = pronounce(speakable(text));
   if (!clean || !synth) return Promise.resolve();
   const my = ++token;
   const [mr, mp] = MOODS[mood] || MOODS.neutral;

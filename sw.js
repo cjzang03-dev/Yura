@@ -1,7 +1,7 @@
 // Lets Yura open fast and install like an app.
 // Code: network first (so updates arrive right away), cached copy when offline.
 // Pictures: cached first (they rarely change).
-const CACHE = "yura-v2";
+const CACHE = "yura-v3";
 const SHELL = [
   "./", "index.html", "css/style.css", "manifest.webmanifest",
   "js/app.js", "js/avatar.js", "js/brain.js", "js/orb.js", "js/persona.js",
