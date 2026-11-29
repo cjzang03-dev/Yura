@@ -82,6 +82,10 @@ function greet() {
   const h = new Date().getHours();
   const hi = h < 5 ? "Still awake, Hiro? Hmph… I'm here." :
     h < 12 ? "Good morning, Hiro! 💜" : h < 17 ? "Good afternoon, Hiro! 💜" : "Good evening, Hiro! 💜";
+  if (!settings.key && globalThis.YURA_DEMO) {
+    addBubble("yura", `${hi} This is my **preview**, so I only know a few tricks. Try typing or saying **"roast me"**, **"let's go for a walk"**, **"let's get coffee"**, **"teach me marketing"**, or **"let's talk business"**. Paste your Gemini key in ⚙️ Settings to talk to the real me.`);
+    return;
+  }
   addBubble("yura", settings.key
     ? `${hi} Tap me or press Space to talk, or just type here.`
     : `${hi} I'm Yura. To wake my brain up, open **Settings** (top right) and paste your free Gemini key. Then we can talk properly.`);

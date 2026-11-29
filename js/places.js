@@ -42,10 +42,13 @@ export const canVisit = (id, time) => {
   return p.times.includes(time) || (time === "night" && p.times.includes("day"));
 };
 
+// The single-file preview packs its pictures into YURA_ASSETS.
+const asset = (path) => globalThis.YURA_ASSETS?.[path] || path;
+
 // Picture to show for a place at a time, and whether it needs darkening.
 export function placeImage(id, time) {
   const p = PLACES[id];
-  if (p.times.includes(time)) return { src: `assets/places/${id}/${time}.webp`, darken: false };
+  if (p.times.includes(time)) return { src: asset(`assets/places/${id}/${time}.webp`), darken: false };
   const other = p.times[0];
-  return { src: `assets/places/${id}/${other}.webp`, darken: time === "night" };
+  return { src: asset(`assets/places/${id}/${other}.webp`), darken: time === "night" };
 }
