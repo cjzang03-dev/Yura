@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "com.hiro.yura"
-    compileSdk = flutter.compileSdkVersion
+    // Newer plugins (alarms, permissions, androidx.core) need Android 37 to build.
+    // This doesn't change which phones can install Yura (that's minSdk).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
