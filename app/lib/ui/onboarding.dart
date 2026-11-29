@@ -19,8 +19,9 @@ class _OnboardingState extends State<Onboarding> {
 
   Future<void> _use(String key) async {
     key = key.trim();
-    if (!key.startsWith('AIza') || key.length < 30) {
-      setState(() => _status = "That doesn't look like a Gemini key. It should start with “AIza”.");
+    // Google gives two kinds of key: the classic "AIza…" and the newer "AQ.…".
+    if (!(key.startsWith('AIza') || key.startsWith('AQ.')) || key.length < 30) {
+      setState(() => _status = "That doesn't look like a Gemini key. It should start with “AIza” or “AQ.”.");
       return;
     }
     setState(() {
@@ -32,7 +33,9 @@ class _OnboardingState extends State<Onboarding> {
     if (!ok) {
       setState(() {
         _checking = false;
-        _status = "That key didn't work. Copy it again from Google AI Studio (no spaces) and try once more.";
+        _status = key.startsWith('AQ.')
+            ? "Google didn't accept this newer “AQ.” key. Try your “AIza…” key instead, or copy this one again."
+            : "That key didn't work. Copy it again from Google AI Studio (no spaces) and try once more.";
       });
       return;
     }
@@ -107,7 +110,7 @@ class _OnboardingState extends State<Onboarding> {
                   ),
                   if (_typing) ...[
                     const SizedBox(height: 10),
-                    TextField(controller: _key, obscureText: true, decoration: inputStyle('AIza…', glow), onSubmitted: _use),
+                    TextField(controller: _key, obscureText: true, decoration: inputStyle('AIza… or AQ.…', glow), onSubmitted: _use),
                     const SizedBox(height: 6),
                     TextButton(onPressed: _checking ? null : () => _use(_key.text), child: const Text('Use this key')),
                   ] else
