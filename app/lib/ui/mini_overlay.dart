@@ -136,8 +136,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       'video' => (x: _sw - _w - 6, y: 62.0),
       _ => (x: _sw - _w - 6, y: 56.0),
     };
-    setState(() => _pose = 'stand');
-    await _glide(spot.x, spot.y, ms: 650, hop: 60, curve: Curves.easeOut);
+    await _leap(spot.x, spot.y, height: 70);
     _onFloor = false;
     _onIcon = false;
     setState(() => _pose = 'sit');
@@ -188,6 +187,22 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   }
 
   bool _onIcon = false;
+  String _jump = ''; // crouch, air, land: a little squash and stretch
+
+  /// A real jump: crouch, leap in an arc, land with a little squash. No wings.
+  Future<void> _leap(double tx, double ty, {double height = 70}) async {
+    setState(() {
+      _pose = 'stand';
+      _jump = 'crouch';
+    });
+    await Future.delayed(const Duration(milliseconds: 170));
+    setState(() => _jump = 'air');
+    final dist = (Offset(_x, _y) - Offset(tx, ty)).distance;
+    await _glide(tx, ty, ms: (dist * 2.4).clamp(450, 1300).toInt(), hop: height + dist * 0.12, curve: Curves.easeInOut);
+    setState(() => _jump = 'land');
+    await Future.delayed(const Duration(milliseconds: 140));
+    setState(() => _jump = '');
+  }
   DateTime _nextAdventure = DateTime.now().add(const Duration(seconds: 8));
 
   /// On the home screen she has little adventures: walks along the bottom,
@@ -199,17 +214,14 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     final roll = _rng.nextInt(10);
     if (_onIcon && roll < 3) {
       // float down to the floor
-      setState(() => _pose = 'wave');
-      await _glide(_x, _floor, ms: 900, curve: Curves.easeInOut);
+      await _leap(_x + (_rng.nextBool() ? 40 : -40), _floor, height: 30);
       _onIcon = false;
       _onFloor = true;
       setState(() => _pose = 'stand');
     } else if (roll < 7) {
       // fly to an app icon and sit on it
       final spot = _iconSpots[_rng.nextInt(_iconSpots.length)];
-      setState(() => _pose = 'wave');
-      final dist = (Offset(_x, _y) - spot).distance;
-      await _glide(spot.dx, spot.dy, ms: (dist * 3).clamp(500, 1600).toInt(), hop: 40 + _rng.nextDouble() * 50, curve: Curves.easeInOut);
+      await _leap(spot.dx, spot.dy, height: 50 + _rng.nextDouble() * 50);
       _onIcon = true;
       _onFloor = false;
       setState(() => _pose = 'sit');
@@ -309,7 +321,20 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
             final walking = _moving && _onFloor;
             final dy = _pose == 'sleep' ? 0.0 : -(sin(walking ? t * 3 : t).abs()) * (walking ? 6 : busy ? 5 : 2.5);
             final sc = _pose == 'sleep' ? 1 + 0.02 * sin(t / 2) : 1.0;
-            return Transform.translate(offset: Offset(0, dy), child: Transform.scale(scale: sc, alignment: Alignment.bottomCenter, child: child));
+            final (sx, sy) = switch (_jump) {
+              'crouch' => (1.08, 0.86),
+              'air' => (0.94, 1.08),
+              'land' => (1.1, 0.88),
+              _ => (1.0, 1.0),
+            };
+            return Transform.translate(
+              offset: Offset(0, _jump.isEmpty ? dy : 0),
+              child: Transform(
+                alignment: Alignment.bottomCenter,
+                transform: Matrix4.diagonal3Values(sc * sx, sc * sy, 1),
+                child: child,
+              ),
+            );
           },
           child: Stack(alignment: Alignment.bottomCenter, children: [
             Positioned(
