@@ -159,6 +159,7 @@ $reminders${note.isNotEmpty ? '\n\nTHIS MOMENT\n$note' : ''}''';
 class ParsedReply {
   String text;
   String? mode, place;
+  String? heard; // what Hiro said in a voice message
   String mood = 'neutral';
   final List<({String id, String value})> actions = [];
   ParsedReply(this.text);
@@ -179,6 +180,12 @@ ParsedReply parseReply(String raw) {
   final out = ParsedReply(raw.trim());
   for (final m in RegExp(r'\[\[([^\]]*)\]\]').allMatches(raw)) {
     final inner = m.group(1)!.trim();
+    final h = RegExp(r'^heard\s*[:=]\s*([\s\S]*)$', caseSensitive: false).firstMatch(inner);
+    if (h != null) {
+      out.heard = h.group(1)!.trim();
+      out.text = out.text.replaceFirst(m.group(0)!, '');
+      continue;
+    }
     final act = RegExp(r'^([a-zA-Z]+)[\s_]+([a-zA-Z]+)\s*[=:]\s*([\s\S]+)$').firstMatch(inner);
     if (act != null) {
       out.actions.add((id: '${act.group(1)} ${act.group(2)}'.toLowerCase(), value: act.group(3)!.trim()));

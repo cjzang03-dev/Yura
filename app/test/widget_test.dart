@@ -4,6 +4,7 @@ import 'package:yura/core/real_voice.dart';
 import 'package:yura/ui/poses.dart';
 import 'package:yura/core/occasions.dart';
 import 'package:yura/app_state.dart';
+import 'package:yura/core/device.dart';
 import 'package:yura/core/persona.dart';
 import 'package:yura/core/util.dart';
 import 'package:yura/core/brain.dart';
@@ -138,5 +139,25 @@ void main() {
       expect(YuraState.sleepWords.hasMatch(t), isTrue, reason: t);
     }
     expect(YuraState.sleepWords.hasMatch('what a good day'), isFalse);
+  });
+
+  test('tiny Yura knows kinds of apps', () {
+    expect(appKind('com.bbk.launcher2', 'com.bbk.launcher2'), 'home');
+    expect(appKind('com.whatsapp', null), 'private');
+    expect(appKind('com.google.android.youtube', null), 'video');
+    expect(appKind('com.zhiliaoapp.musically', null), 'social');
+    expect(appKind('com.instagram.android', null), 'social');
+    expect(appKind('com.android.settings', null), 'private');
+    expect(appKind('com.king.candycrush', null), 'other');
+  });
+
+  test('voice messages: what she heard is read from the reply', () {
+    final r = parseReply('[[heard: Yura, what time is it]]\n[[mode=normal; mood=happy; place=room]]\nIt is 3 pm!');
+    expect(r.heard, 'Yura, what time is it');
+    expect(r.text, 'It is 3 pm!');
+    expect(r.mode, 'normal');
+    final b = geminiBody('gemini-2.5-flash', (stable: 's', context: 'c'), [(role: 'hiro', text: '🎤 …')], audio: Uint8List.fromList([1, 2, 3]));
+    final parts = (b['contents'] as List).last['parts'] as List;
+    expect(parts[1]['inlineData']['mimeType'], 'audio/wav');
   });
 }

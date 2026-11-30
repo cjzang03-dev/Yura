@@ -15,7 +15,11 @@ import 'core/settings.dart';
 import 'core/util.dart';
 import 'core/voice.dart';
 import 'core/mini.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart' show OverlayPosition;
 import 'core/wake.dart';
+import 'core/hear.dart';
+import 'core/device.dart';
+import 'dart:typed_data';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 import 'core/real_voice.dart';
@@ -34,7 +38,7 @@ const modeColors = {
 
 class ChatItem {
   final String role; // hiro | yura | note
-  final String text;
+  String text;
   final int at;
   final String? url, button;
   final bool soft, error;
@@ -132,6 +136,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /* ---------- tiny Yura and "Hey Yura" ---------- */
   final mini = Mini();
   final wakeWords = WakeWord();
+  final ear = SmartEar();
+  final phone = Device();
   bool inBackground = false;
   bool _talkWhenBack = false;
   bool _toldMini = false;
@@ -174,7 +180,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       if (inBackground) return;
       inBackground = true;
+      _startAppWatch();
       if (settings.miniYura && !locked) {
+        final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+        if (view != null) {
+          final size = view.physicalSize / view.devicePixelRatio;
+          mini.start = OverlayPosition(size.width / 2 - 48, size.height - 140 - 34);
+        }
         mini.show().then((_) {
           _syncMini();
           if (mini.lastError.isNotEmpty && !_toldMini) {
@@ -185,6 +197,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
+      _appTimer?.cancel();
       mini.hide();
       if (_talkWhenBack) {
         _talkWhenBack = false;
@@ -193,6 +206,60 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         });
       }
     }
+  }
+
+  /* ---------- which app is open, and "Watch with me" ---------- */
+  Timer? _appTimer;
+  String? _homeApp;
+  String _app = '', _appKind = 'other';
+  DateTime _lastLook = DateTime(2000);
+  int _lastShot = 0;
+  final List<String> _recentLines = [];
+  bool watching = false;
+
+  void _startAppWatch() {
+    _appTimer?.cancel();
+    _app = '';
+    if (!isAndroid || (!settings.appAware && !watching)) return;
+    _appTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) => _checkApp());
+  }
+
+  Future<void> _checkApp() async {
+    if (!inBackground) return;
+    _homeApp ??= await phone.homeApp();
+    final pkg = await phone.foregroundApp();
+    if (pkg != null && pkg != _app) {
+      _app = pkg;
+      _appKind = appKind(pkg, _homeApp);
+      if (settings.appAware) unawaited(mini.app(_appKind));
+    }
+    // "Watch with me": now and then she looks at the screen and reacts.
+    if (watching && !busy && const ['video', 'social', 'other'].contains(_appKind) && DateTime.now().difference(_lastLook).inSeconds >= 40) {
+      _lastLook = DateTime.now();
+      final shot = await phone.look();
+      if (shot == null) return;
+      if ((shot.length - _lastShot).abs() < shot.length * 0.02) return; // same picture as before: nothing new
+      _lastShot = shot.length;
+      final line = await reactToScreen(settings, shot, _app, _recentLines);
+      if (line != null && inBackground) {
+        _recentLines.add(line);
+        if (_recentLines.length > 6) _recentLines.removeAt(0);
+        unawaited(mini.say(line));
+      }
+    }
+  }
+
+  Future<bool> startWatching() async {
+    if (!isAndroid) return false;
+    watching = await phone.startWatching();
+    notifyListeners();
+    return watching;
+  }
+
+  Future<void> stopWatching() async {
+    await phone.stopWatching();
+    watching = false;
+    notifyListeners();
   }
 
   void _syncMini() {
@@ -328,20 +395,45 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   bool _fromVoice = false;
 
-  Future<void> send(String text, {bool fromVoice = false}) async {
+  Future<void> send(String text, {bool fromVoice = false, Uint8List? audio}) async {
     _fromVoice = fromVoice;
     text = text.trim();
+    if (audio != null) text = '🎤 …';
     if (text.isEmpty || busy) return;
     touch();
     wake();
     busy = true;
     _sayToken++;
     await voice.stop();
-    chat.add(ChatItem('hiro', text));
+    final mine = ChatItem('hiro', text);
+    chat.add(mine);
     _saveChat();
     notifyListeners();
+    // "Watch with me" / "stop watching"
+    if (audio == null && RegExp(r'\b(watch (this |it )?(with me|together)|let.?s watch)\b', caseSensitive: false).hasMatch(text)) {
+      final ok = await startWatching();
+      final line = ok
+          ? "Yay, movie time! Go to your anime or reels, I'll sit and watch with you. 🍿"
+          : "I can't watch unless Android lets me see the screen. Tap 'Start now' when it asks, okay?";
+      chat.add(ChatItem('yura', line));
+      _saveChat();
+      busy = false;
+      notifyListeners();
+      await say(line, mood: ok ? 'happy' : 'gentle');
+      return;
+    }
+    if (audio == null && RegExp(r"\b(stop watching|don.?t watch|stop looking)\b", caseSensitive: false).hasMatch(text)) {
+      await stopWatching();
+      const line = "Okay, I stopped watching. Your screen is all yours. 💜";
+      chat.add(ChatItem('yura', line));
+      _saveChat();
+      busy = false;
+      notifyListeners();
+      await say(line, mood: 'gentle');
+      return;
+    }
     // Fast lane: "open Insta" opens straight away, without waiting for her brain.
-    final quickApp = isAndroid ? openRequest(text) : null;
+    final quickApp = isAndroid && audio == null ? openRequest(text) : null;
     if (quickApp != null) {
       final r = await launcher.openApp(quickApp);
       if (r.error == null && r.url == null) {
@@ -364,7 +456,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         life: life,
         device: device,
         location: settings.followLocation ? here.place : '',
-        note: _justWoke
+        note: audio != null
+            ? 'Hiro sent a VOICE message (the attached audio). Start your reply with one line: [[heard: exactly what he said, in his own words and language]], then the control line as usual. If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
+            : _justWoke
             ? 'You were asleep in bed and Hiro just woke you up. You are standing in your purple pajamas hugging your cat plushie, rubbing your eyes. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
             : pajamas
                 ? "It's late; you're awake in your pajamas because Hiro woke you. Be a bit sleepy and soft."
@@ -376,7 +470,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       String raw;
       try {
         final model = settings.model;
-        raw = await think(settings: settings, system: system, history: turns);
+        raw = await think(settings: settings, system: system, history: turns, audio: audio);
         if (settings.model != model) unawaited(saveSettings()); // she switched to a newer model
         offline = false;
       } on BrainError catch (e) {
@@ -392,6 +486,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         }
       }
       final reply = parseReply(raw);
+      if (audio != null) {
+        // Show what she heard in the chat (and use it for the rest of this reply).
+        final heard = (reply.heard ?? '').trim();
+        mine.text = heard.isEmpty || heard == '?' ? "🎤 (she couldn't catch that)" : heard;
+        text = mine.text;
+        _saveChat();
+      }
       if (reply.mode != null && reply.mode != mode) setMode(reply.mode!);
       if (reply.place != null && reply.place != place) setPlace(reply.place!, hold: true);
       // Safety net: Hiro said "open X" but her reply forgot the action line.
@@ -518,6 +619,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     touch();
     wake();
     if (listening) {
+      ear.finish();
       await voice.stopListening();
       return;
     }
@@ -534,6 +636,24 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
 
     await wakeWords.pause(); // free the microphone
+    // Clear hearing: her Gemini brain listens to the recording itself
+    // (with the phone's noise remover on). Needs internet and the Gemini key.
+    if (isAndroid && settings.clearHearing && settings.key.isNotEmpty && !offline) {
+      final audio = await ear.listen(onLevel: (l) {
+        partial = '🎤 ${'●' * (1 + (l * 5).round())}';
+        notifyListeners();
+      });
+      unawaited(wakeWords.resume());
+      listening = false;
+      partial = '';
+      notifyListeners();
+      if (audio != null) {
+        await send('', fromVoice: true, audio: audio);
+      } else if (!continuing) {
+        _addNote("I didn't hear anything. Tap me and talk a bit closer? 💜");
+      }
+      return;
+    }
     var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);
     unawaited(wakeWords.resume());
     if (heard.trim().isEmpty && (problem ?? '').contains('network')) {

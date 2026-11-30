@@ -1,0 +1,42 @@
+// Talks to Yura's native helpers (Android): which app is open, and
+// "Watch with me" screen looks. Everything here is off until Hiro allows it.
+import 'package:flutter/services.dart';
+import 'launcher.dart' show isAndroid;
+
+class Device {
+  static const _ch = MethodChannel('yura/device');
+
+  Future<T?> _call<T>(String m, [Map<String, Object?>? args]) async {
+    if (!isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<T>(m, args);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> hasUsageAccess() async => await _call<bool>('hasUsageAccess') ?? false;
+  Future<void> openUsageAccess() => _call('openUsageAccess');
+  Future<String?> foregroundApp() => _call<String>('foregroundApp');
+  Future<String?> homeApp() => _call<String>('homeApp');
+
+  /// Asks Android to share the screen (Android shows its own question).
+  Future<bool> startWatching() async => await _call<bool>('startCapture') ?? false;
+  Future<void> stopWatching() => _call('stopCapture');
+  Future<bool> watching() async => await _call<bool>('capturing') ?? false;
+  Future<Uint8List?> look() => _call<Uint8List>('grab', {'width': 540});
+}
+
+/// What kind of app this is, for tiny Yura's manners.
+/// private: she looks away (hides); home: no app (she falls!); video; social; other.
+String appKind(String? pkg, String? home) {
+  if (pkg == null || pkg.isEmpty) return 'other';
+  if (pkg == home || RegExp(r'launcher|\.home$|bbklauncher|vivo\.launcher').hasMatch(pkg)) return 'home';
+  if (pkg == 'com.hiro.yura') return 'yura';
+  if (RegExp(r'whatsapp|telegram|messag|\.mms|dialer|contacts|bank|bnb|\bpay|wallet|upi|mbob|tbank|gmail|\.email|password|authenticator|keepass|vault|\.camera|gallery|photos|settings|packageinstaller|permissioncontroller|bhutan.*ndi|\bndi\b', caseSensitive: false).hasMatch(pkg)) {
+    return 'private';
+  }
+  if (RegExp(r'youtube|netflix|crunchyroll|primevideo|hotstar|disney|vlc|mxtech|anime|\.video|player', caseSensitive: false).hasMatch(pkg)) return 'video';
+  if (RegExp(r'musically|ugc\.trill|tiktok|instagram|facebook|snapchat|twitter|reddit|pinterest|threads', caseSensitive: false).hasMatch(pkg)) return 'social';
+  return 'other';
+}

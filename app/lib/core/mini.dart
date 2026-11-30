@@ -26,6 +26,9 @@ class Mini {
     }
   }
 
+  /// Where she starts (dp from the top-left): bottom middle of the screen.
+  OverlayPosition? start;
+
   Future<void> show() async {
     if (!await permitted()) {
       lastError = 'Yura isn\'t allowed to "Display over other apps" yet.';
@@ -37,7 +40,8 @@ class Mini {
       await FlutterOverlayWindow.showOverlay(
         width: 96,
         height: 140,
-        alignment: OverlayAlignment.bottomCenter,
+        alignment: OverlayAlignment.topLeft,
+        startPosition: start,
         enableDrag: true,
         positionGravity: PositionGravity.none, // she stays exactly where Hiro puts her
         visibility: NotificationVisibility.visibilityPublic,
@@ -62,6 +66,20 @@ class Mini {
     _last = p;
     try {
       if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'pose': p});
+    } catch (_) {}
+  }
+
+  /// Which kind of app is open now (home, video, social, private, other).
+  Future<void> app(String kind) async {
+    try {
+      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'kind': kind});
+    } catch (_) {}
+  }
+
+  /// A speech bubble over tiny Yura.
+  Future<void> say(String text) async {
+    try {
+      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'say': text});
     } catch (_) {}
   }
 

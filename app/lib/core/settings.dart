@@ -51,6 +51,9 @@ class Settings {
   bool demoSkipped = false;
   // tiny Yura over other apps, and "Hey Yura"
   bool miniYura = true;
+  bool clearHearing = true; // Gemini listens to Hiro's voice itself (better with accents and noise)
+  bool appAware = true; // tiny Yura knows which app is open (needs Usage access)
+  bool watchWithMe = false; // she reacts to what's on screen (asks Android each time)
   bool wakeWord = false;
   String picoKey = ''; // Picovoice AccessKey (kept in the secure vault)
   String wakeFile = ''; // the "Hey Yura" .ppn file, copied into the app
@@ -64,7 +67,7 @@ class Settings {
         'roast': roast, 'glow': glow, 'look': look, 'outfit': outfit, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
-        'miniYura': miniYura, 'wakeWord': wakeWord, 'wakeFile': wakeFile,
+        'miniYura': miniYura, 'clearHearing': clearHearing, 'appAware': appAware, 'wakeWord': wakeWord, 'wakeFile': wakeFile,
         'pinHash': pinHash, 'pinSalt': pinSalt, 'demoSkipped': demoSkipped,
       };
 
@@ -97,6 +100,8 @@ class Settings {
     routine = j['routine'] ?? routine;
     followLocation = j['followLocation'] ?? followLocation;
     miniYura = j['miniYura'] ?? miniYura;
+    clearHearing = j['clearHearing'] ?? clearHearing;
+    appAware = j['appAware'] ?? appAware;
     wakeWord = j['wakeWord'] ?? wakeWord;
     wakeFile = j['wakeFile'] ?? wakeFile;
     pinHash = j['pinHash'];

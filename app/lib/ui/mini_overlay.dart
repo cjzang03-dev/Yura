@@ -1,11 +1,18 @@
-// Tiny Yura: a little chibi Yura that floats over other apps, so Hiro can see
-// she's awake. She bobs, waves hello, sits when it's quiet, listens, thinks,
-// and sleeps at night. Tap her to talk; drag her anywhere; long-press to hide.
-// This runs in its own small Flutter engine inside the overlay window.
+// Tiny Yura: a little chibi Yura who lives over Hiro's other apps.
+// - In an app she hops up and sits on top of it (her own spot per app).
+// - When there's no app (home screen) she falls down, lands, gets angry
+//   ("Why didn't you warn me?!") and then walks around on the bottom.
+// - She hides in private apps (chats, banking, camera, settings…).
+// - Shows little speech bubbles ("Watch with me" reactions, her mood).
+// - Tap: talk. Drag: move her. Long-press: hide.
+// Runs in its own small Flutter engine inside the overlay window.
 import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+
+const _w = 96.0, _h = 140.0; // her window when quiet
+const _bw = 230.0, _bh = 210.0; // window while a speech bubble shows
 
 class MiniYuraApp extends StatelessWidget {
   const MiniYuraApp({super.key});
@@ -26,44 +33,202 @@ class MiniYura extends StatefulWidget {
 class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin {
   String _pose = 'wave'; // stand, wave, sit, listen, think, sleep
   String _told = 'idle'; // what the main app says she's doing
+  String _kind = 'other'; // which kind of app is open
+  String _bubble = '';
+  bool _bubbleOpen = false, _onFloor = true, _moving = false;
   DateTime _since = DateTime.now();
+  double _x = 0, _y = 0, _sw = 360, _sh = 740; // her position and the screen (dp)
+  final _rng = Random();
   StreamSubscription? _sub;
-  Timer? _tick;
+  Timer? _tick, _bubbleTimer;
   late final AnimationController _bob = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
+
+  double get _floor => _sh - _h - 34; // just above the navigation bar
 
   @override
   void initState() {
     super.initState();
-    _sub = FlutterOverlayWindow.overlayListener.listen((e) {
-      if (e is Map && e['pose'] is String) {
-        _told = e['pose'] as String;
-        _since = DateTime.now();
-        _update();
-      }
-    });
-    _tick = Timer.periodic(const Duration(seconds: 3), (_) => _update());
-    Future.delayed(const Duration(milliseconds: 2600), _update); // wave hello, then settle
+    _init();
+    _sub = FlutterOverlayWindow.overlayListener.listen(_onMessage);
+    _tick = Timer.periodic(const Duration(seconds: 3), (_) => _idle());
   }
 
-  void _update() {
-    if (!mounted) return;
+  Future<void> _init() async {
+    try {
+      final s = await FlutterOverlayWindow.getScreenSize();
+      if (s.x > 100) _sw = s.x;
+      if (s.y > 200) _sh = s.y;
+      final p = await FlutterOverlayWindow.getOverlayPosition();
+      _x = p.x;
+      _y = p.y;
+    } catch (_) {}
+    _onFloor = _y >= _floor - 30;
+    Future.delayed(const Duration(milliseconds: 2600), _idle); // wave hello, then settle
+  }
+
+  void _onMessage(dynamic e) {
+    if (e is! Map) return;
+    if (e['pose'] is String) {
+      _told = e['pose'] as String;
+      _since = DateTime.now();
+      _idle();
+    }
+    if (e['say'] is String) _say(e['say'] as String);
+    if (e['kind'] is String) _appChanged(e['kind'] as String);
+  }
+
+  /* ---------- moving around ---------- */
+
+  Future<void> _syncPosition() async {
+    try {
+      final p = await FlutterOverlayWindow.getOverlayPosition(); // Hiro may have dragged her
+      _x = p.x;
+      _y = p.y;
+    } catch (_) {}
+  }
+
+  Future<void> _place(double x, double y) async {
+    _x = x.clamp(0, max(0, _sw - (_bubbleOpen ? _bw : _w)));
+    _y = y.clamp(0, max(0, _sh - (_bubbleOpen ? _bh : _h)));
+    try {
+      await FlutterOverlayWindow.moveOverlay(OverlayPosition(_x, _y));
+    } catch (_) {}
+  }
+
+  /// Smoothly move her; `hop` adds a little jump arc.
+  Future<void> _glide(double tx, double ty, {int ms = 700, double hop = 0, Curve curve = Curves.easeInOut}) async {
+    _moving = true;
+    final sx = _x, sy = _y;
+    const step = 33;
+    final n = max(1, ms ~/ step);
+    for (var i = 1; i <= n; i++) {
+      final t = curve.transform(i / n);
+      final arc = hop * sin(pi * i / n);
+      await _place(sx + (tx - sx) * t, sy + (ty - sy) * t - arc);
+      await Future.delayed(const Duration(milliseconds: step));
+    }
+    _moving = false;
+  }
+
+  Future<void> _appChanged(String kind) async {
+    final was = _kind;
+    _kind = kind;
+    if (kind == 'private') {
+      // Private app: she politely looks away (hides) until Hiro leaves it.
+      try {
+        await FlutterOverlayWindow.setOverlayVisible(visible: false);
+      } catch (_) {}
+      return;
+    }
+    if (was == 'private') {
+      try {
+        await FlutterOverlayWindow.setOverlayVisible(visible: true);
+      } catch (_) {}
+    }
+    await _syncPosition();
+    if (kind == 'home') {
+      if (!_onFloor) await _fall();
+      return;
+    }
+    // An app is open: hop up and sit on it (out of the way of its buttons).
+    final spot = switch (kind) {
+      'social' => (x: 6.0, y: 78.0), // reels: buttons are on the right
+      'video' => (x: _sw - _w - 6, y: 62.0),
+      _ => (x: _sw - _w - 6, y: 56.0),
+    };
+    setState(() => _pose = 'stand');
+    await _glide(spot.x, spot.y, ms: 650, hop: 60, curve: Curves.easeOut);
+    _onFloor = false;
+    setState(() => _pose = 'sit');
+  }
+
+  /// The app under her vanished: she falls, lands, and complains.
+  Future<void> _fall() async {
+    setState(() => _pose = 'listen'); // arms flailing… (closest pose)
+    _moving = true;
+    var vy = 0.0;
+    while (_y < _floor) {
+      vy += 2.2; // gravity
+      await _place(_x, min(_floor, _y + vy));
+      await Future.delayed(const Duration(milliseconds: 30));
+    }
+    // a little bounce on landing
+    await _glide(_x, _floor - 14, ms: 120, curve: Curves.easeOut);
+    await _glide(_x, _floor, ms: 140, curve: Curves.easeIn);
+    _moving = false;
+    _onFloor = true;
+    setState(() => _pose = 'stand');
+    const angry = [
+      "Why didn't you warn me?! 😤",
+      'HIRO! The app disappeared under me!',
+      'Ouch!! Warn me next time! 💢',
+      'Humph! Who closes an app while I\'m sitting on it?!',
+    ];
+    _say(angry[_rng.nextInt(angry.length)], ms: 3500);
+  }
+
+  /// Now and then on the home screen she strolls along the bottom.
+  Future<void> _stroll() async {
+    if (_moving || _bubbleOpen || !_onFloor || _kind != 'home') return;
+    final target = 8 + _rng.nextDouble() * max(10, _sw - _w - 16);
+    setState(() => _pose = 'stand');
+    final dist = (target - _x).abs();
+    await _glide(target, _floor, ms: (dist * 14).clamp(600, 4000).toInt(), curve: Curves.linear);
+  }
+
+  /* ---------- speech bubble ---------- */
+
+  Future<void> _say(String text, {int ms = 6000}) async {
+    _bubbleTimer?.cancel();
+    if (!_bubbleOpen) {
+      await _syncPosition();
+      // grow the window around her (her feet stay where they are)
+      final nx = _x - (_bw - _w) / 2, ny = _y - (_bh - _h);
+      _bubbleOpen = true;
+      try {
+        await FlutterOverlayWindow.updateOverlay(x: nx.round(), y: ny.round(), width: _bw.round(), height: _bh.round(), enableDrag: true);
+        _x = nx;
+        _y = ny;
+      } catch (_) {}
+    }
+    setState(() => _bubble = text);
+    _bubbleTimer = Timer(Duration(milliseconds: ms), _closeBubble);
+  }
+
+  Future<void> _closeBubble() async {
+    if (!_bubbleOpen) return;
+    setState(() => _bubble = '');
+    await _syncPosition();
+    final nx = _x + (_bw - _w) / 2, ny = _y + (_bh - _h);
+    _bubbleOpen = false;
+    try {
+      await FlutterOverlayWindow.updateOverlay(x: nx.round(), y: ny.round(), width: _w.round(), height: _h.round(), enableDrag: true);
+      _x = nx;
+      _y = ny;
+    } catch (_) {}
+  }
+
+  /* ---------- pose ---------- */
+
+  void _idle() {
+    if (!mounted || _moving) return;
     final quiet = DateTime.now().difference(_since).inSeconds;
     final p = switch (_told) {
       'listen' => 'listen',
       'think' => 'think',
       'talk' => 'wave',
       'sleep' => 'sleep',
-      _ => quiet > 25 ? 'sit' : 'stand',
+      _ => _onFloor ? (quiet > 25 ? 'sit' : 'stand') : 'sit',
     };
-    if (p != _pose && !(_pose == 'wave' && DateTime.now().difference(_since).inMilliseconds < 2500 && _told == 'idle')) {
-      setState(() => _pose = p);
-    }
+    if (p != _pose && !(_pose == 'wave' && quiet < 3 && _told == 'idle')) setState(() => _pose = p);
+    if (_told == 'idle' && _rng.nextInt(6) == 0) _stroll();
   }
 
   @override
   void dispose() {
     _sub?.cancel();
     _tick?.cancel();
+    _bubbleTimer?.cancel();
     _bob.dispose();
     super.dispose();
   }
@@ -71,48 +236,74 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     final busy = _pose == 'listen' || _pose == 'think' || _pose == 'wave';
-    return GestureDetector(
+    final her = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => FlutterOverlayWindow.shareData({'tap': true}),
       onLongPress: () async {
         await FlutterOverlayWindow.shareData({'hidden': true});
         await FlutterOverlayWindow.closeOverlay();
       },
-      child: AnimatedBuilder(
-        animation: _bob,
-        builder: (_, child) {
-          final t = _bob.value * 2 * pi;
-          // Sleeping: slow breathing. Otherwise: a cheerful little bob.
-          final dy = _pose == 'sleep' ? 0.0 : -(sin(t).abs()) * (busy ? 5 : 2.5);
-          final sc = _pose == 'sleep' ? 1 + 0.02 * sin(t / 2) : 1.0;
-          return Transform.translate(offset: Offset(0, dy), child: Transform.scale(scale: sc, alignment: Alignment.bottomCenter, child: child));
-        },
-        child: Stack(alignment: Alignment.bottomCenter, children: [
-          // a soft shadow under her feet, so she looks like she's standing on the app
-          Positioned(
-            bottom: 0,
-            child: Container(
-              width: 46,
-              height: 9,
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const RadialGradient(colors: [Color(0x66000000), Colors.transparent])),
+      child: SizedBox(
+        width: _w,
+        height: _h,
+        child: AnimatedBuilder(
+          animation: _bob,
+          builder: (_, child) {
+            final t = _bob.value * 2 * pi;
+            final walking = _moving && _onFloor;
+            final dy = _pose == 'sleep' ? 0.0 : -(sin(walking ? t * 3 : t).abs()) * (walking ? 6 : busy ? 5 : 2.5);
+            final sc = _pose == 'sleep' ? 1 + 0.02 * sin(t / 2) : 1.0;
+            return Transform.translate(offset: Offset(0, dy), child: Transform.scale(scale: sc, alignment: Alignment.bottomCenter, child: child));
+          },
+          child: Stack(alignment: Alignment.bottomCenter, children: [
+            Positioned(
+              bottom: 0,
+              child: Container(
+                width: 46,
+                height: 9,
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const RadialGradient(colors: [Color(0x66000000), Colors.transparent])),
+              ),
             ),
-          ),
-          // soft glow behind her while she listens
-          if (_pose == 'listen')
-            Container(
-              width: 70,
-              height: 70,
-              margin: const EdgeInsets.only(bottom: 40),
-              decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x99A66BFF), blurRadius: 30, spreadRadius: 6)]),
+            if (_pose == 'listen' && _told == 'listen')
+              Container(
+                width: 70,
+                height: 70,
+                margin: const EdgeInsets.only(bottom: 40),
+                decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x99A66BFF), blurRadius: 30, spreadRadius: 6)]),
+              ),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: Image.asset('assets/mini/$_pose.webp', key: ValueKey(_pose), height: 128, fit: BoxFit.contain, gaplessPlayback: true),
             ),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            child: Image.asset('assets/mini/$_pose.webp', key: ValueKey(_pose), height: 128, fit: BoxFit.contain, gaplessPlayback: true),
-          ),
-          if (_pose == 'sleep')
-            const Positioned(top: 4, right: 10, child: Text('z z', style: TextStyle(color: Color(0xFFD9C8FF), fontWeight: FontWeight.w700, fontSize: 14))),
-        ]),
+            if (_pose == 'sleep')
+              const Positioned(top: 4, right: 10, child: Text('z z', style: TextStyle(color: Color(0xFFD9C8FF), fontWeight: FontWeight.w700, fontSize: 14))),
+          ]),
+        ),
       ),
+    );
+    if (!_bubbleOpen) return her;
+    return SizedBox(
+      width: _bw,
+      height: _bh,
+      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+        AnimatedOpacity(
+          opacity: _bubble.isEmpty ? 0 : 1,
+          duration: const Duration(milliseconds: 200),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: _bw - 8),
+            margin: const EdgeInsets.only(bottom: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xF0181226),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFA66BFF)),
+              boxShadow: const [BoxShadow(color: Color(0x66A66BFF), blurRadius: 12)],
+            ),
+            child: Text(_bubble, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3, decoration: TextDecoration.none)),
+          ),
+        ),
+        her,
+      ]),
     );
   }
 }

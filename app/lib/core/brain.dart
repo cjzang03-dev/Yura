@@ -2,6 +2,7 @@
 // think() uses the chosen brain and switches to the other one if it runs out.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'settings.dart';
 
@@ -26,19 +27,20 @@ Future<String> think({
   required Settings settings,
   required ({String stable, String context}) system,
   required List<Turn> history,
+  Uint8List? audio, // Hiro's voice message (Gemini listens to it directly)
 }) async {
   if (!settings.hasBrain) {
     await Future.delayed(const Duration(milliseconds: 600));
     return demoReply(history.isEmpty ? '' : history.last.text, system.context);
   }
-  final order = settings.brain == 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
+  final order = audio != null ? ['gemini'] : settings.brain == 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
   final usable = order.where((b) => b == 'claude' ? settings.claudeKey.isNotEmpty : settings.key.isNotEmpty).toList();
   BrainError? first;
   for (final b in usable) {
     try {
       return b == 'claude'
           ? await _claude(settings.claudeKey, settings.claudeModel, settings.effort, system, history)
-          : await _geminiAuto(settings, system, history);
+          : await _geminiAuto(settings, system, history, audio: audio);
     } on BrainError catch (e) {
       first ??= e;
       if (!const ['quota', 'credits', 'busy', 'badkey', 'model'].contains(e.kind)) rethrow;
@@ -83,7 +85,7 @@ DateTime _nextQuotaReset(DateTime now) {
   return reset.toLocal();
 }
 
-Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history) async {
+Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio}) async {
   const recoverable = ['model', 'busy', 'quota', 'empty'];
   final now = DateTime.now();
   final first = <String>[
@@ -99,7 +101,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
     tried.add(m);
     for (var round = 0; round < 2; round++) {
       try {
-        final reply = await _gemini(settings.key, m, system, history);
+        final reply = await _gemini(settings.key, m, system, history, audio: audio);
         _resting.remove(m);
         if (m != settings.model) {
           if (_retired.contains(settings.model)) {
@@ -252,7 +254,7 @@ List<Map<String, dynamic>> geminiTurns(List<Turn> history) {
 const _geminiBase = 'https://generativelanguage.googleapis.com/v1beta';
 
 /// The request Gemini gets. Typed as dynamic maps so extra settings can be added.
-Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history) {
+Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio}) {
   final body = <String, dynamic>{
     'systemInstruction': {
       'parts': [
@@ -263,6 +265,15 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
     'generationConfig': <String, dynamic>{'temperature': 0.9, 'maxOutputTokens': 2048},
   };
   // Flash models answer faster when they skip deep thinking.
+  if (audio != null && (body['contents'] as List).isNotEmpty) {
+    final last = (body['contents'] as List).last as Map<String, dynamic>;
+    last['parts'] = [
+      {'text': "(Hiro's voice message is attached. Listen to it.)"},
+      {
+        'inlineData': {'mimeType': 'audio/wav', 'data': base64Encode(audio)}
+      },
+    ];
+  }
   if (model.contains('gemini-2.5-flash')) {
     body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingBudget': 0};
   } else if (model.contains('flash') && !model.contains('gemini-2')) {
@@ -271,8 +282,8 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
   return body;
 }
 
-Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
-  final body = geminiBody(model, system, history);
+Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio}) async {
+  final body = geminiBody(model, system, history, audio: audio);
 
   var (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent', {'x-goog-api-key': key}, body);
   if (status == 400 && body['generationConfig']['thinkingConfig'] != null && '${data['error']?['message']}'.toLowerCase().contains('thinking')) {
@@ -305,6 +316,39 @@ Duration? _retryDelay(Map<String, dynamic> data) {
     if (secs != null) return Duration(milliseconds: (secs * 1000).round());
   }
   return null;
+}
+
+/// "Watch with me": a short reaction to a picture of Hiro's screen.
+/// Returns null if there's nothing worth saying.
+Future<String?> reactToScreen(Settings settings, Uint8List jpeg, String app, List<String> recent) async {
+  if (settings.key.isEmpty) return null;
+  final system = (
+    stable: 'You are Yura, Hiro\'s cute, slightly tsundere AI friend, watching his phone screen with him. '
+        'React like a friend sitting next to him: one short line (max 14 words), playful, natural, sometimes a question. '
+        'Comment on what is happening (anime scene, reel, video). Never read out private info. '
+        'If nothing interesting changed, or it is a menu, ad, keyboard or private content, reply exactly: SKIP. '
+        'Do not repeat these recent lines: ${recent.join(' | ')}',
+    context: 'App: $app',
+  );
+  try {
+    final body = geminiBody(settings.model, system, [(role: 'hiro', text: 'React to this.')]);
+    final last = (body['contents'] as List).last as Map<String, dynamic>;
+    last['parts'] = [
+      {'text': 'This is what is on my screen right now. React in one short line, or SKIP.'},
+      {
+        'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)}
+      },
+    ];
+    body['generationConfig']['maxOutputTokens'] = 60;
+    final (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(settings.model)}:generateContent', {'x-goog-api-key': settings.key}, body);
+    if (status != 200) return null;
+    final parts = ((data['candidates'] as List?)?.firstOrNull?['content']?['parts'] as List?) ?? const [];
+    final text = parts.where((p) => p['text'] != null && p['thought'] != true).map((p) => p['text']).join().trim();
+    if (text.isEmpty || text.toUpperCase().startsWith('SKIP')) return null;
+    return text.replaceAll(RegExp(r'^\[\[[^\]]*\]\]\s*'), '').trim();
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Sends one tiny real message, for the "Test my brain" button.

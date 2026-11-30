@@ -230,6 +230,18 @@ class _SettingsPageState extends State<SettingsPage> {
             st.listen = v ?? 'en-US';
             _save();
           }),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('🎧 Clear hearing'),
+            subtitle: const Text(
+                'Her Gemini brain listens to your voice itself, with the phone\'s noise remover on. Much better with accents, mixed Dzongkha-English and noisy rooms. Needs internet; offline she uses the phone\'s listening.',
+                style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: st.clearHearing,
+            onChanged: (v) {
+              st.clearHearing = v;
+              _save();
+            },
+          ),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show captions under Yura'), value: st.captions, onChanged: (v) {
             st.captions = v;
             _save();
@@ -475,6 +487,53 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           if (s.mini.lastError.isNotEmpty && _wakeMsg.isEmpty) _note('Last problem: ${s.mini.lastError}'),
+          const Divider(color: YuraColors.line),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Tiny Yura knows which app you\'re in'),
+            subtitle: const Text('She sits on top of apps by herself, falls when you go to the home screen, and hides in private apps (chats, banking, camera, settings). Only the app\'s name is used; nothing leaves your phone.',
+                style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: st.appAware,
+            onChanged: (v) async {
+              st.appAware = v;
+              await _save();
+            },
+          ),
+          if (st.appAware)
+            FutureBuilder<bool>(
+              future: s.phone.hasUsageAccess(),
+              builder: (context, snap) => (snap.data ?? false)
+                  ? _note('✓ Usage access allowed')
+                  : Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      const Text('⚠️ Needs "Usage access"', style: TextStyle(color: Color(0xFFFFB86B), fontSize: 13)),
+                      FilledButton(
+                        onPressed: () async {
+                          await s.phone.openUsageAccess();
+                          setState(() {});
+                        },
+                        child: const Text('Allow'),
+                      ),
+                    ]),
+            ),
+          const Divider(color: YuraColors.line),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('👀 Watch with me'),
+            subtitle: const Text(
+                'Tiny Yura looks at your screen about every 40 seconds and reacts (anime, reels, videos). Android asks you each time and shows a "sharing screen" icon. '
+                'Pictures go to your Gemini brain only. She never looks in private apps. Netflix-type apps show black to her. Uses your free daily messages.',
+                style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: s.watching,
+            onChanged: (v) async {
+              if (v) {
+                final ok = await s.startWatching();
+                setState(() => _wakeMsg = ok ? 'Watching with you ✓ Open your anime or reels!' : 'Android didn\'t allow it. Tap "Start now" when it asks.');
+              } else {
+                await s.stopWatching();
+                setState(() => _wakeMsg = 'Stopped watching.');
+              }
+            },
+          ),
           const Divider(color: YuraColors.line),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

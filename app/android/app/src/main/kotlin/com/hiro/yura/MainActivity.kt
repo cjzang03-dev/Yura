@@ -1,5 +1,117 @@
 package com.hiro.yura
 
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+/**
+ * Yura's small native helpers:
+ *  - which app is on screen (needs "Usage access", which Hiro turns on himself)
+ *  - "Watch with me": a quick look at the screen, only after Hiro allows it each time.
+ */
+class MainActivity : FlutterActivity() {
+    private val captureRequest = 4721
+    private var pendingCapture: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yura/device").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "hasUsageAccess" -> result.success(hasUsageAccess())
+                    "openUsageAccess" -> {
+                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "foregroundApp" -> result.success(foregroundApp())
+                    "homeApp" -> result.success(homeApp())
+                    "startCapture" -> startCapture(result)
+                    "grab" -> result.success(CaptureService.grab(call.argument<Int>("width") ?: 540))
+                    "stopCapture" -> {
+                        stopService(Intent(this, CaptureService::class.java))
+                        CaptureService.release()
+                        result.success(true)
+                    }
+                    "capturing" -> result.success(CaptureService.active)
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("yura", e.message, null)
+            }
+        }
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /** The app most recently brought to the front (package name), or null. */
+    private fun foregroundApp(): String? {
+        if (!hasUsageAccess()) return null
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - 10 * 60 * 1000, now)
+        val e = UsageEvents.Event()
+        var last: String? = null
+        @Suppress("DEPRECATION")
+        val foreground = UsageEvents.Event.MOVE_TO_FOREGROUND
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == foreground) last = e.packageName
+        }
+        return last
+    }
+
+    private fun homeApp(): String? {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val r = packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
+        return r?.activityInfo?.packageName
+    }
+
+    private fun startCapture(result: MethodChannel.Result) {
+        if (CaptureService.active) {
+            result.success(true)
+            return
+        }
+        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        pendingCapture = result
+        // Android shows its own "start recording / casting?" question here, every time.
+        @Suppress("DEPRECATION")
+        startActivityForResult(mpm.createScreenCaptureIntent(), captureRequest)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != captureRequest) return
+        val r = pendingCapture
+        pendingCapture = null
+        if (resultCode != RESULT_OK || data == null) {
+            r?.success(false)
+            return
+        }
+        val i = Intent(this, CaptureService::class.java)
+            .putExtra("resultCode", resultCode)
+            .putExtra("data", data)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+        r?.success(true)
+    }
+}
