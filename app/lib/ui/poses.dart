@@ -23,7 +23,8 @@ const _poses = {
   'stand': _Pose('assets/poses/stand.webp', 941, 1672, 0.5, 1),
   'sit': _Pose('assets/poses/sit.webp', 1672, 941, 0.53, 0.66),
   'kira': _Pose('assets/poses/kira.webp', 1190, 1322, 0.5, 1),
-  'sleep': _Pose('assets/poses/sleep.webp', 1254, 1254, 0.45, 0), // fill 0: show the whole picture across the screen
+  'sleep': _Pose('assets/poses/bedroom_sleeping.webp', 941, 833, 0.36, 0.8), // asleep in her pajamas
+  'pajamas': _Pose('assets/poses/pajamas.webp', 941, 1672, 0.5, 1), // just woken up, sleepy
   'talk': _Pose('assets/poses/talk_loop.webp', 480, 864, 0.5, 1), // animated: talking with her hands
 };
 
@@ -43,8 +44,9 @@ double alignFor(double focus, double imgW, double imgH, double boxW, double boxH
 }
 
 /// Which way Yura is shown: whole picture, or cut out in front of a place.
-String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false, bool sleeping = false}) {
+String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false, bool sleeping = false, bool pajamas = false}) {
   if (sleeping) return 'sleep';
+  if (pajamas) return 'pajamas'; // woken at night: sleepy, in pajamas, in her bedroom
   if (kira) return 'kira';
   if (walking) return 'walk';
   if (place == 'garden') return talking ? 'standOut' : 'walk'; // a stroll in the park
@@ -116,6 +118,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
       talking: talking,
       speaking: s.speaking,
       sleeping: s.sleeping,
+      pajamas: s.pajamas,
       walking: !talking && DateTime.now().isBefore(_walkUntil),
       quietSeconds: DateTime.now().difference(_active).inSeconds,
     );
@@ -135,6 +138,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           'standOut' => _standingOut(size, top),
           'stand' => _standRoom(size, top),
           'sleep' => _sleeping(size, top),
+          'pajamas' => _whole(_poses['pajamas']!, size, top),
           'talk' => _whole(_poses['talk']!, size, top, blurFrom: 'assets/poses/stand.webp'),
           _ => _whole(_poses[pose]!, size, top),
         };

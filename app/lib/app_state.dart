@@ -211,6 +211,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   /* ---------- talking ---------- */
   /* ---------- sleeping ---------- */
   bool sleeping = false;
+  bool pajamas = false; // woken up at night: stays in pajamas until morning
   bool _justWoke = false;
   static final sleepWords = RegExp(r"good ?night|\brest now\b|go to (sleep|bed)|sleep now|time to sleep|nighty? ?night", caseSensitive: false);
 
@@ -225,6 +226,8 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     if (!sleeping) return;
     sleeping = false;
     _justWoke = true;
+    final h = DateTime.now().hour;
+    pajamas = h >= 21 || h < 6;
     notifyListeners();
   }
 
@@ -273,8 +276,10 @@ class YuraState extends ChangeNotifier implements AbilityContext {
         device: device,
         location: settings.followLocation ? here.place : '',
         note: _justWoke
-            ? 'You were asleep in bed and Hiro just woke you up. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
-            : '',
+            ? 'You were asleep in bed and Hiro just woke you up. You are standing in your purple pajamas hugging your cat plushie, rubbing your eyes. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
+            : pajamas
+                ? "It's late; you're awake in your pajamas because Hiro woke you. Be a bit sleepy and soft."
+                : '',
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
       final history = chat.where((c) => c.role != 'note' && !c.error).toList();
@@ -528,8 +533,9 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     // Bedtime: late at night, after a few quiet minutes, she goes to bed by herself.
     if (!sleeping && (hour >= 23 || hour < 5) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
     // Morning: she gets up by herself.
-    if (sleeping && hour == 6) {
+    if ((sleeping || pajamas) && hour == 6) {
       sleeping = false;
+      pajamas = false; // morning: up and dressed
       notifyListeners();
     }
     if (sleeping || mode == 'dnd' || busy) return;
