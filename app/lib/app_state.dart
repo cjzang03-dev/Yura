@@ -209,6 +209,25 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   /* ---------- talking ---------- */
+  /* ---------- sleeping ---------- */
+  bool sleeping = false;
+  bool _justWoke = false;
+  static final sleepWords = RegExp(r"good ?night|\brest now\b|go to (sleep|bed)|sleep now|time to sleep|nighty? ?night", caseSensitive: false);
+
+  void goToSleep() {
+    if (sleeping) return;
+    sleeping = true;
+    if (place != 'room') setPlace('room');
+    notifyListeners();
+  }
+
+  void wake() {
+    if (!sleeping) return;
+    sleeping = false;
+    _justWoke = true;
+    notifyListeners();
+  }
+
   void touch() {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastActive > 15 * 60 * 1000) _sessionStart = now;
@@ -222,6 +241,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
     text = text.trim();
     if (text.isEmpty || busy) return;
     touch();
+    wake();
     busy = true;
     _sayToken++;
     await voice.stop();
@@ -252,6 +272,9 @@ class YuraState extends ChangeNotifier implements AbilityContext {
         life: life,
         device: device,
         location: settings.followLocation ? here.place : '',
+        note: _justWoke
+            ? 'You were asleep in bed and Hiro just woke you up. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
+            : '',
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
       final history = chat.where((c) => c.role != 'note' && !c.error).toList();
@@ -298,6 +321,10 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       // Hands-free: after she answers a spoken message, she listens again by herself,
       // until Hiro goes quiet or says goodbye.
       final bye = RegExp(r"^(bye|goodbye|stop|that'?s all|thanks?,? yura|thank you,? yura|good ?night)\b|\brest now\b", caseSensitive: false).hasMatch(text);
+      _justWoke = false;
+      if (sleepWords.hasMatch(text)) {
+        Future.delayed(const Duration(seconds: 2), goToSleep); // she says goodnight, then falls asleep
+      }
       if (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd') {
         await Future.delayed(const Duration(milliseconds: 350));
         unawaited(talk(continuing: true));
@@ -393,6 +420,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   /// `continuing`: she's listening again by herself in a hands-free conversation.
   Future<void> talk({bool continuing = false}) async {
     touch();
+    wake();
     if (listening) {
       await voice.stopListening();
       return;
@@ -479,6 +507,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   void _routine() {
+    if (sleeping) return;
     if (!settings.routine || DateTime.now().millisecondsSinceEpoch < _holdPlaceUntil) return;
     if (modePlaces[mode] != null && places.containsKey(modePlaces[mode])) return;
     final h = DateTime.now().hour;
@@ -494,8 +523,16 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   int _lastBreak = 0;
   String _lastNight = '';
   void _checkIns() {
-    if (mode == 'dnd' || busy) return;
     final now = DateTime.now().millisecondsSinceEpoch;
+    final hour = DateTime.now().hour;
+    // Bedtime: late at night, after a few quiet minutes, she goes to bed by herself.
+    if (!sleeping && (hour >= 23 || hour < 5) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
+    // Morning: she gets up by herself.
+    if (sleeping && hour == 6) {
+      sleeping = false;
+      notifyListeners();
+    }
+    if (sleeping || mode == 'dnd' || busy) return;
     final active = now - _lastActive < 10 * 60 * 1000;
     if (active && now - _sessionStart > 90 * 60 * 1000 && now - _lastBreak > 90 * 60 * 1000) {
       _lastBreak = now;

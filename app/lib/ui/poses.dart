@@ -23,6 +23,7 @@ const _poses = {
   'stand': _Pose('assets/poses/stand.webp', 941, 1672, 0.5, 1),
   'sit': _Pose('assets/poses/sit.webp', 1672, 941, 0.53, 0.66),
   'kira': _Pose('assets/poses/kira.webp', 1190, 1322, 0.5, 1),
+  'sleep': _Pose('assets/poses/sleep.webp', 1254, 1254, 0.45, 0), // fill 0: show the whole picture across the screen
   'talk': _Pose('assets/poses/talk_loop.webp', 480, 864, 0.5, 1), // animated: talking with her hands
 };
 
@@ -42,7 +43,8 @@ double alignFor(double focus, double imgW, double imgH, double boxW, double boxH
 }
 
 /// Which way Yura is shown: whole picture, or cut out in front of a place.
-String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false}) {
+String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false, bool sleeping = false}) {
+  if (sleeping) return 'sleep';
   if (kira) return 'kira';
   if (walking) return 'walk';
   if (place == 'garden') return talking ? 'standOut' : 'walk'; // a stroll in the park
@@ -113,6 +115,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
       kira: wearsKira(s.settings.outfit, DateTime.now()),
       talking: talking,
       speaking: s.speaking,
+      sleeping: s.sleeping,
       walking: !talking && DateTime.now().isBefore(_walkUntil),
       quietSeconds: DateTime.now().difference(_active).inSeconds,
     );
@@ -131,6 +134,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           'walk' => _walking(size, top),
           'standOut' => _standingOut(size, top),
           'stand' => _standRoom(size, top),
+          'sleep' => _sleeping(size, top),
           'talk' => _whole(_poses['talk']!, size, top, blurFrom: 'assets/poses/stand.webp'),
           _ => _whole(_poses[pose]!, size, top),
         };
@@ -181,7 +185,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
   /// A whole picture (Yura + room) placed below the top buttons, centred on her,
   /// with a soft blurred copy of the room around it.
   Widget _whole(_Pose p, Size size, double top, {String? blurFrom}) {
-    final areaH = (size.height - top) * p.fill;
+    final areaH = p.fill > 0 ? (size.height - top) * p.fill : min(size.height - top, size.width * p.h / p.w * 1.18);
     final areaTop = top + (size.height - top - areaH) * 0.45;
     final centre = alignFor(p.focus, p.w, p.h, size.width, areaH);
     Widget pic() => Image.asset(p.asset,
@@ -262,6 +266,36 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
               ),
             ]),
           ),
+        ),
+      ),
+    ]);
+  }
+
+  /// Asleep in bed: a dim room, slow breathing, little z's floating up.
+  Widget _sleeping(Size size, double top) {
+    return Stack(fit: StackFit.expand, children: [
+      _whole(_poses['sleep']!, size, top),
+      const IgnorePointer(child: ColoredBox(color: Color(0x40000010))),
+      IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _scroll,
+          builder: (_, _) {
+            final t = _scroll.value * 30; // seconds
+            return Stack(children: [
+              for (var i = 0; i < 3; i++)
+                () {
+                  final k = ((t / 3 + i / 3) % 1); // each z rises for 3 s
+                  return Positioned(
+                    left: size.width * 0.58 + k * 40 + i * 6,
+                    top: size.height * 0.3 - k * 90,
+                    child: Opacity(
+                      opacity: (sin(k * pi)).clamp(0.0, 1.0) * 0.85,
+                      child: Text('z', style: TextStyle(fontSize: 18 + k * 16 + i * 2, fontWeight: FontWeight.w700, color: const Color(0xFFD9C8FF), shadows: [Shadow(color: s.glow, blurRadius: 12)])),
+                    ),
+                  );
+                }(),
+            ]);
+          },
         ),
       ),
     ]);

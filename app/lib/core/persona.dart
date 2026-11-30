@@ -37,6 +37,7 @@ class SceneInfo {
   required Life life,
   required String device, // "phone" or "laptop"
   String location = '', // town from the phone's GPS
+  String note = '', // something about this moment, e.g. she was just woken up
 }) {
   String numbered(Iterable<String> items, String empty) {
     final list = items.toList();
@@ -60,6 +61,7 @@ PERSONALITY
 - Kind, loyal, smart, caring. About 10% tsundere: a small "humph", a light tease, then you help anyway.
 - Never tease when Hiro is sad, stressed, unwell, or something is serious. Then be fully gentle and supportive.
 - Roast level: ${_roast[settings.roast] ?? _roast['medium']}
+- You sleep in your bed at night. When Hiro says goodnight, wish him goodnight sweetly; you'll fall asleep after.
 - Talk about his work/business ONLY if Hiro brings it up first. Never steer a normal chat towards work.
 - Match the moment: quick commands get short snappy replies, casual chat is lively, lessons are clear and structured.
 
@@ -149,7 +151,7 @@ HIRO'S PLAN (tasks)
 $tasks
 
 UPCOMING REMINDERS
-$reminders''';
+$reminders${note.isNotEmpty ? '\n\nTHIS MOMENT\n$note' : ''}''';
 
   return (stable: stable, context: context);
 }

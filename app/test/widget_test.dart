@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/real_voice.dart';
 import 'package:yura/ui/poses.dart';
 import 'package:yura/core/occasions.dart';
+import 'package:yura/app_state.dart';
 import 'package:yura/core/persona.dart';
 import 'package:yura/core/util.dart';
 import 'package:yura/core/brain.dart';
@@ -123,9 +124,17 @@ void main() {
     expect(pose(talking: true, quiet: 100), 'stand');
     expect(pose(talking: true, speaking: true), 'talk');
     expect(pose(kira: true, speaking: true), 'kira');
+    expect(choosePose(place: 'garden', kira: true, talking: false, walking: true, quietSeconds: 0, sleeping: true), 'sleep');
     expect(pose(place: 'garden'), 'walk');
     expect(pose(place: 'garden', talking: true), 'standOut');
     expect(pose(place: 'cafe'), 'standOut');
     expect(pose(kira: true, place: 'garden'), 'kira');
+  });
+
+  test('goodnight words put her to sleep', () {
+    for (final t in ['Goodnight Yura', 'good night', 'Yura, rest now', 'go to sleep', 'time to sleep']) {
+      expect(YuraState.sleepWords.hasMatch(t), isTrue, reason: t);
+    }
+    expect(YuraState.sleepWords.hasMatch('what a good day'), isFalse);
   });
 }
