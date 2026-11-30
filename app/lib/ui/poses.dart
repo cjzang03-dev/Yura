@@ -23,7 +23,9 @@ const _poses = {
   'stand': _Pose('assets/poses/stand.webp', 941, 1672, 0.5, 1),
   'sit': _Pose('assets/poses/sit.webp', 1672, 941, 0.53, 0.66),
   'kira': _Pose('assets/poses/kira.webp', 1190, 1322, 0.5, 1),
-  'sleep': _Pose('assets/poses/bedroom_sleeping.webp', 941, 833, 0.36, 0.8), // asleep in her pajamas
+  'sleep': _Pose('assets/poses/sleep_loop.webp', 480, 864, 0.5, 1), // asleep, breathing (animated)
+  'toBed': _Pose('assets/poses/to_bed.webp', 480, 864, 0.5, 1), // yawns, walks to bed, lies down (plays once)
+  'wake': _Pose('assets/poses/wake.webp', 480, 864, 0.5, 1), // opens her eyes, yawns, sits up (plays once)
   'pajamas': _Pose('assets/poses/pajamas.webp', 941, 1672, 0.5, 1), // just woken up, sleepy
   'talk': _Pose('assets/poses/talk_loop.webp', 480, 864, 0.5, 1), // animated: talking with her hands
 };
@@ -44,7 +46,8 @@ double alignFor(double focus, double imgW, double imgH, double boxW, double boxH
 }
 
 /// Which way Yura is shown: whole picture, or cut out in front of a place.
-String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false, bool sleeping = false, bool pajamas = false}) {
+String choosePose({required String place, required bool kira, required bool talking, required bool walking, required int quietSeconds, bool speaking = false, bool sleeping = false, bool pajamas = false, String? oneShot}) {
+  if (oneShot != null) return oneShot; // going to bed / waking up
   if (sleeping) return 'sleep';
   if (pajamas) return 'pajamas'; // woken at night: sleepy, in pajamas, in her bedroom
   if (kira) return 'kira';
@@ -67,6 +70,20 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
   DateTime _walkUntil = DateTime.now().add(const Duration(seconds: 6)); // she walks in when the app opens
   DateTime _lastStroll = DateTime.now();
   String _place = '';
+  // Short scenes that play once: going to bed, waking up.
+  String? _oneShot;
+  DateTime _oneShotUntil = DateTime(2000);
+  bool _wasSleeping = false;
+
+  void _play(String pose, Duration length) {
+    // Start the animation from its first frame.
+    PaintingBinding.instance.imageCache.evict(AssetImage(_poses[pose]!.asset));
+    _oneShot = pose;
+    _oneShotUntil = DateTime.now().add(length);
+    Future.delayed(length + const Duration(milliseconds: 50), () {
+      if (mounted) setState(() => _oneShot = null);
+    });
+  }
   Timer? _tick;
   late final AnimationController _scroll = AnimationController(vsync: this, duration: const Duration(seconds: 30))..repeat();
   late final AnimationController _breath = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200))..repeat(reverse: true);
@@ -77,11 +94,18 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _place = s.place;
+    _wasSleeping = s.sleeping;
     s.addListener(_onState);
     _tick = Timer.periodic(const Duration(seconds: 2), (_) => _update());
   }
 
   void _onState() {
+    if (s.sleeping != _wasSleeping) {
+      _wasSleeping = s.sleeping;
+      if (s.settings.look == 'full') {
+        s.sleeping ? _play('toBed', const Duration(milliseconds: 3700)) : _play('wake', const Duration(milliseconds: 1950));
+      }
+    }
     if (s.listening || s.speaking || s.busy) _active = DateTime.now();
     if (s.place != _place) {
       _place = s.place;
@@ -119,6 +143,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
       speaking: s.speaking,
       sleeping: s.sleeping,
       pajamas: s.pajamas,
+      oneShot: _oneShot != null && DateTime.now().isBefore(_oneShotUntil) ? _oneShot : null,
       walking: !talking && DateTime.now().isBefore(_walkUntil),
       quietSeconds: DateTime.now().difference(_active).inSeconds,
     );
@@ -139,6 +164,8 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           'stand' => _standRoom(size, top),
           'sleep' => _sleeping(size, top),
           'pajamas' => _whole(_poses['pajamas']!, size, top),
+          'toBed' => _whole(_poses['toBed']!, size, top, blurFrom: 'assets/poses/pajamas.webp'),
+          'wake' => _whole(_poses['wake']!, size, top, blurFrom: 'assets/poses/bedroom_sleeping.webp'),
           'talk' => _whole(_poses['talk']!, size, top, blurFrom: 'assets/poses/stand.webp'),
           _ => _whole(_poses[pose]!, size, top),
         };
@@ -278,7 +305,7 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
   /// Asleep in bed: a dim room, slow breathing, little z's floating up.
   Widget _sleeping(Size size, double top) {
     return Stack(fit: StackFit.expand, children: [
-      _whole(_poses['sleep']!, size, top),
+      _whole(_poses['sleep']!, size, top, blurFrom: 'assets/poses/bedroom_sleeping.webp'),
       const IgnorePointer(child: ColoredBox(color: Color(0x40000010))),
       IgnorePointer(
         child: AnimatedBuilder(
@@ -290,8 +317,8 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
                 () {
                   final k = ((t / 3 + i / 3) % 1); // each z rises for 3 s
                   return Positioned(
-                    left: size.width * 0.58 + k * 40 + i * 6,
-                    top: size.height * 0.3 - k * 90,
+                    left: size.width * 0.42 + k * 40 + i * 6,
+                    top: size.height * 0.46 - k * 90,
                     child: Opacity(
                       opacity: (sin(k * pi)).clamp(0.0, 1.0) * 0.85,
                       child: Text('z', style: TextStyle(fontSize: 18 + k * 16 + i * 2, fontWeight: FontWeight.w700, color: const Color(0xFFD9C8FF), shadows: [Shadow(color: s.glow, blurRadius: 12)])),

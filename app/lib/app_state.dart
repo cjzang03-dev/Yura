@@ -322,14 +322,16 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       final toOpen = notes.where((n) => n.url != null && !n.soft).firstOrNull;
       if (toOpen != null) unawaited(launcher.openUrl(toOpen.url!));
       if (reply.mood == 'happy' || reply.mood == 'laugh') _smile(reply.mood == 'laugh' ? 2200 : 1400);
-      await say(reply.text, mood: reply.mood);
+      final speech = say(reply.text, mood: reply.mood);
+      if (sleepWords.hasMatch(text)) {
+        // She says goodnight, then falls asleep (even if the voice gets stuck).
+        unawaited(speech.timeout(const Duration(seconds: 20), onTimeout: () {}).then((_) => Future.delayed(const Duration(seconds: 2), goToSleep)));
+      }
+      await speech;
       // Hands-free: after she answers a spoken message, she listens again by herself,
       // until Hiro goes quiet or says goodbye.
       final bye = RegExp(r"^(bye|goodbye|stop|that'?s all|thanks?,? yura|thank you,? yura|good ?night)\b|\brest now\b", caseSensitive: false).hasMatch(text);
       _justWoke = false;
-      if (sleepWords.hasMatch(text)) {
-        Future.delayed(const Duration(seconds: 2), goToSleep); // she says goodnight, then falls asleep
-      }
       if (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd') {
         await Future.delayed(const Duration(milliseconds: 350));
         unawaited(talk(continuing: true));

@@ -122,7 +122,8 @@ class Voice {
       if (my != _token) return;
       _done = Completer<void>();
       _setSpeaking(true);
-      await _tts.speak(clean);
+      // Some engines never report back; don't wait forever.
+      await _tts.speak(clean).timeout(Duration(milliseconds: 4000 + clean.length * 110), onTimeout: () => null);
       // Some engines return before finishing; wait for the completion handler (with a safety limit).
       await _done!.future.timeout(Duration(milliseconds: 4000 + clean.length * 110), onTimeout: () {});
     } catch (_) {/* no voice on this device */}

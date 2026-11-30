@@ -126,6 +126,7 @@ void main() {
     expect(pose(kira: true, speaking: true), 'kira');
     expect(choosePose(place: 'garden', kira: true, talking: false, walking: true, quietSeconds: 0, sleeping: true), 'sleep');
     expect(choosePose(place: 'room', kira: false, talking: true, walking: false, quietSeconds: 0, speaking: true, pajamas: true), 'pajamas');
+    expect(choosePose(place: 'room', kira: false, talking: false, walking: false, quietSeconds: 0, sleeping: true, oneShot: 'toBed'), 'toBed');
     expect(pose(place: 'garden'), 'walk');
     expect(pose(place: 'garden', talking: true), 'standOut');
     expect(pose(place: 'cafe'), 'standOut');
