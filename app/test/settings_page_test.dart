@@ -15,7 +15,7 @@ void main() {
     final s = YuraState()..settings = Settings();
     await t.pumpWidget(MaterialApp(theme: yuraTheme(const Color(0xFFA66BFF)), home: SettingsPage(s: s)));
     await t.pump();
-    for (final title in ['🧠 Brain', '🗣️ Voice', '🧚 Tiny Yura & "Hey Yura"']) {
+    for (final title in ['🧠 Brain & security', '🗣️ Voice', '💜 Personality', '📚 What she knows', '🌍 World & reminders', '🧚 Tiny Yura & background']) {
       final f = find.text(title);
       await t.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
       await t.tap(f);

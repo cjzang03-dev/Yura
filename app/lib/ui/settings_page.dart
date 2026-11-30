@@ -75,6 +75,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       );
 
+  Widget _sub(String t) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 4),
+        child: Text(t, style: TextStyle(color: s.glow, fontSize: 14, fontWeight: FontWeight.w700)),
+      );
+
   Widget _note(String t) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t, style: const TextStyle(color: YuraColors.muted, fontSize: 13)));
 
   Widget _dropdown<T>(String label, T value, Map<T, String> items, ValueChanged<T?> onChanged) => Padding(
@@ -123,7 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Settings'), backgroundColor: YuraColors.bg),
       body: ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 40), children: [
-        _section('🧠 Brain', [
+        _section('🧠 Brain & security', [
           _dropdown('Which brain', st.brain, const {'gemini': 'Gemini (free)', 'claude': 'Claude (paid, smarter)'}, (v) {
             st.brain = v ?? 'gemini';
             _save();
@@ -179,7 +184,45 @@ class _SettingsPageState extends State<SettingsPage> {
               _note('If one brain runs out (limit or credits) and the other has a key, Yura switches by herself.'),
             ],
           ),
-        ], summary: "${st.brain == 'claude' ? 'Claude' : 'Gemini'} · ${st.model} · key ${st.key.isEmpty ? 'missing' : '✓'}"),
+          _sub('🔐 PIN lock'),
+          _note(st.pinHash != null ? 'PIN is on: asked when Yura opens, before Settings and before erasing memories.' : 'No PIN set.'),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _pin,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: inputStyle('New PIN (4–6 digits)', glow).copyWith(counterText: ''),
+              ),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton(
+              onPressed: () async {
+                if (!RegExp(r'^\d{4,6}$').hasMatch(_pin.text)) {
+                  setState(() => _pinMsg = 'The PIN must be 4 to 6 digits.');
+                  return;
+                }
+                if (!await askPin(context, s, 'Enter your current PIN')) return;
+                await s.setPin(_pin.text);
+                _pin.clear();
+                setState(() => _pinMsg = 'PIN saved ✓');
+              },
+              child: const Text('Set'),
+            ),
+            const SizedBox(width: 6),
+            if (st.pinHash != null)
+              OutlinedButton(
+                onPressed: () async {
+                  if (!await askPin(context, s, 'Enter your PIN to remove it')) return;
+                  await s.setPin(null);
+                  setState(() => _pinMsg = 'PIN removed.');
+                },
+                child: const Text('Remove'),
+              ),
+          ]),
+          if (_pinMsg.isNotEmpty) _note(_pinMsg),
+        ], summary: '${"${st.brain == 'claude' ? 'Claude' : 'Gemini'} · ${st.model} · key ${st.key.isEmpty ? 'missing' : '✓'}"} · PIN ${st.pinHash != null ? 'on' : 'off'}'),
         _section('🗣️ Voice', [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -261,7 +304,7 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
         ], summary: "${st.realVoice ? 'Real voice · ${st.realVoiceName}' : 'Phone voice'} · hands-free ${st.handsFree ? 'on' : 'off'}"),
-        _section('🔥 Personality', [
+        _section('💜 Personality', [
           _dropdown('Her outfit', st.outfit, const {'auto': 'Kira on special days', 'kira': 'Always kira', 'usual': 'Always usual clothes'}, (v) {
             st.outfit = v ?? 'auto';
             _save();
@@ -278,8 +321,44 @@ class _SettingsPageState extends State<SettingsPage> {
             st.glow = v ?? 'purple';
             _save();
           }),
-        ], summary: 'Roast ${st.roast == 'nomercy' ? 'no mercy' : st.roast} · ${st.glow} glow'),
-        _section('💭 What Yura remembers', [
+          _sub('📝 Your rules for Yura'),
+          _note('She always follows these. You can also just tell her, e.g. “stop using emojis”.'),
+          for (final (i, r) in st.rules.indexed)
+            _item('${i + 1}. $r', 'Delete', () {
+              st.rules.removeAt(i);
+              _save();
+            }),
+          Row(children: [
+            Expanded(child: TextField(controller: _rule, decoration: inputStyle('Add a rule, e.g. Call me Chief', glow))),
+            const SizedBox(width: 6),
+            OutlinedButton(
+              onPressed: () {
+                if (_rule.text.trim().isEmpty) return;
+                st.rules.add(_rule.text.trim());
+                _rule.clear();
+                _save();
+              },
+              child: const Text('Add'),
+            ),
+          ]),
+          _sub('⭐ Her wishlist'),
+          _note("Things you asked for that she can't do yet. Send this list to get them built."),
+          if (st.wishlist.isEmpty) _note('Empty.'),
+          for (final (i, w) in st.wishlist.indexed)
+            _item('${i + 1}. $w', 'Delete', () {
+              st.wishlist.removeAt(i);
+              _save();
+            }),
+          if (st.wishlist.isNotEmpty)
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: [for (final (i, w) in st.wishlist.indexed) '${i + 1}. $w'].join('\n')));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wishlist copied')));
+              },
+              child: const Text('Copy list'),
+            ),
+        ], summary: '${'Roast ${st.roast == 'nomercy' ? 'no mercy' : st.roast} · ${st.glow} glow'} · ${st.rules.length} rules · ${st.wishlist.length} wishes'),
+        _section('📚 What she knows', [
           _note('She saves lasting things you tell her. You can also say “forget that”.'),
           if (s.life.memories.isEmpty) _note('Nothing yet. Tell Yura about yourself!'),
           for (final (i, m) in s.life.memories.indexed)
@@ -296,8 +375,7 @@ class _SettingsPageState extends State<SettingsPage> {
               },
               child: const Text('Forget everything'),
             ),
-        ], summary: '${s.life.memories.length} things'),
-        _section('📇 Contacts', [
+          _sub('📇 Contacts'),
           _note('For “message Karma on WhatsApp” or “call Mom”. Include the country code, e.g. +975…'),
           for (final c in st.contacts)
             _item('${c.name}  ${c.phone}', 'Delete', () {
@@ -320,52 +398,8 @@ class _SettingsPageState extends State<SettingsPage> {
               child: const Text('Add'),
             ),
           ]),
-        ], summary: '${st.contacts.length} saved'),
-        _section('📝 My rules for Yura', [
-          _note('She always follows these. You can also just tell her, e.g. “stop using emojis”.'),
-          for (final (i, r) in st.rules.indexed)
-            _item('${i + 1}. $r', 'Delete', () {
-              st.rules.removeAt(i);
-              _save();
-            }),
-          Row(children: [
-            Expanded(child: TextField(controller: _rule, decoration: inputStyle('Add a rule, e.g. Call me Chief', glow))),
-            const SizedBox(width: 6),
-            OutlinedButton(
-              onPressed: () {
-                if (_rule.text.trim().isEmpty) return;
-                st.rules.add(_rule.text.trim());
-                _rule.clear();
-                _save();
-              },
-              child: const Text('Add'),
-            ),
-          ]),
-        ], summary: '${st.rules.length} rules'),
-        _section("⭐ Yura's wishlist", [
-          _note("Things you asked for that she can't do yet. Send this list to get them built."),
-          if (st.wishlist.isEmpty) _note('Empty.'),
-          for (final (i, w) in st.wishlist.indexed)
-            _item('${i + 1}. $w', 'Delete', () {
-              st.wishlist.removeAt(i);
-              _save();
-            }),
-          if (st.wishlist.isNotEmpty)
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: [for (final (i, w) in st.wishlist.indexed) '${i + 1}. $w'].join('\n')));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wishlist copied')));
-              },
-              child: const Text('Copy list'),
-            ),
-        ], summary: '${st.wishlist.length} wishes'),
-        _section('⏰ Reminders & alarms', [
-          _note(isAndroid
-              ? 'Reminders ring as real phone alarms, even when Yura is closed. Allow notifications and alarms when asked.'
-              : 'Reminders show as notifications while Yura is running.'),
-          OutlinedButton(onPressed: () => s.alarms.askPermissions(), child: const Text('Allow notifications & alarms')),
-        ], summary: 'Permissions for alarms that ring'),
-        _section('🌦️ Weather & places', [
+        ], summary: '${s.life.memories.length} memories · ${st.contacts.length} contacts'),
+        _section('🌍 World & reminders', [
           Row(children: [
             Expanded(child: TextField(controller: _city, decoration: inputStyle(st.followLocation ? 'City (used when location is off)' : 'City for weather (Thimphu)', glow))),
             const SizedBox(width: 6),
@@ -441,8 +475,13 @@ class _SettingsPageState extends State<SettingsPage> {
               }),
             ],
           ),
+          _sub('⏰ Reminders & alarms'),
+          _note(isAndroid
+              ? 'Reminders ring as real phone alarms, even when Yura is closed. Allow notifications and alarms when asked.'
+              : 'Reminders show as notifications while Yura is running.'),
+          OutlinedButton(onPressed: () => s.alarms.askPermissions(), child: const Text('Allow notifications & alarms')),
         ], summary: "${st.followLocation ? 'Follows your location' : (st.city.isEmpty ? 'Thimphu' : st.city)} · effects ${st.fx}"),
-        _section('🧚 Tiny Yura & "Hey Yura"', [
+        _section('🧚 Tiny Yura & background', [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Tiny Yura over other apps'),
@@ -605,47 +644,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _note('How to get them (free): 1) Sign up at console.picovoice.ai (personal use). 2) Copy your AccessKey. '
               '3) Porcupine → type "Hey Yura" → train → choose Android → download, unzip, and pick the .ppn file here.'),
         ], summary: "${st.miniYura ? 'Tiny Yura on' : 'Tiny Yura off'} · ${st.wakeWord ? (s.wakeWords.running ? '"Hey Yura" listening' : '"Hey Yura" needs setup') : '"Hey Yura" off'}"),
-        _section('🔐 PIN lock', [
-          _note(st.pinHash != null ? 'PIN is on: asked when Yura opens, before Settings and before erasing memories.' : 'No PIN set.'),
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _pin,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: inputStyle('New PIN (4–6 digits)', glow).copyWith(counterText: ''),
-              ),
-            ),
-            const SizedBox(width: 6),
-            OutlinedButton(
-              onPressed: () async {
-                if (!RegExp(r'^\d{4,6}$').hasMatch(_pin.text)) {
-                  setState(() => _pinMsg = 'The PIN must be 4 to 6 digits.');
-                  return;
-                }
-                if (!await askPin(context, s, 'Enter your current PIN')) return;
-                await s.setPin(_pin.text);
-                _pin.clear();
-                setState(() => _pinMsg = 'PIN saved ✓');
-              },
-              child: const Text('Set'),
-            ),
-            const SizedBox(width: 6),
-            if (st.pinHash != null)
-              OutlinedButton(
-                onPressed: () async {
-                  if (!await askPin(context, s, 'Enter your PIN to remove it')) return;
-                  await s.setPin(null);
-                  setState(() => _pinMsg = 'PIN removed.');
-                },
-                child: const Text('Remove'),
-              ),
-          ]),
-          if (_pinMsg.isNotEmpty) _note(_pinMsg),
-        ], summary: st.pinHash != null ? 'PIN is on' : 'Off'),
         const SizedBox(height: 20),
-        _note('Yura · app v0.1 · your keys, memories and chats stay on this device. Messages go only to the brain you choose.'),
+        _note('Yura · app v0.5 · your keys, memories and chats stay on this device. Messages go only to the brain you choose.'),
       ]),
     );
   }
