@@ -1,6 +1,6 @@
 // Yura - Your Ultra Reliable Assistant 💜
 import 'package:material_ui/material_ui.dart';
-import 'dart:math' show max;
+import 'dart:math' show max, pi, sin;
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'app_state.dart';
@@ -148,7 +148,7 @@ class _HomeState extends State<Home> {
                   openChat(type: true);
                 }
               },
-              onChat: () => _chatOpen ? close() : openChat(),
+              onChat: () => _chatOpen ? close() : openChat(type: true), // opens with the keyboard ready
               onToday: () {
                 if (!_chatOpen) return openChat(tab: 1);
                 setState(() => s.tab = s.tab == 1 ? 0 : 1);
@@ -161,6 +161,7 @@ class _HomeState extends State<Home> {
                 s.settings.look == 'full' ? PoseScene(s: s) : Scene(s: s, avatarX: 0.5),
                 topBar,
                 Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
+                if (s.busy) _Thinking(s: s, top: MediaQuery.paddingOf(context).top + 92),
               ]);
             }
 
@@ -175,6 +176,7 @@ class _HomeState extends State<Home> {
               Positioned(left: 0, right: 0, top: h * max(0.72, 1.14 - _extent), bottom: 0, child: const ColoredBox(color: YuraColors.bg)),
               topBar,
               if (s.listening) Positioned(left: 0, right: 0, top: 0, bottom: h * _extent - 6, child: _Talk(s: s, avatarX: 0.5)),
+              if (s.busy) _Thinking(s: s, top: MediaQuery.paddingOf(context).top + 70),
               NotificationListener<DraggableScrollableNotification>(
                 onNotification: (n) {
                   if ((n.extent - _extent).abs() > 0.01) setState(() => _extent = n.extent);
@@ -261,8 +263,6 @@ class _TopBar extends StatelessWidget {
                 onTap: live ? s.stopAll : s.talk,
               ),
               const SizedBox(width: 6),
-              _RoundButton(icon: Icons.keyboard_rounded, tooltip: 'Type', glow: s.glow, onTap: onKeyboard!),
-              const SizedBox(width: 6),
               _RoundButton(icon: chatOpen ? Icons.keyboard_arrow_down_rounded : Icons.chat_bubble_outline_rounded, tooltip: chatOpen ? 'Hide chat' : 'Chat', glow: s.glow, onTap: onChat!),
               const SizedBox(width: 6),
               _RoundButton(icon: Icons.event_note_rounded, tooltip: 'Today', badge: s.life.tasks.where((t) => !t.done).length, glow: s.glow, onTap: onToday!),
@@ -316,6 +316,77 @@ class _RoundButton extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// A thought bubble by her head while her brain is working, so Hiro can see
+/// she heard him and is thinking.
+class _Thinking extends StatefulWidget {
+  final YuraState s;
+  final double top;
+  const _Thinking({required this.s, required this.top});
+  @override
+  State<_Thinking> createState() => _ThinkingState();
+}
+
+class _ThinkingState extends State<_Thinking> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glow = widget.s.glow;
+    return Positioned(
+      top: widget.top,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: Align(
+          alignment: const Alignment(0.55, 0),
+          child: AnimatedBuilder(
+            animation: _a,
+            builder: (_, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: YuraColors.glass,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: glow),
+                  boxShadow: [BoxShadow(color: glow.withValues(alpha: 0.45), blurRadius: 18)],
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Hmm', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 6),
+                  for (var i = 0; i < 3; i++)
+                    Transform.translate(
+                      offset: Offset(0, -5 * max(0, sin((_a.value - i * 0.18) * 2 * pi))),
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                        decoration: BoxDecoration(color: glow, shape: BoxShape.circle),
+                      ),
+                    ),
+                ]),
+              ),
+              // little bubbles leading down to her head
+              Padding(
+                padding: const EdgeInsets.only(left: 10, top: 4),
+                child: Container(width: 10, height: 10, decoration: BoxDecoration(color: YuraColors.glass, shape: BoxShape.circle, border: Border.all(color: glow))),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, top: 3),
+                child: Container(width: 6, height: 6, decoration: BoxDecoration(color: YuraColors.glass, shape: BoxShape.circle, border: Border.all(color: glow))),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Caption and "listening" under Yura.

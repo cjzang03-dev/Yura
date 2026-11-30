@@ -88,6 +88,15 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
           return Transform.translate(offset: Offset(0, dy), child: Transform.scale(scale: sc, alignment: Alignment.bottomCenter, child: child));
         },
         child: Stack(alignment: Alignment.bottomCenter, children: [
+          // a soft shadow under her feet, so she looks like she's standing on the app
+          Positioned(
+            bottom: 0,
+            child: Container(
+              width: 46,
+              height: 9,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const RadialGradient(colors: [Color(0x66000000), Colors.transparent])),
+            ),
+          ),
           // soft glow behind her while she listens
           if (_pose == 'listen')
             Container(
@@ -98,7 +107,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
             ),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 350),
-            child: Image.asset('assets/mini/$_pose.webp', key: ValueKey(_pose), height: 130, fit: BoxFit.contain, gaplessPlayback: true),
+            child: Image.asset('assets/mini/$_pose.webp', key: ValueKey(_pose), height: 128, fit: BoxFit.contain, gaplessPlayback: true),
           ),
           if (_pose == 'sleep')
             const Positioned(top: 4, right: 10, child: Text('z z', style: TextStyle(color: Color(0xFFD9C8FF), fontWeight: FontWeight.w700, fontSize: 14))),

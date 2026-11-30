@@ -37,9 +37,9 @@ class Mini {
       await FlutterOverlayWindow.showOverlay(
         width: 96,
         height: 140,
-        alignment: OverlayAlignment.bottomRight,
+        alignment: OverlayAlignment.bottomCenter,
         enableDrag: true,
-        positionGravity: PositionGravity.auto,
+        positionGravity: PositionGravity.none, // she stays exactly where Hiro puts her
         visibility: NotificationVisibility.visibilityPublic,
         overlayTitle: 'Yura is here 💜',
         overlayContent: 'Tap tiny Yura to talk. Long-press her to hide.',
