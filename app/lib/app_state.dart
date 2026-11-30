@@ -271,7 +271,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (settings.appAware) unawaited(mini.app(_appKind, pkg: pkg, spot: saved));
     }
     // "Watch with me": now and then she looks at the screen and reacts.
-    if (watching && !busy && const ['video', 'social', 'other'].contains(_appKind) && DateTime.now().difference(_lastLook).inSeconds >= 40) {
+    // Only video and reels apps: never chats, browsers, searches or other apps.
+    if (watching && !busy && const ['video', 'social'].contains(_appKind) && DateTime.now().difference(_lastLook).inSeconds >= 40) {
       _lastLook = DateTime.now();
       final shot = await phone.look();
       if (shot == null) return;

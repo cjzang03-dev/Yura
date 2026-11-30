@@ -121,7 +121,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _kind = kind;
     _pkg = pkg;
     // Did Hiro move her in the app he just left? Then that's her spot there from now on.
-    if (wasPkg.isNotEmpty && (was == 'video' || was == 'social' || was == 'other') && !_moving) {
+    if (wasPkg.isNotEmpty && (was == 'video' || was == 'social' || was == 'other' || was == 'browser') && !_moving) {
       final setX = _x, setY = _y;
       await _syncPosition();
       if ((Offset(_x, _y) - Offset(setX, setY)).distance > 14) {

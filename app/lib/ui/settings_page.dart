@@ -559,8 +559,8 @@ class _SettingsPageState extends State<SettingsPage> {
             contentPadding: EdgeInsets.zero,
             title: const Text('👀 Watch with me'),
             subtitle: const Text(
-                'Tiny Yura looks at your screen about every 40 seconds and reacts (anime, reels, videos). Android asks you each time and shows a "sharing screen" icon. '
-                'Pictures go to your Gemini brain only. She never looks in private apps. Netflix-type apps show black to her. Uses your free daily messages.',
+                'Tiny Yura looks at your screen about every 40 seconds and reacts, only in video and reels apps (YouTube, TikTok, Instagram, Facebook). Never in chats, messages, browsers, searches, banking or other apps. '
+                'Android asks you each time and shows a "sharing screen" icon. Pictures go to your Gemini brain only. Netflix-type apps show black to her. Uses your free daily messages.',
                 style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
             value: s.watching,
             onChanged: (v) async {

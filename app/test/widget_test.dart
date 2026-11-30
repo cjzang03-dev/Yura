@@ -149,6 +149,9 @@ void main() {
     expect(appKind('com.instagram.android', null), 'social');
     expect(appKind('com.android.settings', null), 'private');
     expect(appKind('com.king.candycrush', null), 'other');
+    expect(appKind('com.android.chrome', null), 'browser');
+    expect(appKind('com.google.android.googlequicksearchbox', null), 'browser');
+    expect(appKind('com.facebook.orca', null), 'private');
   });
 
   test('voice messages: what she heard is read from the reply', () {

@@ -44,9 +44,11 @@ String appKind(String? pkg, String? home) {
   if (pkg == null || pkg.isEmpty) return 'other';
   if (pkg == home || RegExp(r'launcher|\.home$|bbklauncher|vivo\.launcher').hasMatch(pkg)) return 'home';
   if (pkg == 'com.hiro.yura') return 'yura';
-  if (RegExp(r'whatsapp|telegram|messag|\.mms|dialer|contacts|bank|bnb|\bpay|wallet|upi|mbob|tbank|gmail|\.email|password|authenticator|keepass|vault|\.camera|gallery|photos|settings|packageinstaller|permissioncontroller|bhutan.*ndi|\bndi\b', caseSensitive: false).hasMatch(pkg)) {
+  if (RegExp(r'whatsapp|telegram|messag|orca|signal|viber|line\.android|wechat|imo|\.mms|dialer|contacts|bank|bnb|\bpay|wallet|upi|mbob|tbank|gmail|\.email|password|authenticator|keepass|vault|\.camera|gallery|photos|settings|packageinstaller|permissioncontroller|bhutan.*ndi|\bndi\b', caseSensitive: false).hasMatch(pkg)) {
     return 'private';
   }
+  // Browsers and search: she can sit there, but she never looks at the screen.
+  if (RegExp(r'chrome|firefox|opera|browser|edge|brave|duckduckgo|googlequicksearchbox|\.search|sbrowser', caseSensitive: false).hasMatch(pkg)) return 'browser';
   if (RegExp(r'youtube|netflix|crunchyroll|primevideo|hotstar|disney|vlc|mxtech|anime|\.video|player', caseSensitive: false).hasMatch(pkg)) return 'video';
   if (RegExp(r'musically|ugc\.trill|tiktok|instagram|facebook|snapchat|twitter|reddit|pinterest|threads', caseSensitive: false).hasMatch(pkg)) return 'social';
   return 'other';
