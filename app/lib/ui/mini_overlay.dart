@@ -74,7 +74,10 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       _idle();
     }
     if (e['say'] is String) _say(e['say'] as String);
-    if (e['kind'] is String) _appChanged(e['kind'] as String);
+    if (e['kind'] is String) {
+      final spot = e['spot'];
+      _appChanged(e['kind'] as String, pkg: e['pkg'] as String? ?? '', saved: spot is Map ? Offset((spot['x'] as num).toDouble(), (spot['y'] as num).toDouble()) : null);
+    }
     if (e['mood'] is Map) _mood(Map<String, dynamic>.from(e['mood'] as Map));
   }
 
@@ -111,9 +114,20 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _moving = false;
   }
 
-  Future<void> _appChanged(String kind) async {
-    final was = _kind;
+  String _pkg = '';
+
+  Future<void> _appChanged(String kind, {String pkg = '', Offset? saved}) async {
+    final was = _kind, wasPkg = _pkg;
     _kind = kind;
+    _pkg = pkg;
+    // Did Hiro move her in the app he just left? Then that's her spot there from now on.
+    if (wasPkg.isNotEmpty && (was == 'video' || was == 'social' || was == 'other') && !_moving) {
+      final setX = _x, setY = _y;
+      await _syncPosition();
+      if ((Offset(_x, _y) - Offset(setX, setY)).distance > 14) {
+        await FlutterOverlayWindow.shareData({'spot': {'pkg': wasPkg, 'x': _x, 'y': _y}});
+      }
+    }
     if (kind == 'private') {
       // Private app: she politely looks away (hides) until Hiro leaves it.
       try {
@@ -131,12 +145,15 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       if (!_onFloor && !_onIcon) await _fall();
       return;
     }
-    // An app is open: hop up and sit on it (out of the way of its buttons).
-    final spot = switch (kind) {
-      'social' => (x: 6.0, y: 78.0), // reels: buttons are on the right
-      'video' => (x: _sw - _w - 6, y: 62.0),
-      _ => (x: _sw - _w - 6, y: 56.0),
-    };
+    // An app is open: hop onto it. If Hiro once moved her in this app, she
+    // goes back to that spot; otherwise she sits on the right edge, a third
+    // of the way down (out of the way of most apps' top buttons and bottom bars).
+    final spot = saved != null
+        ? (x: saved.dx, y: saved.dy)
+        : switch (kind) {
+            'social' => (x: 2.0, y: _sh * 0.30), // reels: their buttons are on the right
+            _ => (x: _sw - _w - 2, y: _sh * 0.34),
+          };
     await _leap(spot.x, spot.y, height: 70);
     _onFloor = false;
     _onIcon = false;
@@ -170,22 +187,27 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _say(angry[_rng.nextInt(angry.length)], ms: 3500);
   }
 
-  /// Where the app icons are on Hiro's vivo home screen (from his screenshots,
-  /// as fractions of the screen so it fits any size): four icon columns, rows
-  /// going down, and the two folders in the dock at the bottom.
-  static const _cols = [105 / 720, 233 / 720, 489 / 720, 617 / 720];
-  static const _rows = [165 / 1544, 357 / 1544, 549 / 1544, 741 / 1544, 933 / 1544];
+  /// Safe perches on Hiro's vivo home screen (from his screenshots, as
+  /// fractions of the screen so it fits any size). She's taller than the gap
+  /// between icon rows, so she only perches where nothing is above her:
+  /// the two dock folders (same on every page) and the top row of icons.
   static const _dock = [233 / 720, 489 / 720];
+  static const _topRow = [105 / 720, 233 / 720, 489 / 720, 617 / 720];
   static const _iconRadius = 48 / 1544;
 
   List<Offset> get _iconSpots {
-    Offset perch(double cx, double cy) => Offset(cx * _sw - _w / 2, (cy - _iconRadius) * _sh - _h + 20); // feet on top of the icon
+    Offset perch(double cx, double cy) => Offset(cx * _sw - _w / 2, (cy - _iconRadius) * _sh - _h + 18); // sitting on top of the icon
     return [
-      for (final r in _rows)
-        for (final c in _cols) perch(c, r),
       for (final c in _dock) perch(c, 1400 / 1544),
+      for (final c in _dock) perch(c, 1400 / 1544), // the dock is there on every page, so it's her favourite
+      for (final c in _topRow) perch(c, 165 / 1544),
     ];
   }
+
+  /// The home page may have changed under her (no icon there any more), so she
+  /// doesn't stay on a top-row perch for long.
+  DateTime _perchedAt = DateTime(2000);
+  bool _onTopRow = false;
 
   bool _onIcon = false;
   String _jump = ''; // crouch, air, land: a little squash and stretch
@@ -213,7 +235,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     if (DateTime.now().isBefore(_nextAdventure)) return;
     _nextAdventure = DateTime.now().add(Duration(seconds: 10 + _rng.nextInt(16)));
     final roll = _rng.nextInt(10);
-    if (_onIcon && roll < 3) {
+    final longOnTop = _onIcon && _onTopRow && DateTime.now().difference(_perchedAt).inSeconds > 25;
+    if (_onIcon && (roll < 3 || longOnTop)) {
       // float down to the floor
       await _leap(_x + (_rng.nextBool() ? 40 : -40), _floor, height: 30);
       _onIcon = false;
@@ -224,6 +247,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       final spot = _iconSpots[_rng.nextInt(_iconSpots.length)];
       await _leap(spot.dx, spot.dy, height: 50 + _rng.nextDouble() * 50);
       _onIcon = true;
+      _onTopRow = spot.dy < _sh * 0.3;
+      _perchedAt = DateTime.now();
       _onFloor = false;
       setState(() => _pose = 'sit');
       if (_rng.nextInt(4) == 0) {

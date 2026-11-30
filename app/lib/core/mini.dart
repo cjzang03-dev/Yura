@@ -70,9 +70,15 @@ class Mini {
   }
 
   /// Which kind of app is open now (home, video, social, private, other).
-  Future<void> app(String kind) async {
+  Future<void> app(String kind, {String pkg = '', ({double x, double y})? spot}) async {
     try {
-      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'kind': kind});
+      if (await FlutterOverlayWindow.isActive()) {
+        await FlutterOverlayWindow.shareData({
+          'kind': kind,
+          'pkg': pkg,
+          if (spot != null) 'spot': {'x': spot.x, 'y': spot.y},
+        });
+      }
     } catch (_) {}
   }
 

@@ -234,6 +234,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   DateTime _lastMood = DateTime(2000);
+  final Map<String, ({double x, double y})> appSpots = {};
+
+  Future<void> _loadAppSpots() async {
+    try {
+      final raw = await Store.getString('appSpots');
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      for (final k in j.keys) {
+        appSpots[k] = (x: (j[k]['x'] as num).toDouble(), y: (j[k]['y'] as num).toDouble());
+      }
+    } catch (_) {}
+  }
 
   Future<void> _checkApp() async {
     if (!inBackground) return;
@@ -255,7 +267,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (pkg != null && pkg != _app) {
       _app = pkg;
       _appKind = appKind(pkg, _homeApp);
-      if (settings.appAware) unawaited(mini.app(_appKind));
+      final saved = appSpots[pkg];
+      if (settings.appAware) unawaited(mini.app(_appKind, pkg: pkg, spot: saved));
     }
     // "Watch with me": now and then she looks at the screen and reacts.
     if (watching && !busy && const ['video', 'social', 'other'].contains(_appKind) && DateTime.now().difference(_lastLook).inSeconds >= 40) {
@@ -302,12 +315,19 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     WidgetsBinding.instance.addObserver(this);
     if (isAndroid) {
       mini.events.listen((e) {
+        if (e is Map && e['spot'] is Map) {
+          // Hiro moved tiny Yura in an app: remember that spot for that app.
+          final m = e['spot'] as Map;
+          appSpots[m['pkg'] as String] = (x: (m['x'] as num).toDouble(), y: (m['y'] as num).toDouble());
+          Store.setString('appSpots', jsonEncode({for (final k in appSpots.keys) k: {'x': appSpots[k]!.x, 'y': appSpots[k]!.y}}));
+        }
         if (e is Map && e['tap'] == true) _called();
         if (e is Map && e['hidden'] == true) _addNote('Tiny Yura is hiding. She comes back next time you leave the app (or turn her off in Settings).');
       });
     }
     await life.load();
     await extras.load();
+    await _loadAppSpots();
     await here.load();
     chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
     mode = modes.contains(await Store.getString('mode')) ? (await Store.getString('mode'))! : 'normal';
