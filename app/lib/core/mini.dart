@@ -5,6 +5,7 @@ import 'launcher.dart' show isAndroid;
 
 class Mini {
   String _last = '';
+  String lastError = '';
 
   Future<bool> permitted() async {
     if (!isAndroid) return false;
@@ -26,7 +27,10 @@ class Mini {
   }
 
   Future<void> show() async {
-    if (!await permitted()) return;
+    if (!await permitted()) {
+      lastError = 'Yura isn\'t allowed to "Display over other apps" yet.';
+      return;
+    }
     try {
       if (await FlutterOverlayWindow.isActive()) return;
       _last = '';
@@ -40,7 +44,10 @@ class Mini {
         overlayTitle: 'Yura is here 💜',
         overlayContent: 'Tap tiny Yura to talk. Long-press her to hide.',
       );
-    } catch (_) {}
+      lastError = '';
+    } catch (e) {
+      lastError = '$e';
+    }
   }
 
   Future<void> hide() async {

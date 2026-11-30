@@ -415,8 +415,9 @@ class _PoseSceneState extends State<PoseScene> with TickerProviderStateMixin {
           height: _standCut.h * herScale,
           child: Transform.scale(scale: 1 + 0.006 * Curves.easeInOut.transform(_breath.value), alignment: Alignment.bottomCenter, child: child),
         ),
-        child: SwayImage(asset: _standCut.asset),
+        child: const SwayImage(asset: 'assets/poses/stand_cut.webp'),
       ),
     ]);
   }
 }
+

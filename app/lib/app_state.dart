@@ -134,6 +134,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   final wakeWords = WakeWord();
   bool inBackground = false;
   bool _talkWhenBack = false;
+  bool _toldMini = false;
 
   /// Bring Yura's screen to the front (from tiny Yura or "Hey Yura").
   Future<void> bringToFront() async {
@@ -173,7 +174,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       if (inBackground) return;
       inBackground = true;
-      if (settings.miniYura && !locked) mini.show().then((_) => _syncMini());
+      if (settings.miniYura && !locked) {
+        mini.show().then((_) {
+          _syncMini();
+          if (mini.lastError.isNotEmpty && !_toldMini) {
+            _toldMini = true;
+            _addNote('💜 Tiny Yura couldn\'t come out: allow "Display over other apps" in Settings → 🧚 Tiny Yura & "Hey Yura".');
+          }
+        });
+      }
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
       mini.hide();

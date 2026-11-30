@@ -54,13 +54,14 @@ class _SettingsPageState extends State<SettingsPage> {
   /// A folded card: title + a one-line summary; tap to open its options.
   Widget _section(String title, List<Widget> children, {String summary = ''}) => Padding(
         padding: const EdgeInsets.only(top: 10),
-        child: Container(
-          decoration: BoxDecoration(color: YuraColors.glass2, borderRadius: BorderRadius.circular(16), border: Border.all(color: YuraColors.line)),
+        child: Material(
+          color: YuraColors.glass2,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: YuraColors.line)),
           clipBehavior: Clip.antiAlias,
           child: Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
-              key: PageStorageKey(title),
+              key: ValueKey(title),
               tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -447,6 +448,33 @@ class _SettingsPageState extends State<SettingsPage> {
               await _save();
             },
           ),
+          FutureBuilder<bool>(
+            future: s.mini.permitted(),
+            builder: (context, snap) {
+              final ok = snap.data ?? false;
+              return Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(ok ? '✓ Allowed to show over other apps' : '⚠️ Not allowed to show over other apps yet',
+                    style: TextStyle(color: ok ? YuraColors.muted : const Color(0xFFFFB86B), fontSize: 13)),
+                if (!ok)
+                  FilledButton(
+                    onPressed: () async {
+                      await s.mini.askPermission();
+                      setState(() {});
+                    },
+                    child: const Text('Allow'),
+                  ),
+                if (ok)
+                  OutlinedButton(
+                    onPressed: () async {
+                      await s.mini.show();
+                      setState(() => _wakeMsg = s.mini.lastError.isEmpty ? 'Tiny Yura is out ✓ Press Home to see her over other apps.' : 'Could not show her: ${s.mini.lastError}');
+                    },
+                    child: const Text('Show her now'),
+                  ),
+              ]);
+            },
+          ),
+          if (s.mini.lastError.isNotEmpty && _wakeMsg.isEmpty) _note('Last problem: ${s.mini.lastError}'),
           const Divider(color: YuraColors.line),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
