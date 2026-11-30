@@ -1,5 +1,5 @@
 // Yura - Your Ultra Reliable Assistant 💜
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'dart:math' show max;
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';

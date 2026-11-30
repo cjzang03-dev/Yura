@@ -1,5 +1,5 @@
 // First-time welcome: get the free Gemini key and paste it in one tap.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../core/brain.dart';

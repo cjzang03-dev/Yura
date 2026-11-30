@@ -4,7 +4,7 @@
 // This runs in its own small Flutter engine inside the overlay window.
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
 class MiniYuraApp extends StatelessWidget {

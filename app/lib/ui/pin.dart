@@ -1,6 +1,6 @@
 // The PIN pad: shown when Yura opens (if a PIN is set), before Settings,
 // and before serious actions.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../app_state.dart';
 import 'theme.dart';

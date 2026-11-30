@@ -5,7 +5,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../core/occasions.dart';
 import '../core/world.dart';

@@ -18,16 +18,16 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.1"
           channel: stable
           cache: true
 
@@ -63,13 +63,13 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/yura.apk"
 
       - name: Keep a copy with this build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yura-apk
           path: ${{ runner.temp }}/yura.apk
 
       - name: Publish for download
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: phone-${{ github.run_number }}
           name: "Yura phone app (build ${{ github.run_number }})"

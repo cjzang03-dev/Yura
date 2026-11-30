@@ -2,7 +2,7 @@
 // of her mode colour, and Yura herself (breathing, blinking, talking).
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../core/world.dart';
 

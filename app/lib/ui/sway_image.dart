@@ -2,7 +2,7 @@
 // using a small GPU effect. Falls back to a still picture if the effect can't load.
 import 'dart:async';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
 class SwayImage extends StatefulWidget {
