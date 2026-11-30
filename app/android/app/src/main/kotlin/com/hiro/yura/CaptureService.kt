@@ -29,7 +29,7 @@ class CaptureService : Service() {
     companion object {
         @Volatile var active = false
         private var projection: MediaProjection? = null
-        private var display: VirtualDisplay? = null
+        private var vDisplay: VirtualDisplay? = null
         private var reader: ImageReader? = null
         private var w = 0
         private var h = 0
@@ -55,10 +55,10 @@ class CaptureService : Service() {
 
         fun release() {
             active = false
-            try { display?.release() } catch (_: Exception) {}
+            try { vDisplay?.release() } catch (_: Exception) {}
             try { reader?.close() } catch (_: Exception) {}
             try { projection?.stop() } catch (_: Exception) {}
-            display = null; reader = null; projection = null
+            vDisplay = null; reader = null; projection = null
         }
     }
 
@@ -103,7 +103,7 @@ class CaptureService : Service() {
         w = 540
         h = (metrics.heightPixels.toFloat() / metrics.widthPixels * w).toInt()
         val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-        display = p.createVirtualDisplay("yura-watch", w, h, metrics.densityDpi / 2,
+        vDisplay = p.createVirtualDisplay("yura-watch", w, h, metrics.densityDpi / 2,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null)
         reader = r
         projection = p
