@@ -170,23 +170,21 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _say(angry[_rng.nextInt(angry.length)], ms: 3500);
   }
 
-  /// Home screen icons sit on a grid; these are the spots she can perch on.
-  /// (Android doesn't tell apps where icons are, so she uses the usual grid:
-  /// 4 columns, rows down the screen, and the dock at the bottom.)
+  /// Where the app icons are on Hiro's vivo home screen (from his screenshots,
+  /// as fractions of the screen so it fits any size): four icon columns, rows
+  /// going down, and the two folders in the dock at the bottom.
+  static const _cols = [105 / 720, 233 / 720, 489 / 720, 617 / 720];
+  static const _rows = [165 / 1544, 357 / 1544, 549 / 1544, 741 / 1544, 933 / 1544];
+  static const _dock = [233 / 720, 489 / 720];
+  static const _iconRadius = 48 / 1544;
+
   List<Offset> get _iconSpots {
-    const cols = 4;
-    final spots = <Offset>[];
-    final rowGap = _sh * 0.118, top = _sh * 0.13;
-    for (var r = 0; r < 5; r++) {
-      for (var c = 0; c < cols; c++) {
-        final cx = _sw * (c + 0.5) / cols, iconTop = top + r * rowGap;
-        spots.add(Offset(cx - _w / 2, iconTop - _h + 22)); // feet on top of the icon
-      }
-    }
-    for (var c = 0; c < cols; c++) {
-      spots.add(Offset(_sw * (c + 0.5) / cols - _w / 2, _sh - 150 - _h + 22)); // the dock
-    }
-    return spots;
+    Offset perch(double cx, double cy) => Offset(cx * _sw - _w / 2, (cy - _iconRadius) * _sh - _h + 20); // feet on top of the icon
+    return [
+      for (final r in _rows)
+        for (final c in _cols) perch(c, r),
+      for (final c in _dock) perch(c, 1400 / 1544),
+    ];
   }
 
   bool _onIcon = false;
