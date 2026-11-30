@@ -25,6 +25,17 @@ class Device {
   Future<void> stopWatching() => _call('stopCapture');
   Future<bool> watching() async => await _call<bool>('capturing') ?? false;
   Future<Uint8List?> look() => _call<Uint8List>('grab', {'width': 540});
+
+  /// Battery percentage and whether it's charging (null off Android).
+  Future<({int level, bool charging})?> battery() async {
+    final m = await _call<Map>('battery');
+    if (m == null) return null;
+    return (level: (m['level'] as num?)?.toInt() ?? -1, charging: m['charging'] == true);
+  }
+
+  Future<bool> torch(bool on) async => await _call<bool>('torch', {'on': on}) ?? false;
+  Future<void> volume(String action) => _call('volume', {'action': action});
+  Future<bool> musicPlaying() async => await _call<bool>('musicPlaying') ?? false;
 }
 
 /// What kind of app this is, for tiny Yura's manners.

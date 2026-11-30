@@ -19,6 +19,7 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart' show Overlay
 import 'core/wake.dart';
 import 'core/hear.dart';
 import 'core/device.dart';
+import 'core/extras.dart';
 import 'dart:typed_data';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
@@ -137,7 +138,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   final mini = Mini();
   final wakeWords = WakeWord();
   final ear = SmartEar();
-  final phone = Device();
+  @override
+  final Extras extras = Extras();
+  @override
+  Device get phone => _phone;
+  final _phone = Device();
+  @override
+  ({double? lat, double? lon}) get position => (lat: here.lat, lon: here.lon);
+  ({int level, bool charging})? battery;
+  String _atPlace = '';
   bool inBackground = false;
   bool _talkWhenBack = false;
   bool _toldMini = false;
@@ -220,12 +229,27 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   void _startAppWatch() {
     _appTimer?.cancel();
     _app = '';
-    if (!isAndroid || (!settings.appAware && !watching)) return;
+    if (!isAndroid) return;
     _appTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) => _checkApp());
   }
 
+  DateTime _lastMood = DateTime(2000);
+
   Future<void> _checkApp() async {
     if (!inBackground) return;
+    // Tiny Yura's moods: battery, music (she dances), cold, sleepy.
+    if (DateTime.now().difference(_lastMood).inSeconds >= 12) {
+      _lastMood = DateTime.now();
+      final b = await phone.battery();
+      unawaited(mini.mood({
+        'battery': b?.level ?? -1,
+        'charging': b?.charging ?? false,
+        'music': await phone.musicPlaying(),
+        'temp': weather.temp ?? 99,
+        'city': weather.city,
+        'hour': DateTime.now().hour,
+      }));
+    }
     _homeApp ??= await phone.homeApp();
     final pkg = await phone.foregroundApp();
     if (pkg != null && pkg != _app) {
@@ -283,6 +307,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       });
     }
     await life.load();
+    await extras.load();
     await here.load();
     chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
     mode = modes.contains(await Store.getString('mode')) ? (await Store.getString('mode'))! : 'normal';
@@ -350,6 +375,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (!settings.followLocation || !isAndroid) return;
     if (await here.update(ask: ask)) {
       await refreshWeather();
+      // Arrived at a place Hiro named? Give any reminders waiting there.
+      final at = extras.nearest(here.lat, here.lon)?.name ?? '';
+      if (at.isNotEmpty && at != _atPlace) {
+        for (final r in await extras.arrived(at)) {
+          final line = '📍 You\'re at $at: ${r.text}';
+          _addNote(line);
+          unawaited(alarms.showNow('Yura 📍 $at', r.text));
+        }
+      }
+      _atPlace = at;
       notifyListeners();
     }
   }
@@ -383,7 +418,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     sleeping = false;
     _justWoke = true;
     final h = DateTime.now().hour;
-    pajamas = h >= 21 || h < 6;
+    pajamas = h >= 21 || h < 7;
     notifyListeners();
   }
 
@@ -449,13 +484,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         return;
       }
     }
+    battery = await phone.battery();
     try {
       final system = buildPersona(
         settings: settings,
         mode: mode,
         life: life,
         device: device,
-        location: settings.followLocation ? here.place : '',
+        location: settings.followLocation ? (_atPlace.isNotEmpty ? '$_atPlace (${here.place})' : here.place) : '',
+        extras: extras,
+        battery: battery == null ? '' : '${battery!.level}%${battery!.charging ? ', charging' : ''}',
         note: audio != null
             ? 'Hiro sent a VOICE message (the attached audio). Start your reply with one line: [[heard: exactly what he said, in his own words and language]], then the control line as usual. If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
             : _justWoke
@@ -744,9 +782,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final now = DateTime.now().millisecondsSinceEpoch;
     final hour = DateTime.now().hour;
     // Bedtime: late at night, after a few quiet minutes, she goes to bed by herself.
-    if (!sleeping && (hour >= 23 || hour < 5) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
+    if (!sleeping && (hour >= 23 || hour < 7) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
     // Morning: she gets up by herself.
-    if ((sleeping || pajamas) && hour == 6) {
+    if ((sleeping || pajamas) && hour == 7) {
       sleeping = false;
       pajamas = false; // morning: up and dressed
       notifyListeners();

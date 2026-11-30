@@ -5,7 +5,10 @@ import 'dart:async';
 import 'launcher.dart';
 import 'life.dart';
 import 'real_voice.dart';
+import 'device.dart';
+import 'extras.dart';
 import 'settings.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'util.dart';
 import 'world.dart';
 
@@ -28,6 +31,9 @@ abstract class AbilityContext {
   void onLifeChanged();
   Future<void> scheduleReminder(Reminder r);
   Future<void> cancelReminder(Reminder r);
+  Extras get extras;
+  Device get phone;
+  ({double? lat, double? lon}) get position;
 }
 
 class Ability {
@@ -213,6 +219,86 @@ final List<Ability> abilities = [
     final n = (int.tryParse(v) ?? 0) - 1;
     if (n < 0 || n >= ctx.settings.rules.length) return null;
     return Note('🗑️ Rule removed: ${ctx.settings.rules.removeAt(n)}');
+  }),
+  // ---- notebook ----
+  Ability('note add', '[[note add=<the idea or note> | <tag, optional: idea, business, content, study…>]]', "save something in Hiro's notebook (ideas, business plans, content ideas)", (v, ctx) async {
+    final p = _split(v);
+    final n = await ctx.extras.addNote(p[0], tag: p.length > 1 ? p[1] : '');
+    return n == null ? null : Note('📒 Noted${n.tag.isNotEmpty ? ' (#${n.tag})' : ''}: ${n.text}');
+  }, raw: true),
+  Ability('note remove', '[[note remove=<note number>]]', 'delete a note', (v, ctx) async {
+    final n = await ctx.extras.removeNote(int.tryParse(v) ?? 0);
+    return n == null ? null : Note('🗑️ Note removed: ${n.text}');
+  }),
+  Ability('copy text', '[[copy text=<text to copy, e.g. a caption with hashtags>]]', 'copy text so Hiro can paste it (captions, messages)', (v, ctx) async {
+    await Clipboard.setData(ClipboardData(text: v));
+    return Note('📋 Copied! Paste it anywhere.');
+  }, raw: true),
+  // ---- Dzongkha words Hiro teaches ----
+  Ability('word add', '[[word add=<Dzongkha word or phrase> | <English meaning>]]', 'learn a Dzongkha word Hiro teaches you', (v, ctx) async {
+    final p = _split(v);
+    if (p.length < 2) return null;
+    final w = await ctx.extras.addWord(p[0], p[1]);
+    return w == null ? null : Note('📖 Learned: ${w.dz} = ${w.en}');
+  }, raw: true),
+  Ability('word remove', '[[word remove=<Dzongkha word>]]', 'forget a word', (v, ctx) async {
+    final w = await ctx.extras.removeWord(v);
+    return w == null ? null : Note('🗑️ Forgot: ${w.dz}');
+  }, raw: true),
+  // ---- places ----
+  Ability('place save', '[[place save=<name for where Hiro is right now, e.g. home, office, college>]]', "remember Hiro's current location under a name", (v, ctx) async {
+    final pos = ctx.position;
+    final p = await ctx.extras.savePlace(v, pos.lat, pos.lon);
+    return p == null ? Note("📍 I don't know where you are yet. Turn on location for me in Settings.") : Note('📍 Saved this place as "${p.name}"');
+  }, raw: true),
+  Ability('place remind', '[[place remind=<saved place name> | <what to remind>]]', 'remind Hiro when he arrives at a saved place', (v, ctx) async {
+    final p = _split(v);
+    if (p.length < 2) return null;
+    if (!ctx.extras.places.any((x) => x.name.toLowerCase() == p[0].toLowerCase())) {
+      return Note('📍 I don\'t know "${p[0]}" yet. Go there and tell me "save this place as ${p[0]}".');
+    }
+    final r = await ctx.extras.addPlaceReminder(p[0], p[1]);
+    return r == null ? null : Note('📍 I\'ll remind you at ${r.place}: ${r.text}');
+  }, raw: true),
+  // ---- phone control ----
+  Ability('phone torch', '[[phone torch=on|off]]', 'flashlight', (v, ctx) async {
+    final ok = await ctx.phone.torch(_on(v));
+    return Note(ok ? '🔦 Flashlight ${_on(v) ? 'on' : 'off'}' : '🔦 This phone has no flashlight I can use.');
+  }),
+  Ability('phone volume', '[[phone volume=up|down|mute|unmute|max|half]]', 'media volume', (v, ctx) async {
+    if (!['up', 'down', 'mute', 'unmute', 'max', 'half'].contains(v)) return null;
+    await ctx.phone.volume(v);
+    return Note('🔊 Volume $v');
+  }),
+  Ability('phone alarm', '[[phone alarm=<HH:MM 24h> | <label, optional>]]', "set an alarm in the phone's Clock app", (v, ctx) async {
+    final p = _split(v);
+    final m = RegExp(r'^(\d{1,2})[:.](\d{2})$').firstMatch(p[0]);
+    if (m == null) return null;
+    final ok = await ctx.launcher.intent('android.intent.action.SET_ALARM', args: {
+      'android.intent.extra.alarm.HOUR': int.parse(m.group(1)!),
+      'android.intent.extra.alarm.MINUTES': int.parse(m.group(2)!),
+      'android.intent.extra.alarm.MESSAGE': p.length > 1 ? p[1] : 'Yura',
+      'android.intent.extra.alarm.SKIP_UI': true,
+    });
+    return Note(ok ? '⏰ Alarm set for ${p[0]}' : "⏰ I couldn't reach the Clock app.");
+  }, raw: true),
+  Ability('phone timer', '[[phone timer=<minutes> | <label, optional>]]', "start a timer in the phone's Clock app", (v, ctx) async {
+    final p = _split(v);
+    final mins = double.tryParse(p[0]);
+    if (mins == null || mins <= 0) return null;
+    final ok = await ctx.launcher.intent('android.intent.action.SET_TIMER', args: {
+      'android.intent.extra.alarm.LENGTH': (mins * 60).round(),
+      'android.intent.extra.alarm.MESSAGE': p.length > 1 ? p[1] : 'Yura',
+      'android.intent.extra.alarm.SKIP_UI': true,
+    });
+    return Note(ok ? '⏱️ Timer: ${p[0]} min' : "⏱️ I couldn't reach the Clock app.");
+  }, raw: true),
+  Ability('phone settings', '[[phone settings=wifi|internet|bluetooth|display|brightness|sound|battery|location|dnd|data|hotspot|storage]]',
+      "open that settings page (you can't flip these yourself; Hiro taps the switch)", (v, ctx) async {
+    final a = settingsPages[v];
+    if (a == null) return null;
+    final ok = await ctx.launcher.intent(a);
+    return Note(ok ? '⚙️ Opened $v settings' : "⚙️ I couldn't open that page.");
   }),
   Ability('wish add', "[[wish add=<the ability, short>]]", "add an ability you don't have yet to your wishlist", (v, ctx) {
     if (v.length > 200 || ctx.settings.wishlist.length >= 50) return null;

@@ -289,8 +289,32 @@ class _ChatPanelState extends State<ChatPanel> {
             setState(() {});
           },
         ),
+      const SizedBox(height: 16),
+      Text('📒 Notebook', style: TextStyle(color: glow, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 6),
+      if (s.extras.notes.isEmpty) const Text('No notes yet. Say “note this idea…”.', style: TextStyle(color: YuraColors.muted)),
+      for (final n in s.extras.notes.reversed.take(30))
+        _Row(
+          leading: const Padding(padding: EdgeInsets.all(8), child: Text('📝')),
+          text: n.text,
+          when: n.tag.isEmpty ? '' : '#${n.tag}',
+          onDelete: () async {
+            final i = s.extras.notes.indexOf(n) + 1;
+            await s.extras.removeNote(i);
+            setState(() {});
+          },
+        ),
+      if (s.extras.words.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Text('📖 Dzongkha you taught Yura (${s.extras.words.length})', style: TextStyle(color: glow, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final w in s.extras.words)
+            Chip(label: Text('${w.dz} = ${w.en}', style: const TextStyle(fontSize: 12.5)), visualDensity: VisualDensity.compact),
+        ]),
+      ],
       const SizedBox(height: 12),
-      const Text('Tip: just tell Yura, “remind me at 5 to call Mom” or “plan my day”.', style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+      const Text('Tip: just tell Yura, “remind me at 5 to call Mom”, “plan my day”, or “note this idea…”.', style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
     ]);
   }
 

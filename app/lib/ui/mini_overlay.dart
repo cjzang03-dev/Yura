@@ -75,6 +75,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     }
     if (e['say'] is String) _say(e['say'] as String);
     if (e['kind'] is String) _appChanged(e['kind'] as String);
+    if (e['mood'] is Map) _mood(Map<String, dynamic>.from(e['mood'] as Map));
   }
 
   /* ---------- moving around ---------- */
@@ -276,10 +277,57 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     } catch (_) {}
   }
 
+  /* ---------- moods ---------- */
+  bool _dancing = false, _charging = false;
+  int _lastBatteryWarn = 101;
+  DateTime _lastCold = DateTime(2000), _lastYawn = DateTime(2000);
+  Timer? _danceTimer;
+
+  void _mood(Map<String, dynamic> m) {
+    final level = (m['battery'] as num?)?.toInt() ?? -1;
+    final charging = m['charging'] == true;
+    final music = m['music'] == true;
+    final temp = (m['temp'] as num?)?.toInt() ?? 99;
+    final hour = (m['hour'] as num?)?.toInt() ?? 12;
+    // Battery: hungry when low, happy when she gets "fed".
+    if (charging && !_charging) {
+      _say(const ['Mmm, yummy power~ ⚡', 'Charging! Thank you, Hiro 💜', 'Nom nom nom… electricity 🔋'][_rng.nextInt(3)], ms: 3500);
+    } else if (!charging && level >= 0 && level <= 20 && level <= _lastBatteryWarn - 5) {
+      _lastBatteryWarn = level;
+      _say(level <= 10 ? "I'm SO hungry… $level%… charge me before I faint! 🔋😵" : "I'm getting hungry… $level% left. Charge me soon? 🔋", ms: 5000);
+    }
+    if (charging) _lastBatteryWarn = 101;
+    _charging = charging;
+    // Music: she dances.
+    if (music != _dancing) {
+      _dancing = music;
+      _danceTimer?.cancel();
+      if (music) {
+        if (_rng.nextInt(2) == 0) _say(const ['Ooh, music! 🎵', 'I love this one~ 💃', 'Dance time! 🎶'][_rng.nextInt(3)], ms: 2500);
+        _danceTimer = Timer.periodic(const Duration(milliseconds: 420), (_) {
+          if (!mounted || _moving || _told != 'idle') return;
+          setState(() => _pose = _pose == 'wave' ? 'stand' : 'wave');
+        });
+      } else {
+        _idle();
+      }
+    }
+    // Cold weather: a shiver now and then.
+    if (temp <= 5 && DateTime.now().difference(_lastCold).inHours >= 3) {
+      _lastCold = DateTime.now();
+      _say('Brr… only $temp° in ${m['city'] ?? 'town'} 🥶 Wear something warm, Hiro!', ms: 4000);
+    }
+    // Late night: sleepy yawns.
+    if ((hour >= 22 || hour < 1) && DateTime.now().difference(_lastYawn).inMinutes >= 45 && _told == 'idle') {
+      _lastYawn = DateTime.now();
+      _say(const ['*yawn*… it\'s getting late, Hiro… 😪', 'So sleepy… bed soon? 🌙'][_rng.nextInt(2)], ms: 3500);
+    }
+  }
+
   /* ---------- pose ---------- */
 
   void _idle() {
-    if (!mounted || _moving) return;
+    if (!mounted || _moving || (_dancing && _told == 'idle')) return;
     final quiet = DateTime.now().difference(_since).inSeconds;
     final p = switch (_told) {
       'listen' => 'listen',
@@ -297,6 +345,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _sub?.cancel();
     _tick?.cancel();
     _bubbleTimer?.cancel();
+    _danceTimer?.cancel();
     _bob.dispose();
     super.dispose();
   }
@@ -319,7 +368,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
           builder: (_, child) {
             final t = _bob.value * 2 * pi;
             final walking = _moving && _onFloor;
-            final dy = _pose == 'sleep' ? 0.0 : -(sin(walking ? t * 3 : t).abs()) * (walking ? 6 : busy ? 5 : 2.5);
+            final dy = _pose == 'sleep' ? 0.0 : -(sin(walking || _dancing ? t * 3 : t).abs()) * (walking ? 6 : _dancing ? 9 : busy ? 5 : 2.5);
             final sc = _pose == 'sleep' ? 1 + 0.02 * sin(t / 2) : 1.0;
             final (sx, sy) = switch (_jump) {
               'crouch' => (1.08, 0.86),
@@ -329,10 +378,14 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
             };
             return Transform.translate(
               offset: Offset(0, _jump.isEmpty ? dy : 0),
-              child: Transform(
+              child: Transform.rotate(
+                angle: _dancing ? 0.12 * sin(t * 1.5) : 0,
                 alignment: Alignment.bottomCenter,
-                transform: Matrix4.diagonal3Values(sc * sx, sc * sy, 1),
-                child: child,
+                child: Transform(
+                  alignment: Alignment.bottomCenter,
+                  transform: Matrix4.diagonal3Values(sc * sx, sc * sy, 1),
+                  child: child,
+                ),
               ),
             );
           },

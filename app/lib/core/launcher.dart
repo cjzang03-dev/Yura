@@ -5,6 +5,8 @@
 import 'dart:io' show Platform, Process;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:installed_apps/installed_apps.dart';
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:android_intent_plus/flag.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'settings.dart';
 
@@ -59,7 +61,35 @@ String _digits(String s) {
 
 String _q(String s) => Uri.encodeComponent(s.trim());
 
+/// Settings pages Yura can open (Android doesn't let apps flip these by themselves).
+const settingsPages = {
+  'wifi': 'android.settings.panel.action.WIFI',
+  'internet': 'android.settings.panel.action.INTERNET_CONNECTIVITY',
+  'bluetooth': 'android.settings.BLUETOOTH_SETTINGS',
+  'display': 'android.settings.DISPLAY_SETTINGS',
+  'brightness': 'android.settings.DISPLAY_SETTINGS',
+  'sound': 'android.settings.SOUND_SETTINGS',
+  'battery': 'android.intent.action.POWER_USAGE_SUMMARY',
+  'location': 'android.settings.LOCATION_SOURCE_SETTINGS',
+  'dnd': 'android.settings.ZEN_MODE_SETTINGS',
+  'data': 'android.settings.DATA_USAGE_SETTINGS',
+  'hotspot': 'android.settings.TETHER_SETTINGS',
+  'storage': 'android.settings.INTERNAL_STORAGE_SETTINGS',
+  'settings': 'android.settings.SETTINGS',
+};
+
 class Launcher {
+  /// Starts an Android action (alarm, timer, settings page…). True if it worked.
+  Future<bool> intent(String action, {Map<String, dynamic>? args}) async {
+    if (!isAndroid) return false;
+    try {
+      await AndroidIntent(action: action, arguments: args, flags: const [Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   List<AppInfo>? _apps;
 
   Future<List<AppInfo>> installedApps() async {

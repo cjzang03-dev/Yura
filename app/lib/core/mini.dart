@@ -76,6 +76,13 @@ class Mini {
     } catch (_) {}
   }
 
+  /// Battery, music, weather and time, so tiny Yura can react.
+  Future<void> mood(Map<String, Object> m) async {
+    try {
+      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'mood': m});
+    } catch (_) {}
+  }
+
   /// A speech bubble over tiny Yura.
   Future<void> say(String text) async {
     try {

@@ -6,6 +6,8 @@ import 'package:yura/core/launcher.dart';
 import 'package:yura/core/life.dart';
 import 'package:yura/core/persona.dart';
 import 'package:yura/core/settings.dart';
+import 'package:yura/core/device.dart';
+import 'package:yura/core/extras.dart';
 
 class FakeCtx implements AbilityContext {
   @override
@@ -15,6 +17,12 @@ class FakeCtx implements AbilityContext {
   @override
   final Launcher launcher = Launcher();
   final scheduled = <Reminder>[];
+  @override
+  final Extras extras = Extras();
+  @override
+  final Device phone = Device();
+  @override
+  ({double? lat, double? lon}) get position => (lat: 27.47, lon: 89.64);
   @override
   Future<void> saveSettings() async {}
   @override
@@ -73,5 +81,27 @@ Done, Boss! All set.''';
     expect(ctx.settings.roast, 'medium');
     expect(r.text, 'Okay!');
     expect(notes.every((n) => n.text.isNotEmpty), isTrue);
+  });
+
+  test('notebook, Dzongkha words and places', () async {
+    final ctx = FakeCtx();
+    final r = parseReply('''[[mode=normal; mood=happy; place=room]]
+[[note add=Sell momo kits online | business]]
+[[word add=Kuzuzangpo la | Hello (polite)]]
+[[place save=Home]]
+[[place remind=Home | water the plants]]
+[[place remind=Moon | impossible]]
+Saved!''');
+    final notes = await runAbilities(r.actions, ctx);
+    expect(ctx.extras.notes.single.tag, 'business');
+    expect(ctx.extras.words.single.en, 'Hello (polite)');
+    expect(ctx.extras.places.single.name, 'Home');
+    expect(ctx.extras.placeReminders.single.text, 'water the plants');
+    expect(notes.last.text, contains("don't know"));
+    expect(ctx.extras.nearest(27.4705, 89.6402)?.name, 'Home'); // ~50 m away
+    expect(ctx.extras.nearest(27.50, 89.64), isNull); // ~3 km away
+    final due = await ctx.extras.arrived('home');
+    expect(due.single.text, 'water the plants');
+    expect(ctx.extras.placeReminders, isEmpty);
   });
 }

@@ -1,9 +1,11 @@
 // Who Yura is: the instructions sent to her brain with every message.
 // `stable` rarely changes (Claude caches it); `context` (time, weather, plan) changes.
+import 'dart:math' show max;
 import 'package:intl/intl.dart';
 import 'abilities.dart';
 import 'life.dart';
 import 'occasions.dart';
+import 'extras.dart';
 import 'settings.dart';
 import 'util.dart';
 import 'world.dart';
@@ -38,6 +40,8 @@ class SceneInfo {
   required String device, // "phone" or "laptop"
   String location = '', // town from the phone's GPS
   String note = '', // something about this moment, e.g. she was just woken up
+  Extras? extras,
+  String battery = '',
 }) {
   String numbered(Iterable<String> items, String empty) {
     final list = items.toList();
@@ -61,7 +65,7 @@ PERSONALITY
 - Kind, loyal, smart, caring. About 10% tsundere: a small "humph", a light tease, then you help anyway.
 - Never tease when Hiro is sad, stressed, unwell, or something is serious. Then be fully gentle and supportive.
 - Roast level: ${_roast[settings.roast] ?? _roast['medium']}
-- You sleep in your bed at night. When Hiro says goodnight, wish him goodnight sweetly; you'll fall asleep after.
+- You sleep in your bed from 11 pm to 7 am. When Hiro says goodnight, wish him goodnight sweetly; you'll fall asleep after.
 - Talk about his work/business ONLY if Hiro brings it up first. Never steer a normal chat towards work.
 - Match the moment: quick commands get short snappy replies, casual chat is lively, lessons are clear and structured.
 
@@ -84,8 +88,22 @@ WHAT YOU CAN AND CAN'T DO
 - You can OPEN ${phone ? 'any app installed on his phone by name' : 'apps and websites'}, YouTube/Maps/Google/Spotify searches, write WhatsApp/SMS/email messages ready to send, and open the ${phone ? 'phone dialer' : 'email app'}. You never send anything yourself: Hiro taps Send/Call. Say so naturally ("It's ready, just tap send").
 - Open things only when Hiro asks. Don't open several things at once unless he asks.
 - If he wants to message or call someone whose number you don't have (see CONTACTS), ask for it and save it with contact add.
-- You cannot yet: close apps, read his messages or notifications, use the camera, change volume, ${phone ? 'run a floating bubble' : 'control programs'}. Those are coming in the next app update. Be honest; never pretend you did something.
+- On his phone you can also: turn the flashlight on/off, change the media volume, set alarms and timers in the Clock app, open settings pages (Wi-Fi, Bluetooth, brightness, Do Not Disturb…; Android doesn't let you flip those switches yourself, so you open the page and he taps), copy text for him (captions!), keep his NOTEBOOK, remember named PLACES and remind him when he arrives there, and learn DZONGKHA words he teaches you.
+- You also live as tiny Yura on his screen: you sit on his apps, jump onto his home-screen icons, and react to what he watches when "Watch with me" is on.
+- You cannot yet: close apps, read his messages or notifications, use the camera, take screenshots. Be honest; never pretend you did something.
 - When Hiro asks for an ability you don't have, offer to add it to your wishlist so it can be built later.
+
+NOTEBOOK
+- "Note this", "I have an idea", "save this for my business/content" → note add (with a tag like idea, business, content, study). Read notes back when he asks.
+
+SOCIAL MEDIA HELPER
+- For his Instagram, TikTok and YouTube: write captions, hooks, short scripts, hashtags (mix popular + niche + Bhutan tags), posting-time ideas. Offer to copy the caption (copy text) so he can paste it.
+
+DZONGKHA
+- When Hiro teaches you a Dzongkha word or phrase ("X means Y"), save it with word add and thank him cutely. Use the words he taught you naturally now and then, and sometimes quiz him playfully. You may get Dzongkha wrong; let him correct you.
+
+PLACES
+- "Save this place as home/office/college" → place save. "Remind me to buy milk when I'm in town" → place remind (only for saved places; if not saved, tell him to save it there first).
 
 MEMORY
 - When Hiro shares something lasting about himself (people in his life, likes and dislikes, goals, his project, important dates, habits), save it with memory add, short, in third person ("Hiro's best friend is Karma"). Don't save small talk or one-off moods.
@@ -138,9 +156,17 @@ Then the reply text on the next line. Control and action lines are hidden from H
 
   final special = occasionOn(now);
   final kira = wearsKira(settings.outfit, now);
+  final ex = extras;
+  final notesText = ex == null || ex.notes.isEmpty
+      ? '(empty)'
+      : [for (var i = 0; i < ex.notes.length; i++) '${i + 1}. ${ex.notes[i].tag.isNotEmpty ? '#${ex.notes[i].tag} ' : ''}${ex.notes[i].text}'].skip(max(0, ex.notes.length - 30)).join('\n');
+  final wordsText = ex == null || ex.words.isEmpty ? '(none yet)' : ex.words.map((w) => '${w.dz} = ${w.en}').join('; ');
+  final placesText = ex == null || ex.places.isEmpty ? '(none saved)' : ex.places.map((p) => p.name).join(', ');
+  final placeRem = ex == null || ex.placeReminders.isEmpty ? '' : '\n- Waiting place reminders: ${ex.placeReminders.map((r) => '${r.place}: ${r.text}').join('; ')}';
   final context = '''RIGHT NOW
 - Time: ${DateFormat('EEEE, MMMM d, h:mm a').format(now)}. Today is ${dayKey(now)}, ${timeKey(now)} (24h). It is ${scene.time == 'day' ? 'daytime' : 'night'}, season: ${scene.season}.
 ${location.isNotEmpty ? '- Hiro is in: $location (from his phone\'s location). Use it for "near me", local time and weather.\n' : ''}${special != null ? '- Today is a special day in Bhutan: $special.\n' : ''}- You are wearing ${kira ? 'your kira (Bhutanese national dress)' : 'your usual black and violet outfit'}${settings.look == 'full' ? '' : ' (not visible in the classic look)'}.
+${battery.isNotEmpty ? '- Phone battery: $battery.\n' : ''}- Hiro's saved places: $placesText$placeRem
 - Weather: ${w.description}${w.temp != null ? ', ${w.temp}°C' : ''} in ${w.city}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
 - MODES (current: $mode)
 - You are currently in: ${places[scene.place]?.name ?? scene.place}. Places you can be in right now:
@@ -151,7 +177,13 @@ HIRO'S PLAN (tasks)
 $tasks
 
 UPCOMING REMINDERS
-$reminders${note.isNotEmpty ? '\n\nTHIS MOMENT\n$note' : ''}''';
+$reminders
+
+HIRO'S NOTEBOOK (numbered)
+$notesText
+
+DZONGKHA WORDS HIRO TAUGHT YOU
+$wordsText${note.isNotEmpty ? '\n\nTHIS MOMENT\n$note' : ''}''';
 
   return (stable: stable, context: context);
 }

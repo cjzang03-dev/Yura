@@ -6,6 +6,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.os.BatteryManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Process
@@ -43,6 +47,35 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "capturing" -> result.success(CaptureService.active)
+                    "battery" -> {
+                        val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                        result.success(mapOf("level" to bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), "charging" to bm.isCharging))
+                    }
+                    "torch" -> {
+                        val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                        val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+                        if (id == null) result.success(false) else {
+                            cm.setTorchMode(id, call.argument<Boolean>("on") ?: true)
+                            result.success(true)
+                        }
+                    }
+                    "volume" -> {
+                        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        val s = AudioManager.STREAM_MUSIC
+                        when (call.argument<String>("action")) {
+                            "up" -> am.adjustStreamVolume(s, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                            "down" -> am.adjustStreamVolume(s, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                            "mute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                            "unmute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI)
+                            "max" -> am.setStreamVolume(s, am.getStreamMaxVolume(s), AudioManager.FLAG_SHOW_UI)
+                            "half" -> am.setStreamVolume(s, am.getStreamMaxVolume(s) / 2, AudioManager.FLAG_SHOW_UI)
+                        }
+                        result.success(true)
+                    }
+                    "musicPlaying" -> {
+                        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        result.success(am.isMusicActive)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
