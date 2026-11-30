@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Talking to her brain, weather -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Hearing Hiro (asked the first time he talks) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -57,6 +61,17 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Tiny Yura floating over other apps -->
+        <service android:name="flutter.overlay.window.flutter_overlay_window.OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the user's assistant character over other apps so they can tap it to talk." />
+        </service>
+        <!-- Listening for "Hey Yura" while other apps are open -->
+        <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
+            android:foregroundServiceType="microphone"
+            android:exported="false" />
     </application>
     <!-- Apps Yura hands things to: browser/links, dialer, SMS, email, voices, speech -->
     <queries>

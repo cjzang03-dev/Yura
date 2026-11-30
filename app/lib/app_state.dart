@@ -14,6 +14,10 @@ import 'core/persona.dart';
 import 'core/settings.dart';
 import 'core/util.dart';
 import 'core/voice.dart';
+import 'core/mini.dart';
+import 'core/wake.dart';
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:android_intent_plus/flag.dart';
 import 'core/real_voice.dart';
 import 'core/world.dart';
 
@@ -54,7 +58,7 @@ const _errors = {
   'other': 'Something went wrong in my head. Try again in a moment?',
 };
 
-class YuraState extends ChangeNotifier implements AbilityContext {
+class YuraState extends ChangeNotifier with WidgetsBindingObserver implements AbilityContext {
   @override
   late Settings settings;
   @override
@@ -125,8 +129,83 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   /* ---------- start ---------- */
+  /* ---------- tiny Yura and "Hey Yura" ---------- */
+  final mini = Mini();
+  final wakeWords = WakeWord();
+  bool inBackground = false;
+  bool _talkWhenBack = false;
+
+  /// Bring Yura's screen to the front (from tiny Yura or "Hey Yura").
+  Future<void> bringToFront() async {
+    if (!isAndroid) return;
+    try {
+      await const AndroidIntent(
+        action: 'android.intent.action.MAIN',
+        category: 'android.intent.category.LAUNCHER',
+        package: 'com.hiro.yura',
+        componentName: 'com.hiro.yura.MainActivity',
+        flags: [Flag.FLAG_ACTIVITY_NEW_TASK, Flag.FLAG_ACTIVITY_REORDER_TO_FRONT],
+      ).launch();
+    } catch (_) {}
+  }
+
+  void _called() {
+    // Tapped tiny Yura or said "Hey Yura": come forward and listen.
+    if (inBackground) {
+      _talkWhenBack = true;
+      bringToFront();
+    } else if (!listening && !busy) {
+      talk();
+    }
+  }
+
+  Future<void> startWakeWord() async {
+    if (!settings.wakeWord || settings.picoKey.isEmpty || settings.wakeFile.isEmpty) {
+      await wakeWords.stop();
+      return;
+    }
+    await wakeWords.start(accessKey: settings.picoKey, keywordPath: settings.wakeFile, onWake: _called);
+    notifyListeners();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (inBackground) return;
+      inBackground = true;
+      if (settings.miniYura && !locked) mini.show().then((_) => _syncMini());
+    } else if (state == AppLifecycleState.resumed) {
+      inBackground = false;
+      mini.hide();
+      if (_talkWhenBack) {
+        _talkWhenBack = false;
+        Future.delayed(const Duration(milliseconds: 400), () {
+          if (!listening && !busy) talk();
+        });
+      }
+    }
+  }
+
+  void _syncMini() {
+    if (!inBackground) return;
+    mini.pose(sleeping ? 'sleep' : listening ? 'listen' : busy ? 'think' : speaking ? 'talk' : 'idle');
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _syncMini();
+  }
+
   Future<void> init() async {
     settings = await SettingsStore.load();
+    WidgetsBinding.instance.addObserver(this);
+    if (isAndroid) {
+      mini.events.listen((e) {
+        if (e is Map && e['tap'] == true) _called();
+        if (e is Map && e['hidden'] == true) _addNote('Tiny Yura is hiding. She comes back next time you leave the app (or turn her off in Settings).');
+      });
+    }
     await life.load();
     await here.load();
     chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
@@ -200,6 +279,7 @@ class YuraState extends ChangeNotifier implements AbilityContext {
   }
 
   void unlock() {
+    unawaited(startWakeWord()); // "Hey Yura" (starts while the app is open, so Android allows the microphone)
     locked = false;
     unawaited(updateLocation());
     if (chat.isEmpty || DateTime.now().millisecondsSinceEpoch - chat.last.at > 3 * 3600 * 1000) {
@@ -444,7 +524,9 @@ class YuraState extends ChangeNotifier implements AbilityContext {
       notifyListeners();
     }
 
+    await wakeWords.pause(); // free the microphone
     var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);
+    unawaited(wakeWords.resume());
     if (heard.trim().isEmpty && (problem ?? '').contains('network')) {
       // No internet: try the phone's offline speech recognition once.
       problem = null;

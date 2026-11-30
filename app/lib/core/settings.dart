@@ -49,6 +49,11 @@ class Settings {
   // safety
   String? pinHash, pinSalt;
   bool demoSkipped = false;
+  // tiny Yura over other apps, and "Hey Yura"
+  bool miniYura = true;
+  bool wakeWord = false;
+  String picoKey = ''; // Picovoice AccessKey (kept in the secure vault)
+  String wakeFile = ''; // the "Hey Yura" .ppn file, copied into the app
 
   bool get hasBrain => key.isNotEmpty || claudeKey.isNotEmpty;
 
@@ -59,6 +64,7 @@ class Settings {
         'roast': roast, 'glow': glow, 'look': look, 'outfit': outfit, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
+        'miniYura': miniYura, 'wakeWord': wakeWord, 'wakeFile': wakeFile,
         'pinHash': pinHash, 'pinSalt': pinSalt, 'demoSkipped': demoSkipped,
       };
 
@@ -90,6 +96,9 @@ class Settings {
     lon = (j['lon'] as num?)?.toDouble();
     routine = j['routine'] ?? routine;
     followLocation = j['followLocation'] ?? followLocation;
+    miniYura = j['miniYura'] ?? miniYura;
+    wakeWord = j['wakeWord'] ?? wakeWord;
+    wakeFile = j['wakeFile'] ?? wakeFile;
     pinHash = j['pinHash'];
     pinSalt = j['pinSalt'];
     demoSkipped = j['demoSkipped'] ?? demoSkipped;
@@ -112,6 +121,7 @@ class SettingsStore {
     try {
       s.key = await _secure.read(key: 'gemini_key') ?? '';
       s.claudeKey = await _secure.read(key: 'claude_key') ?? '';
+      s.picoKey = await _secure.read(key: 'pico_key') ?? '';
     } catch (_) {/* vault unavailable */}
     return s;
   }
@@ -125,6 +135,7 @@ class SettingsStore {
     try {
       await _secure.write(key: 'gemini_key', value: s.key);
       await _secure.write(key: 'claude_key', value: s.claudeKey);
+      await _secure.write(key: 'pico_key', value: s.picoKey);
     } catch (_) {/* vault unavailable */}
   }
 }

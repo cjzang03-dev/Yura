@@ -1,5 +1,8 @@
 // Settings: brain, voice, personality, memory, contacts, rules, world, PIN.
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../core/abilities.dart' show glowNames;
@@ -26,7 +29,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final _rule = TextEditingController();
   final _pin = TextEditingController();
   final _geminiKey = TextEditingController(), _claudeKey = TextEditingController();
-  String _cityMsg = '', _keyMsg = '', _pinMsg = '';
+  String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '';
+  final _picoKey = TextEditingController();
 
   @override
   void initState() {
@@ -425,6 +429,95 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ], summary: "${st.followLocation ? 'Follows your location' : (st.city.isEmpty ? 'Thimphu' : st.city)} · effects ${st.fx}"),
+        _section('🧚 Tiny Yura & "Hey Yura"', [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Tiny Yura over other apps'),
+            subtitle: const Text('When you leave the app, a little Yura stays on your screen. Tap her to talk, drag her anywhere, long-press to hide.',
+                style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: st.miniYura,
+            onChanged: (v) async {
+              if (v && !await s.mini.permitted()) {
+                setState(() => _wakeMsg = 'Allow "Display over other apps" for Yura, then come back.');
+                final ok = await s.mini.askPermission();
+                if (!ok) return;
+              }
+              st.miniYura = v;
+              _wakeMsg = v ? 'Tiny Yura is on ✓ Leave the app to see her.' : '';
+              await _save();
+            },
+          ),
+          const Divider(color: YuraColors.line),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Listen for "Hey Yura"'),
+            subtitle: Text(
+                s.wakeWords.running
+                    ? 'Listening ✓ (a small notification shows while she listens)'
+                    : 'Works even in other apps. Needs a free Picovoice key and your "Hey Yura" file (steps below).',
+                style: const TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            value: st.wakeWord,
+            onChanged: (v) async {
+              st.wakeWord = v;
+              await _save();
+              await s.startWakeWord();
+              setState(() => _wakeMsg = !v
+                  ? 'Stopped listening for "Hey Yura".'
+                  : s.wakeWords.running
+                      ? 'Listening for "Hey Yura" ✓'
+                      : 'Not listening yet: ${s.wakeWords.problem.isNotEmpty ? s.wakeWords.problem : 'add your key and "Hey Yura" file below.'}');
+            },
+          ),
+          _note('Picovoice key: ${_masked(st.picoKey)}'),
+          Row(children: [
+            Expanded(child: TextField(controller: _picoKey, obscureText: true, decoration: inputStyle('Paste your Picovoice AccessKey', glow))),
+            const SizedBox(width: 6),
+            IconButton(tooltip: 'Paste', icon: const Icon(Icons.content_paste_rounded), onPressed: () async {
+              _picoKey.text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+            }),
+            OutlinedButton(
+                onPressed: () async {
+                  st.picoKey = _picoKey.text.trim();
+                  _picoKey.clear();
+                  await s.saveKeys();
+                  await _save();
+                  await s.startWakeWord();
+                  setState(() => _wakeMsg = st.picoKey.isEmpty ? 'Key removed.' : 'Key saved ✓');
+                },
+                child: const Text('Save')),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.upload_file_rounded, size: 18),
+              label: Text(st.wakeFile.isEmpty ? 'Choose "Hey Yura" file (.ppn)' : 'Change "Hey Yura" file'),
+              onPressed: () async {
+                try {
+                  final files = await FilePicker.pickFiles(type: FileType.any);
+                  if (files.isEmpty) return;
+                  final f = files.first;
+                  if (!f.name.toLowerCase().endsWith('.ppn')) {
+                    setState(() => _wakeMsg = 'That isn\'t a .ppn file. Unzip the download from Picovoice and pick the .ppn inside.');
+                    return;
+                  }
+                  final dir = await getApplicationSupportDirectory();
+                  final dest = File('${dir.path}/hey_yura.ppn');
+                  await dest.writeAsBytes(await f.readAsBytes());
+                  st.wakeFile = dest.path;
+                  await _save();
+                  await s.startWakeWord();
+                  setState(() => _wakeMsg = '"Hey Yura" file saved ✓');
+                } catch (e) {
+                  setState(() => _wakeMsg = 'Could not read that file: $e');
+                }
+              },
+            ),
+            TextButton(onPressed: () => s.launcher.openUrl('https://console.picovoice.ai/'), child: const Text('Picovoice Console ↗')),
+          ]),
+          if (_wakeMsg.isNotEmpty) _note(_wakeMsg),
+          _note('How to get them (free): 1) Sign up at console.picovoice.ai (personal use). 2) Copy your AccessKey. '
+              '3) Porcupine → type "Hey Yura" → train → choose Android → download, unzip, and pick the .ppn file here.'),
+        ], summary: "${st.miniYura ? 'Tiny Yura on' : 'Tiny Yura off'} · ${st.wakeWord ? (s.wakeWords.running ? '"Hey Yura" listening' : '"Hey Yura" needs setup') : '"Hey Yura" off'}"),
         _section('🔐 PIN lock', [
           _note(st.pinHash != null ? 'PIN is on: asked when Yura opens, before Settings and before erasing memories.' : 'No PIN set.'),
           Row(children: [

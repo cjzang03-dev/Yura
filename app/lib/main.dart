@@ -6,12 +6,20 @@ import 'package:flutter/services.dart';
 import 'app_state.dart';
 import 'core/world.dart';
 import 'ui/chat_panel.dart';
+import 'ui/mini_overlay.dart';
 import 'ui/onboarding.dart';
 import 'ui/pin.dart';
 import 'ui/poses.dart';
 import 'ui/scene.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
+
+/// Tiny Yura's own little app, shown over other apps.
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MiniYuraApp());
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
