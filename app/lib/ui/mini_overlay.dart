@@ -127,7 +127,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     }
     await _syncPosition();
     if (kind == 'home') {
-      if (!_onFloor) await _fall();
+      if (!_onFloor && !_onIcon) await _fall();
       return;
     }
     // An app is open: hop up and sit on it (out of the way of its buttons).
@@ -139,6 +139,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     setState(() => _pose = 'stand');
     await _glide(spot.x, spot.y, ms: 650, hop: 60, curve: Curves.easeOut);
     _onFloor = false;
+    _onIcon = false;
     setState(() => _pose = 'sit');
   }
 
@@ -157,6 +158,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     await _glide(_x, _floor, ms: 140, curve: Curves.easeIn);
     _moving = false;
     _onFloor = true;
+    _onIcon = false;
+    _nextAdventure = DateTime.now().add(const Duration(seconds: 7));
     setState(() => _pose = 'stand');
     const angry = [
       "Why didn't you warn me?! 😤",
@@ -167,9 +170,64 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _say(angry[_rng.nextInt(angry.length)], ms: 3500);
   }
 
+  /// Home screen icons sit on a grid; these are the spots she can perch on.
+  /// (Android doesn't tell apps where icons are, so she uses the usual grid:
+  /// 4 columns, rows down the screen, and the dock at the bottom.)
+  List<Offset> get _iconSpots {
+    const cols = 4;
+    final spots = <Offset>[];
+    final rowGap = _sh * 0.118, top = _sh * 0.13;
+    for (var r = 0; r < 5; r++) {
+      for (var c = 0; c < cols; c++) {
+        final cx = _sw * (c + 0.5) / cols, iconTop = top + r * rowGap;
+        spots.add(Offset(cx - _w / 2, iconTop - _h + 22)); // feet on top of the icon
+      }
+    }
+    for (var c = 0; c < cols; c++) {
+      spots.add(Offset(_sw * (c + 0.5) / cols - _w / 2, _sh - 150 - _h + 22)); // the dock
+    }
+    return spots;
+  }
+
+  bool _onIcon = false;
+  DateTime _nextAdventure = DateTime.now().add(const Duration(seconds: 8));
+
+  /// On the home screen she has little adventures: walks along the bottom,
+  /// flies up to an app icon and sits on it, hops to another, floats down.
+  Future<void> _adventure() async {
+    if (_moving || _bubbleOpen || _kind != 'home' || _told != 'idle') return;
+    if (DateTime.now().isBefore(_nextAdventure)) return;
+    _nextAdventure = DateTime.now().add(Duration(seconds: 10 + _rng.nextInt(16)));
+    final roll = _rng.nextInt(10);
+    if (_onIcon && roll < 3) {
+      // float down to the floor
+      setState(() => _pose = 'wave');
+      await _glide(_x, _floor, ms: 900, curve: Curves.easeInOut);
+      _onIcon = false;
+      _onFloor = true;
+      setState(() => _pose = 'stand');
+    } else if (roll < 7) {
+      // fly to an app icon and sit on it
+      final spot = _iconSpots[_rng.nextInt(_iconSpots.length)];
+      setState(() => _pose = 'wave');
+      final dist = (Offset(_x, _y) - spot).distance;
+      await _glide(spot.dx, spot.dy, ms: (dist * 3).clamp(500, 1600).toInt(), hop: 40 + _rng.nextDouble() * 50, curve: Curves.easeInOut);
+      _onIcon = true;
+      _onFloor = false;
+      setState(() => _pose = 'sit');
+      if (_rng.nextInt(4) == 0) {
+        const lines = ['This one looks comfy~', 'Ooh, nice view from up here!', 'Can I sit here, Hiro? …I\'m sitting anyway.', 'Hehe, guess which app I\'m on 🎵'];
+        _say(lines[_rng.nextInt(lines.length)], ms: 3000);
+      }
+    } else if (_onFloor) {
+      await _stroll(force: true);
+    }
+  }
+
   /// Now and then on the home screen she strolls along the bottom.
-  Future<void> _stroll() async {
+  Future<void> _stroll({bool force = false}) async {
     if (_moving || _bubbleOpen || !_onFloor || _kind != 'home') return;
+    if (!force) return;
     final target = 8 + _rng.nextDouble() * max(10, _sw - _w - 16);
     setState(() => _pose = 'stand');
     final dist = (target - _x).abs();
@@ -221,7 +279,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       _ => _onFloor ? (quiet > 25 ? 'sit' : 'stand') : 'sit',
     };
     if (p != _pose && !(_pose == 'wave' && quiet < 3 && _told == 'idle')) setState(() => _pose = p);
-    if (_told == 'idle' && _rng.nextInt(6) == 0) _stroll();
+    if (_told == 'idle') _adventure();
   }
 
   @override
