@@ -27,12 +27,14 @@ class WakeWord {
   bool running = false, paused = false;
   String problem = '';
   int _run = 0;
+  Voice? _voice;
 
   /// busy: true while she's listening to Hiro, thinking or talking (her own
   /// voice saying "Yura" mustn't wake her).
   Future<bool> start({required Voice voice, required String lang, required VoidCallback onWake, required void Function(String) onCommand, required bool Function() busy}) async {
     if (!isAndroid) return false;
     await stop();
+    _voice = voice;
     await _service(true);
     running = true;
     paused = false;
@@ -92,6 +94,9 @@ class WakeWord {
   Future<void> pause() async {
     if (!running || paused) return;
     paused = true;
+    // Let go of the microphone right away, so her proper listening can use it.
+    await _voice?.stopListening();
+    await Future.delayed(const Duration(milliseconds: 250));
   }
 
   Future<void> resume() async {
@@ -100,9 +105,11 @@ class WakeWord {
   }
 
   Future<void> stop() async {
+    final was = running;
     running = false;
     paused = false;
     _run++;
+    if (was) await _voice?.stopListening();
     await _service(false);
   }
 

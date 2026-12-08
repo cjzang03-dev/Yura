@@ -189,6 +189,7 @@ class _HomeState extends State<Home> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _showControls,
+                  onDoubleTap: s.poke, // asleep: wakes up drowsy in pajamas
                   onLongPress: () => s.listening || s.speaking ? s.stopAll() : s.talk(),
                   child: YuraView(s: s),
                 ),

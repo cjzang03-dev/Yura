@@ -113,4 +113,20 @@ Saved!''');
     expect(due.single.text, 'water the plants');
     expect(ctx.extras.placeReminders, isEmpty);
   });
+
+  test('money, habits and focus by voice', () async {
+    final ctx = FakeCtx();
+    final r = parseReply('''[[mode=normal; mood=happy; place=room]]
+[[spend add=350 | food | lunch at the office]]
+[[habit done=water]]
+[[focus start=45 | pitch deck]]
+Logged it, Boss!''');
+    final notes = await runAbilities(r.actions, ctx);
+    expect(ctx.extras.tracker.spends.single.amount, 350);
+    expect(ctx.extras.tracker.streak('water'), 1);
+    expect(ctx.extras.tracker.session!.minutes, 45);
+    expect(ctx.activity, 'work 0');
+    expect(ctx.scheduled, hasLength(1)); // "focus done" reminder
+    expect(notes.map((n) => n.text).join(' '), contains('Nu 350'));
+  });
 }

@@ -295,6 +295,10 @@ class _SettingsPageState extends State<SettingsPage> {
               st.morningBrief = v;
               _save();
             }, sub: 'At 7 am: weather, Bhutan, world and tech news (from Google).'),
+            _switch('🌙 Night wrap-up', st.nightWrap, (v) {
+              st.nightWrap = v;
+              _save();
+            }, sub: 'At 9:30 pm: your day in a few lines (tasks, focus, money, habits) and plans for tomorrow.'),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(

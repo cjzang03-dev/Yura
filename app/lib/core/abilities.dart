@@ -6,6 +6,7 @@ import 'launcher.dart';
 import 'life.dart';
 import 'real_voice.dart';
 import 'device.dart';
+import 'tracker.dart';
 import 'extras.dart';
 import 'settings.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -189,7 +190,11 @@ final List<Ability> abilities = [
     ctx.settings.morningBrief = _on(v);
     return Note('☀️ Morning brief ${ctx.settings.morningBrief ? 'on' : 'off'}');
   }),
-  Ability('set heyyura', '[[set heyyura=on|off]]', 'listening for "Hey Yura" (needs the key and file set up once)', (v, ctx) {
+  Ability('set wrapup', '[[set wrapup=on|off]]', 'the 9:30 pm night wrap-up', (v, ctx) {
+    ctx.settings.nightWrap = _on(v);
+    return Note('🌙 Night wrap-up ${ctx.settings.nightWrap ? 'on' : 'off'}');
+  }),
+  Ability('set heyyura', '[[set heyyura=on|off]]', 'listening for "Hey Yura" (the phone\'s own speech recognition)', (v, ctx) {
     ctx.settings.wakeWord = _on(v);
     return Note('🎙️ "Hey Yura" ${ctx.settings.wakeWord ? 'on' : 'off'}');
   }),
@@ -265,6 +270,50 @@ final List<Ability> abilities = [
     final n = (int.tryParse(v) ?? 0) - 1;
     if (n < 0 || n >= ctx.settings.rules.length) return null;
     return Note('🗑️ Rule removed: ${ctx.settings.rules.removeAt(n)}');
+  }),
+  // ---- money (Nu), habits, focus ----
+  Ability('spend add', '[[spend add=<amount in Nu> | <category: food, transport, bills, shopping, fun, health, family, work, other> | <what, short>]]',
+      'log money Hiro spent ("I spent 350 on lunch")', (v, ctx) async {
+    final p = _split(v);
+    final amount = parseAmount(p[0]);
+    if (amount == null) return null;
+    final s = await ctx.extras.tracker.spend(amount, p.length > 1 ? p[1] : 'other', p.length > 2 ? p.sublist(2).join(' ') : '');
+    if (s == null) return null;
+    final month = ctx.extras.tracker.spentSince(DateTime(DateTime.now().year, DateTime.now().month));
+    final b = ctx.extras.tracker.budget;
+    return Note('💸 ${nu(s.amount)} · ${s.cat}${s.what.isNotEmpty ? ' (${s.what})' : ''} · this month ${nu(month)}${b > 0 ? ' / ${nu(b)}' : ''}', soft: true);
+  }, raw: true),
+  Ability('spend undo', '[[spend undo=last]]', 'remove the last money entry (a mistake)', (v, ctx) async {
+    final s = await ctx.extras.tracker.removeLastSpend();
+    return s == null ? null : Note('🗑️ Removed ${nu(s.amount)} ${s.cat}');
+  }),
+  Ability('spend budget', '[[spend budget=<monthly budget in Nu, 0 = none>]]', "set Hiro's monthly budget", (v, ctx) async {
+    final a = parseAmount(v) ?? 0;
+    ctx.extras.tracker.budget = a;
+    await ctx.extras.tracker.save();
+    return Note(a > 0 ? '🎯 Monthly budget: ${nu(a)}' : 'Budget removed');
+  }),
+  Ability('habit done', '[[habit done=<habit, short: water, workout, reading, meditation, walk…>]]', 'mark a habit done today (keeps his streak)', (v, ctx) async {
+    final n = await ctx.extras.tracker.habitDone(v);
+    return n == 0 ? null : Note('✅ ${v.trim()} · streak $n day${n == 1 ? '' : 's'}${n >= 3 ? ' 🔥' : ''}', soft: true);
+  }),
+  Ability('habit remove', '[[habit remove=<habit>]]', 'stop tracking a habit', (v, ctx) async {
+    return await ctx.extras.tracker.removeHabit(v) ? Note('🗑️ Stopped tracking ${v.trim()}') : null;
+  }),
+  Ability('focus start', '[[focus start=<minutes, 25 if not said> | <project or task>]]', 'start a focus session (she stays quiet, then cheers)', (v, ctx) async {
+    final p = _split(v);
+    final mins = (int.tryParse(RegExp(r'\d+').firstMatch(p[0])?.group(0) ?? '') ?? 25).clamp(5, 180);
+    ctx.extras.tracker.startFocus(mins, p.length > 1 ? p[1] : 'work');
+    ctx.setActivity('work', length: Duration(minutes: mins));
+    final r = await ctx.life.addReminder(DateTime.now().add(Duration(minutes: mins)), 'Focus done (${ctx.extras.tracker.session!.project})! Stretch, drink water, 5-minute break 💙');
+    if (r != null) await ctx.scheduleReminder(r);
+    ctx.onLifeChanged();
+    return Note('⏱️ Focus: $mins min on ${ctx.extras.tracker.session!.project}. I\'ll be quiet and cheer when it\'s done!', soft: true);
+  }, raw: true),
+  Ability('focus stop', '[[focus stop=yes]]', 'end the focus session early', (v, ctx) async {
+    final log = await ctx.extras.tracker.endFocus();
+    ctx.setActivity('', length: Duration.zero);
+    return Note(log == null ? 'Focus stopped.' : '⏱️ Logged ${log.minutes} min on ${log.project}.');
   }),
   // ---- notebook ----
   Ability('note add', '[[note add=<the idea or note> | <tag, optional: idea, business, content, study…>]]', "save something in Hiro's notebook (ideas, business plans, content ideas)", (v, ctx) async {

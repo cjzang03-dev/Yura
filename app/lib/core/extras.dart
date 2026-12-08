@@ -3,6 +3,7 @@
 import 'dart:math';
 import 'life.dart' show newId;
 import 'settings.dart';
+import 'tracker.dart';
 
 class Note {
   final String id, text, tag;
@@ -48,8 +49,10 @@ class Extras {
   List<Word> words = [];
   List<SavedPlace> places = [];
   List<PlaceReminder> placeReminders = [];
+  final Tracker tracker = Tracker(); // money, habits, focus
 
   Future<void> load() async {
+    await tracker.load();
     notes = (await Store.list('notes')).map(Note.fromJson).toList();
     words = (await Store.list('words')).map(Word.fromJson).toList();
     try {

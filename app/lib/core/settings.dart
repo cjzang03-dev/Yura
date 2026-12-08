@@ -38,6 +38,7 @@ class Settings {
   String outfit = 'auto'; // auto: kira on special days · kira · usual
   String theme = 'auto'; // auto: dark from 7 pm to 7 am · dark · light
   bool wordsOnScreen = false; // her words stay in the Chat, not on her
+  bool nightWrap = true; // 9:30 pm "how was your day?"
   bool phoneToo = true; // turning something off here also opens the phone's permission page
   bool morningBrief = true; // weather + news when she wakes up (7 am)
   int scrollEvery = 15; // "keep scrolling": seconds per reel
@@ -67,7 +68,7 @@ class Settings {
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
         'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel,
         'roast': roast, 'glow': glow, 'outfit': outfit,
-        'theme': theme, 'wordsOnScreen': wordsOnScreen, 'phoneToo': phoneToo, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
+        'theme': theme, 'wordsOnScreen': wordsOnScreen, 'phoneToo': phoneToo, 'nightWrap': nightWrap, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
         'miniYura': miniYura, 'clearHearing': clearHearing, 'appAware': appAware, 'wakeWord': wakeWord,
@@ -94,6 +95,7 @@ class Settings {
     theme = j['theme'] ?? theme;
     wordsOnScreen = j['wordsOnScreen'] ?? wordsOnScreen;
     phoneToo = j['phoneToo'] ?? phoneToo;
+    nightWrap = j['nightWrap'] ?? nightWrap;
     morningBrief = j['morningBrief'] ?? morningBrief;
     scrollEvery = (j['scrollEvery'] as num?)?.toInt() ?? scrollEvery;
     outfit = j['outfit'] ?? outfit;

@@ -375,6 +375,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     await extras.load();
     await _loadAppSpots();
     _briefDay = await Store.getString('briefDay') ?? '';
+    _wrapDay = await Store.getString('wrapDay') ?? '';
     await here.load();
     chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
     mode = modes.contains(await Store.getString('mode')) ? (await Store.getString('mode'))! : 'normal';
@@ -489,13 +490,45 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     notifyListeners();
   }
 
+  int _pajamasSince = 0;
+
   void wake() {
     if (!sleeping) return;
     sleeping = false;
     _justWoke = true;
-    final h = DateTime.now().hour;
-    pajamas = _bedtime(h);
+    pajamas = true; // woken up: drowsy, in her pajamas
+    _pajamasSince = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
+  }
+
+  /// Hiro double-tapped her. Asleep: she wakes up drowsy in her pajamas.
+  /// Awake: a cute little reaction.
+  Future<void> poke() async {
+    if (busy || listening) return;
+    touch();
+    final r = Random();
+    if (sleeping) {
+      wake();
+      const lines = [
+        'Mmh…? Hiro…? *yawn* …you woke me up…',
+        '*rubs eyes* …is it morning already? …no? Humph… what is it, Hiro?',
+        'Nnn… five more minutes… *yawn* …okay, okay, I\'m up. What\'s wrong?',
+        '…Hiro? *yawn* I was having such a nice dream… What do you need?',
+      ];
+      final line = lines[r.nextInt(lines.length)];
+      chat.add(ChatItem('yura', line));
+      _saveChat();
+      await say(line, mood: 'sleepy');
+      return;
+    }
+    if (speaking) return;
+    final lines = pajamas
+        ? const ['*yawn* …still sleepy, Hiro…', 'Mmh… I\'m awake, I\'m awake…', 'Poking a sleepy girl… so mean~ *yawn*']
+        : const ['Eh?! That tickles! 😳', 'Hey! Don\'t poke me, Boss~', 'Hm? You need something? 💙', 'Humph… I\'m busy being cute here.', 'Two taps… are you bored? Want to do something together?'];
+    final line = lines[r.nextInt(lines.length)];
+    chat.add(ChatItem('yura', line));
+    _saveChat();
+    await say(line, mood: pajamas ? 'sleepy' : 'tease');
   }
 
   void touch() {
@@ -1039,6 +1072,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   int _lastBreak = 0;
   String _briefNotified = '';
   String _lastNight = '';
+  String _wrapDay = '';
   void _checkIns() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final hour = DateTime.now().hour;
@@ -1050,14 +1084,46 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       pajamas = false; // morning: up and dressed
       notifyListeners();
     }
+    // Woken in the daytime: after a while she gets dressed.
+    if (pajamas && !sleeping && !_bedtime(hour) && now - _pajamasSince > 30 * 60 * 1000) {
+      pajamas = false;
+      notifyListeners();
+    }
+    // A focus session finished: log it and cheer.
+    final tr = extras.tracker;
+    if (tr.focusFinished) {
+      unawaited(tr.endFocus().then((log) {
+        if (log == null) return;
+        setActivity('cheer', length: const Duration(minutes: 2));
+        final week = tr.focusSince(DateTime.now().subtract(Duration(days: DateTime.now().weekday - 1)))[log.project] ?? log.minutes;
+        final line = 'Done! ${log.minutes} minutes on ${log.project} 🎉 That\'s ${week >= 60 ? '${week ~/ 60}h ${week % 60}m' : '$week min'} on it this week. Stretch and drink some water, Boss!';
+        _addNote(line);
+        if (inBackground) {
+          unawaited(mini.say(line));
+        } else {
+          say(line, mood: 'happy');
+        }
+      }));
+    }
     if (sleeping || mode == 'dnd' || busy) return;
+    // 9:30 pm: a gentle "how was your day?" wrap-up.
+    final dt = DateTime.now();
+    if (settings.nightWrap && dt.hour == 21 && dt.minute >= 30 && _wrapDay != dayKey()) {
+      _wrapDay = dayKey();
+      unawaited(Store.setString('wrapDay', _wrapDay));
+      if (inBackground) {
+        unawaited(alarms.showNow('Yura 🌙', 'How was your day, Hiro? Open me and say "wrap up my day".'));
+      } else {
+        _addNote('🌙 Say "wrap up my day" and I\'ll go over today with you.');
+      }
+    }
     if (settings.morningBrief && hour == 7 && DateTime.now().minute < 2 && _briefDay != dayKey() && _briefNotified != dayKey()) {
       _briefNotified = dayKey();
       unawaited(alarms.showNow('Yura ☀️', 'Good morning, Hiro! Your morning brief is ready. Open me and I\'ll read it to you.'));
     }
     if (!inBackground) unawaited(_maybeBrief());
     final active = now - _lastActive < 10 * 60 * 1000;
-    if (active && now - _sessionStart > 90 * 60 * 1000 && now - _lastBreak > 90 * 60 * 1000) {
+    if (active && !tr.focusing && now - _sessionStart > 90 * 60 * 1000 && now - _lastBreak > 90 * 60 * 1000) {
       _lastBreak = now;
       final line = (['Hiro, you\'ve been at it for an hour and a half. Stand up, stretch, drink some water. I\'ll wait.',
         'Break time! Humph, don\'t look at me like that. Your eyes need a rest. Five minutes.']..shuffle()).first;
