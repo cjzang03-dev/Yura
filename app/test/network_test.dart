@@ -199,4 +199,34 @@ void main() {
     expect(helperReply('hi', '', offline: false), isNull);
     expect(offlineReply('hi', ''), contains('offline'));
   });
+
+  test('a model that refuses Google Search or quick thinking is asked again the plain way', () async {
+    final bodies = <Map>[];
+    final client = MockClient((req) async {
+      if (req.method == 'GET') return _json(_models);
+      final body = jsonDecode(req.body) as Map;
+      bodies.add(body);
+      if (body['tools'] != null || body['generationConfig']['thinkingConfig'] != null) {
+        return _json({'error': {'code': 404, 'message': 'models/x is not found or not supported'}}, 404);
+      }
+      return _json({
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'text': '[[mode=normal]]\nStill here!'}
+              ]
+            }
+          }
+        ]
+      });
+    });
+    final s = Settings()
+      ..key = 'AIzaTEST'
+      ..model = 'gemini-3-flash-preview';
+    final reply = await http.runWithClient(() => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hi')]), () => client);
+    expect(reply, contains('Still here!'));
+    expect(s.model, 'gemini-3-flash-preview');
+    expect(bodies.last['tools'], isNull);
+  });
 }

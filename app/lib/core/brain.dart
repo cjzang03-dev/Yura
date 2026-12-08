@@ -140,6 +140,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
         switch (e.kind) {
           case 'model':
             _retired.add(m);
+            _modelCache = null; // the list may be old: fetch a fresh one
           case 'quota':
             _resting[m] = e.retryAfter != null && e.retryAfter! < const Duration(minutes: 10) ? DateTime.now().add(e.retryAfter!) : _nextQuotaReset(DateTime.now());
           default: // busy, empty, slow
@@ -328,6 +329,14 @@ Future<String> _gemini(String key, String model, ({String stable, String context
       break;
     }
     (status, data) = await _post(url, {'x-goog-api-key': key}, body);
+  }
+  // Still refused (some models answer 404 or 400 to the newer extras like
+  // Google Search or quick thinking): ask once more the plain, old way.
+  if ((status == 404 || status == 400) && (body['tools'] != null || body['generationConfig']['thinkingConfig'] != null)) {
+    body.remove('tools');
+    (body['generationConfig'] as Map).remove('thinkingConfig');
+    final (s2, d2) = await _post(url, {'x-goog-api-key': key}, body);
+    if (s2 == 200 || s2 == 429 || s2 >= 500) (status, data) = (s2, d2);
   }
   if (status != 200) {
     final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
