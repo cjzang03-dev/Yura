@@ -259,6 +259,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   DateTime _lastMood = DateTime(2000);
+  int _noApp = 0;
+  bool _toldUsage = false;
   final Map<String, ({double x, double y})> appSpots = {};
 
   Future<void> _loadAppSpots() async {
@@ -291,6 +293,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     _homeApp ??= await phone.homeApp();
     final pkg = await phone.foregroundApp();
+    // Without "Usage access" she can't tell which app is open, so she can't
+    // hop onto apps or fall when one closes. Tell Hiro once (it's lost when the app is reinstalled).
+    if (pkg == null && settings.appAware && !_toldUsage && ++_noApp >= 4 && !await phone.hasUsageAccess()) {
+      _toldUsage = true;
+      unawaited(mini.say("I can't see which app is open, so I can't hop on apps 🥺 Open Yura → Settings → 🔒 Privacy → allow Usage access!"));
+      _addNote('💙 Tiny Yura needs "Usage access" to hop onto apps and fall when they close. Turn it on in Settings → 🔒 Privacy & permissions.');
+    }
+    if (pkg != null) _noApp = 0;
     if (pkg != null && pkg != _app) {
       _app = pkg;
       _appKind = appKind(pkg, _homeApp);
