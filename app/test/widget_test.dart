@@ -116,6 +116,18 @@ void main() {
     expect(darkFor('light', DateTime(2026, 12, 8, 22)), isFalse);
   });
 
+  test('she hears her name (even a little wrong) but not other words', () {
+    for (final t in ['Hey Yura', 'yura open youtube', 'hey eura', 'ok Yoora', 'hey you ra']) {
+      expect(saysName(t), isTrue, reason: t);
+    }
+    expect(afterName('hey yura hide'), 'hide');
+    expect(afterName('Yura, come back.'), 'come back');
+    expect(afterName('hey eura'), '');
+    for (final t in ['you are a good friend', 'the future is bright', 'hey there', 'euros and dollars']) {
+      expect(saysName(t), isFalse, reason: t);
+    }
+  });
+
   test('her name is fixed and speech is split into short pieces', () {
     expect(fixName('eura what time is it'), startsWith('Yura, '));
     expect(fixName('hey euro, open youtube'), startsWith('Yura, '));

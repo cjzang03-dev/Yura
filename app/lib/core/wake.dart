@@ -1,13 +1,13 @@
-// "Hey Yura" in the background, using Picovoice Porcupine (free personal plan).
-// Hiro trains the phrase "Hey Yura" in the Picovoice Console, downloads the
-// Android .ppn file, and gives Yura his AccessKey. A small "Yura is listening"
-// notification keeps her running while other apps are open.
+// "Hey Yura" in the background, using the phone's own speech recognition
+// (no key needed). Yura keeps listening quietly and wakes when she hears her
+// name. A small "Yura is listening" notification keeps her running while other
+// apps are open.
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'package:porcupine_flutter/porcupine_error.dart';
-import 'package:porcupine_flutter/porcupine_manager.dart';
 import 'launcher.dart' show isAndroid;
+import 'util.dart';
+import 'voice.dart';
 
 @pragma('vm:entry-point')
 void wakeServiceStart() => FlutterForegroundTask.setTaskHandler(_KeepAlive());
@@ -24,60 +24,85 @@ class _KeepAlive extends TaskHandler {
 }
 
 class WakeWord {
-  PorcupineManager? _m;
   bool running = false, paused = false;
   String problem = '';
+  int _run = 0;
 
-  Future<bool> start({required String accessKey, required String keywordPath, required VoidCallback onWake}) async {
-    if (!isAndroid || accessKey.isEmpty || keywordPath.isEmpty) return false;
+  /// busy: true while she's listening to Hiro, thinking or talking (her own
+  /// voice saying "Yura" mustn't wake her).
+  Future<bool> start({required Voice voice, required String lang, required VoidCallback onWake, required void Function(String) onCommand, required bool Function() busy}) async {
+    if (!isAndroid) return false;
     await stop();
-    try {
-      await _service(true);
-      _m = await PorcupineManager.fromKeywordPaths(accessKey, [keywordPath], (_) => onWake(), sensitivities: [0.72], errorCallback: (PorcupineException e) {
-        problem = e.message ?? '$e';
-      });
-      await _m!.start();
-      running = true;
-      paused = false;
-      problem = '';
-      return true;
-    } on PorcupineException catch (e) {
-      problem = e.message ?? '$e';
-    } catch (e) {
-      problem = '$e';
+    await _service(true);
+    running = true;
+    paused = false;
+    problem = '';
+    unawaited(_loop(++_run, voice, lang, onWake, onCommand, busy));
+    return true;
+  }
+
+  Future<void> _loop(int run, Voice voice, String lang, VoidCallback onWake, void Function(String) onCommand, bool Function() busy) async {
+    var errors = 0;
+    while (running && run == _run) {
+      if (paused || busy()) {
+        await Future.delayed(const Duration(milliseconds: 600));
+        continue;
+      }
+      var found = false;
+      var said = '';
+      String? err;
+      await voice.listen(
+        lang: lang,
+        quiet: true,
+        onPartial: (t) {
+          said = t;
+          if (!found && saysName(t) && !paused && !busy()) {
+            found = true;
+            // Give him a moment to finish ("Hey Yura, hide"), then stop.
+            Future.delayed(const Duration(milliseconds: 1300), () => voice.stopListening());
+          }
+        },
+        onError: (e) => err = e,
+      );
+      if (!running || run != _run) break;
+      if (found && !paused && !busy()) {
+        errors = 0;
+        final rest = afterName(said);
+        if (rest.split(' ').where((w) => w.isNotEmpty).isNotEmpty) {
+          onCommand('Yura, $rest'); // said it all in one breath
+        } else {
+          onWake();
+        }
+        await Future.delayed(const Duration(milliseconds: 1500));
+        continue;
+      }
+      if (err != null && !err!.contains('no_match') && !err!.contains('speech_timeout')) {
+        errors++;
+        problem = err!;
+      } else {
+        errors = 0;
+        problem = '';
+      }
+      // Errors (mic busy in another app, no internet): rest a little longer each time.
+      await Future.delayed(Duration(milliseconds: errors == 0 ? 250 : (1500 * errors).clamp(1500, 15000)));
     }
-    running = false;
-    await _service(false);
-    return false;
   }
 
   /// Let the microphone go while Yura listens to Hiro properly.
   Future<void> pause() async {
     if (!running || paused) return;
     paused = true;
-    try {
-      await _m?.stop();
-    } catch (_) {}
   }
 
   Future<void> resume() async {
     if (!running || !paused) return;
     paused = false;
-    try {
-      await _m?.start();
-    } catch (e) {
-      problem = '$e';
-    }
   }
 
   Future<void> stop() async {
     running = false;
     paused = false;
-    try {
-      await _m?.stop();
-      await _m?.delete();
-    } catch (_) {}
-    _m = null;
+    _run++;
     await _service(false);
   }
 
@@ -96,7 +121,7 @@ class WakeWord {
         if (await FlutterForegroundTask.isRunningService) return;
         await FlutterForegroundTask.startService(
           serviceTypes: [ForegroundServiceTypes.microphone],
-          notificationTitle: 'Yura is listening 💜',
+          notificationTitle: 'Yura is listening 💙',
           notificationText: 'Say "Hey Yura" anytime.',
           callback: wakeServiceStart,
         );

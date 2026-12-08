@@ -1,9 +1,6 @@
 // Settings: brain, voice, personality, memory, contacts, rules, world, PIN.
-import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
@@ -32,7 +29,6 @@ class _SettingsPageState extends State<SettingsPage> {
   final _pin = TextEditingController();
   final _geminiKey = TextEditingController(), _claudeKey = TextEditingController();
   String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '';
-  final _picoKey = TextEditingController();
 
   @override
   void initState() {
@@ -275,12 +271,12 @@ class _SettingsPageState extends State<SettingsPage> {
                       ? 'Stopped listening for "Hey Yura".'
                       : s.wakeWords.running
                       ? 'Listening for "Hey Yura" ✓'
-                      : 'Not listening yet: ${s.wakeWords.problem.isNotEmpty ? s.wakeWords.problem : 'add your Picovoice key and "Hey Yura" file below (Brain & keys).'}',
+                      : 'Not listening yet${s.wakeWords.problem.isNotEmpty ? ': ${s.wakeWords.problem}' : '.'}',
                 );
               },
               sub: s.wakeWords.running
                   ? 'Listening ✓ (a small notification shows while she listens)'
-                  : 'Works in other apps too. Needs the key and file below.',
+                  : 'Say "Hey Yura" (or just "Yura") anytime, in other apps too. Uses the phone\'s own speech recognition: no key needed.',
             ),
             if (_wakeMsg.isNotEmpty) _note(_wakeMsg),
             _switch('Hands-free talking', st.handsFree, (v) {
@@ -364,65 +360,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             if (_keyMsg.isNotEmpty) _note(_keyMsg),
             const SizedBox(height: 6),
-            _note('Picovoice key (for "Hey Yura"): ${_masked(st.picoKey)}'),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(controller: _picoKey, obscureText: true, decoration: inputStyle('Paste your Picovoice AccessKey', glow)),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: 'Paste',
-                  icon: const Icon(Icons.content_paste_rounded),
-                  onPressed: () async {
-                    _picoKey.text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
-                  },
-                ),
-                OutlinedButton(
-                  onPressed: () async {
-                    st.picoKey = _picoKey.text.trim();
-                    _picoKey.clear();
-                    await s.saveKeys();
-                    await _save();
-                    await s.startWakeWord();
-                    setState(() => _wakeMsg = st.picoKey.isEmpty ? 'Key removed.' : 'Key saved ✓');
-                  },
-                  child: const Text('Save'),
-                ),
-              ],
-            ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.upload_file_rounded, size: 18),
-                  label: Text(st.wakeFile.isEmpty ? 'Choose "Hey Yura" file (.ppn)' : '"Hey Yura" file ✓ (change)'),
-                  onPressed: () async {
-                    try {
-                      final files = await FilePicker.pickFiles(type: FileType.any);
-                      if (files.isEmpty) return;
-                      final f = files.first;
-                      if (!f.name.toLowerCase().endsWith('.ppn')) {
-                        setState(() => _wakeMsg = 'That isn\'t a .ppn file. Unzip the download from Picovoice and pick the .ppn inside.');
-                        return;
-                      }
-                      final dir = await getApplicationSupportDirectory();
-                      final dest = File('${dir.path}/hey_yura.ppn');
-                      await dest.writeAsBytes(await f.readAsBytes());
-                      st.wakeFile = dest.path;
-                      await _save();
-                      await s.startWakeWord();
-                      setState(() => _wakeMsg = '"Hey Yura" file saved ✓');
-                    } catch (e) {
-                      setState(() => _wakeMsg = 'Could not read that file: $e');
-                    }
-                  },
-                ),
-                TextButton(onPressed: () => s.launcher.openUrl('https://console.picovoice.ai/'), child: const Text('Picovoice Console ↗')),
-              ],
-            ),
-            _note('Tip: in the Picovoice Console, train "Hey Yura" and also add how you say it (e.g. "Hey Eura") for better hearing.'),
             const SizedBox(height: 6),
             _note(st.pinHash != null ? '🔐 PIN is on: asked when Yura opens and before Settings.' : '🔐 No PIN set.'),
             Row(

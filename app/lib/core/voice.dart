@@ -133,10 +133,13 @@ class Voice {
   /* ---------- listening ---------- */
   bool get listening => _stt.isListening;
 
+  void Function(String)? _onErr; // the current listener's error handler
+
   Future<bool> _ensureStt(void Function(String) onError) async {
+    _onErr = onError;
     if (_sttReady) return true;
     try {
-      _sttReady = await _stt.initialize(onError: (e) => onError(e.errorMsg));
+      _sttReady = await _stt.initialize(onError: (e) => _onErr?.call(e.errorMsg));
     } catch (_) {
       _sttReady = false;
     }
@@ -145,12 +148,17 @@ class Voice {
 
   /// Listens once. onPartial gets live text; returns the final text ("" if nothing).
   /// onDevice: use the phone's offline speech pack (no internet needed).
-  Future<String> listen({String lang = 'en-US', bool onDevice = false, required ValueChanged<String> onPartial, required void Function(String) onError}) async {
+  /// quiet: listening for her name in the background (doesn't stop her voice, waits longer).
+  Future<String> listen({String lang = 'en-US', bool onDevice = false, bool quiet = false, required ValueChanged<String> onPartial, required void Function(String) onError}) async {
     if (!await _ensureStt(onError)) {
       onError('unavailable');
       return '';
     }
-    await stop();
+    if (quiet) {
+      await stopListening();
+    } else {
+      await stop();
+    }
     final done = Completer<String>();
     var last = '';
     await _stt.listen(
@@ -160,8 +168,8 @@ class Voice {
         onDevice: onDevice,
         cancelOnError: true,
         listenMode: ListenMode.dictation,
-        pauseFor: const Duration(seconds: 3),
-        listenFor: const Duration(seconds: 30),
+        pauseFor: Duration(seconds: quiet ? 10 : 3),
+        listenFor: Duration(seconds: quiet ? 60 : 30),
       ),
       onResult: (r) {
         last = r.recognizedWords;

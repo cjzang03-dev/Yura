@@ -131,3 +131,19 @@ List<String> splitForSpeech(String text) {
   }
   return out;
 }
+
+/// Did Hiro call her name? (For "Hey Yura" with the phone's own speech
+/// recognition, which often hears her name a little wrong.)
+bool saysName(String heard) => RegExp(
+        r"\b(yura|yuura|yoora|yourra|yora|eura|eurah|iura|yu ra)\b|\b(hey|hi|ok|okay|oi)\s+(ura|you ra|euro|laura|aura|nura|yuri|yeah ra)\b",
+        caseSensitive: false)
+    .hasMatch(heard);
+
+/// What Hiro said after her name ("hey yura hide" → "hide"). "" if nothing.
+String afterName(String heard) {
+  final m = RegExp(
+          r"\b(?:(?:hey|hi|ok|okay|oi)\s+)?(?:yura|yuura|yoora|yourra|yora|eura|eurah|iura|yu ra|ura|you ra|euro|laura|aura|nura|yuri|yeah ra)\b[,.!?]*\s*",
+          caseSensitive: false)
+      .firstMatch(heard);
+  return m == null ? '' : heard.substring(m.end).replaceAll(RegExp(r'[.!?]+$'), '').trim();
+}

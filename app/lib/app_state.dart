@@ -199,11 +199,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   Future<void> startWakeWord() async {
-    if (!settings.wakeWord || settings.picoKey.isEmpty || settings.wakeFile.isEmpty) {
+    if (!settings.wakeWord) {
       await wakeWords.stop();
       return;
     }
-    await wakeWords.start(accessKey: settings.picoKey, keywordPath: settings.wakeFile, onWake: _called);
+    await wakeWords.start(voice: voice, lang: settings.listen, onWake: _called, onCommand: (t) => send(t, fromVoice: true), busy: () => listening || busy || speaking || _saying || locked);
     notifyListeners();
   }
 
@@ -213,20 +213,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (inBackground) return;
       inBackground = true;
       _startAppWatch();
-      if (settings.miniYura && !locked) {
-        final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
-        if (view != null) {
-          final size = view.physicalSize / view.devicePixelRatio;
-          mini.start = OverlayPosition(size.width / 2 - 48, size.height - 140 - 34);
-        }
-        mini.show().then((_) {
-          _syncMini();
-          if (mini.lastError.isNotEmpty && !_toldMini) {
-            _toldMini = true;
-            _addNote('💜 Tiny Yura couldn\'t come out: allow "Display over other apps" in Settings → 🧚 Tiny Yura & "Hey Yura".');
-          }
-        });
-      }
+      if (!tinyHidden) unawaited(_showMini());
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
       _stopAutoScroll();
@@ -239,6 +226,25 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           if (!listening && !busy) talk();
         });
       }
+    }
+  }
+
+  /// True after "Yura, hide": tiny Yura stays away until "Yura, come back".
+  bool tinyHidden = false;
+
+  Future<void> _showMini() async {
+    if (!settings.miniYura || locked) return;
+    final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+    if (view != null) {
+      final size = view.physicalSize / view.devicePixelRatio;
+      mini.start = OverlayPosition(size.width / 2 - 48, size.height - 140 - 34);
+    }
+    await mini.show();
+    _app = ''; // she checks which app is open again and hops onto it
+    _syncMini();
+    if (mini.lastError.isNotEmpty && !_toldMini) {
+      _toldMini = true;
+      _addNote('💙 Tiny Yura couldn\'t come out: allow "Display over other apps" in Settings → 🔒 Privacy & permissions.');
     }
   }
 
@@ -867,6 +873,20 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (RegExp(r'^(like( it| this)?|double tap|heart it)$').hasMatch(t)) return reel('like');
       if (RegExp(r'^(pause( it)?|play( it)?|resume)$').hasMatch(t)) return reel('pause');
     }
+    // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
+    if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {
+      tinyHidden = true;
+      await mini.hide();
+      return 'Okay, hiding~ Say "Yura, come back" when you want me 💙';
+    }
+    if (RegExp(r'^(?:please )?(come back|come out|show yourself|bring tiny yura back|appear)(?: please)?$').hasMatch(t)) {
+      tinyHidden = false;
+      if (inBackground) {
+        await _showMini();
+        await Future.delayed(const Duration(milliseconds: 800));
+      }
+      return "I'm back! Did you miss me? 💙";
+    }
     final theme = RegExp(r'^(?:turn on |switch to |use |go )?(dark|light|night)(?: mode| theme)?(?: on| please)?$').firstMatch(t);
     if (theme != null) {
       settings.theme = theme.group(1) == 'light' ? 'light' : 'dark';
@@ -1048,7 +1068,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<void> saveSettings() async {
     await SettingsStore.save(settings);
     // Changed by voice? Start or stop "Hey Yura" to match.
-    final wantEar = settings.wakeWord && settings.picoKey.isNotEmpty && settings.wakeFile.isNotEmpty;
+    final wantEar = settings.wakeWord;
     if (loaded && !wakeWords.paused && ((wantEar && !wakeWords.running) || (!settings.wakeWord && wakeWords.running))) unawaited(startWakeWord());
     if (loaded && !settings.miniYura) unawaited(mini.hide());
     notifyListeners();

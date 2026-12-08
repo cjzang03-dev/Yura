@@ -58,8 +58,6 @@ class Settings {
   bool appAware = true; // tiny Yura knows which app is open (needs Usage access)
   bool watchWithMe = false; // she reacts to what's on screen (asks Android each time)
   bool wakeWord = false;
-  String picoKey = ''; // Picovoice AccessKey (kept in the secure vault)
-  String wakeFile = ''; // the "Hey Yura" .ppn file, copied into the app
 
   bool get hasBrain => key.isNotEmpty || claudeKey.isNotEmpty;
 
@@ -71,7 +69,7 @@ class Settings {
         'theme': theme, 'wordsOnScreen': wordsOnScreen, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
-        'miniYura': miniYura, 'clearHearing': clearHearing, 'appAware': appAware, 'wakeWord': wakeWord, 'wakeFile': wakeFile,
+        'miniYura': miniYura, 'clearHearing': clearHearing, 'appAware': appAware, 'wakeWord': wakeWord,
         'pinHash': pinHash, 'pinSalt': pinSalt, 'demoSkipped': demoSkipped,
       };
 
@@ -110,7 +108,6 @@ class Settings {
     clearHearing = j['clearHearing'] ?? clearHearing;
     appAware = j['appAware'] ?? appAware;
     wakeWord = j['wakeWord'] ?? wakeWord;
-    wakeFile = j['wakeFile'] ?? wakeFile;
     pinHash = j['pinHash'];
     pinSalt = j['pinSalt'];
     demoSkipped = j['demoSkipped'] ?? demoSkipped;
@@ -133,7 +130,7 @@ class SettingsStore {
     try {
       s.key = await _secure.read(key: 'gemini_key') ?? '';
       s.claudeKey = await _secure.read(key: 'claude_key') ?? '';
-      s.picoKey = await _secure.read(key: 'pico_key') ?? '';
+      await _secure.delete(key: 'pico_key'); // Picovoice is gone: forget the old key
     } catch (_) {/* vault unavailable */}
     return s;
   }
@@ -147,7 +144,6 @@ class SettingsStore {
     try {
       await _secure.write(key: 'gemini_key', value: s.key);
       await _secure.write(key: 'claude_key', value: s.claudeKey);
-      await _secure.write(key: 'pico_key', value: s.picoKey);
     } catch (_) {/* vault unavailable */}
   }
 }
