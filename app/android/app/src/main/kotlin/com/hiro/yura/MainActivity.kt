@@ -11,6 +11,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -37,6 +38,24 @@ class MainActivity : FlutterActivity() {
                     "hasUsageAccess" -> result.success(hasUsageAccess())
                     "openUsageAccess" -> {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "openPermission" -> {
+                        // The phone's own page for one of Yura's permissions, so Hiro can turn it off there too.
+                        val pkg = Uri.parse("package:$packageName")
+                        val i = when (call.argument<String>("kind")) {
+                            "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)
+                            "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                            "touch" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                            "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg) // location, microphone, camera…
+                        }
+                        try {
+                            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: Exception) {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
                         result.success(true)
                     }
                     "foregroundApp" -> result.success(foregroundApp())

@@ -51,7 +51,7 @@ class Activity {
 /// Her normal day when nothing special is happening.
 String dayScene(DateTime now) {
   final h = now.hour, half = (now.minute ~/ 30) + h * 2;
-  if (h >= 23 || h < 7) return 'work_tired'; // up late (asleep is handled separately)
+  if (h >= 22 || h < 7) return 'work_tired'; // up late (asleep is handled separately)
   if (h < 9) return 'home_standing';
   if (h < 12) return half.isEven ? 'work_typing' : 'work_writing';
   if (h < 14) return 'home_noodles';

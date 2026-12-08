@@ -216,6 +216,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (!tinyHidden) unawaited(_showMini());
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
+      _asleepIfLate();
       _stopAutoScroll();
       Future.delayed(const Duration(seconds: 2), _maybeBrief);
       _appTimer?.cancel();
@@ -456,6 +457,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   void unlock() {
+    _asleepIfLate(fresh: true);
     unawaited(startWakeWord()); // "Hey Yura" (starts while the app is open, so Android allows the microphone)
     locked = false;
     unawaited(updateLocation());
@@ -472,6 +474,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   bool _justWoke = false;
   static final sleepWords = RegExp(r"good ?night|\brest now\b|go to (sleep|bed)|sleep now|time to sleep|nighty? ?night", caseSensitive: false);
 
+  static bool _bedtime(int hour) => hour >= 22 || hour < 7;
+
+  /// Opening Yura late at night: she's already asleep in bed (unless he just talked to her).
+  void _asleepIfLate({bool fresh = false}) {
+    final quiet = DateTime.now().millisecondsSinceEpoch - _lastActive > 5 * 60 * 1000;
+    if (!sleeping && !pajamas && _bedtime(DateTime.now().hour) && (fresh || quiet) && !busy && !listening && !speaking) goToSleep();
+  }
+
   void goToSleep() {
     if (sleeping) return;
     sleeping = true;
@@ -484,7 +494,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     sleeping = false;
     _justWoke = true;
     final h = DateTime.now().hour;
-    pajamas = h >= 21 || h < 7;
+    pajamas = _bedtime(h);
     notifyListeners();
   }
 
@@ -1033,7 +1043,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final now = DateTime.now().millisecondsSinceEpoch;
     final hour = DateTime.now().hour;
     // Bedtime: late at night, after a few quiet minutes, she goes to bed by herself.
-    if (!sleeping && (hour >= 23 || hour < 7) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
+    if (!sleeping && !pajamas && _bedtime(hour) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
     // Morning: she gets up by herself.
     if ((sleeping || pajamas) && hour == 7) {
       sleeping = false;

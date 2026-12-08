@@ -17,6 +17,10 @@ class Device {
 
   Future<bool> hasUsageAccess() async => await _call<bool>('hasUsageAccess') ?? false;
   Future<void> openUsageAccess() => _call('openUsageAccess');
+
+  /// Opens the phone's own settings page for one of Yura's permissions:
+  /// overlay, usage, touch, notifications, battery, or app (location, microphone, camera).
+  Future<void> openPermission(String kind) => _call('openPermission', {'kind': kind});
   Future<String?> foregroundApp() => _call<String>('foregroundApp');
   Future<String?> homeApp() => _call<String>('homeApp');
 

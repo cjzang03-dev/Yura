@@ -150,6 +150,13 @@ class _SettingsPageState extends State<SettingsPage> {
     await _save();
   }
 
+  /// Turned something off: also take Hiro to the phone's page to turn the permission off there.
+  Future<void> _phoneOff(String kind, String what) async {
+    if (!isAndroid || !s.settings.phoneToo) return;
+    setState(() => _wakeMsg = 'Opening phone settings: turn off $what there too.');
+    await s.phone.openPermission(kind);
+  }
+
   Widget _switch(String title, bool value, ValueChanged<bool> onChanged, {String? sub}) => SwitchListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(title),
@@ -266,6 +273,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.wakeWord = v;
                 await _save();
                 await s.startWakeWord();
+                if (!v) await _phoneOff('app', 'Permissions → Microphone (if you don\'t want her to hear you at all)');
                 setState(
                   () => _wakeMsg = !v
                       ? 'Stopped listening for "Hey Yura".'
@@ -403,6 +411,19 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
           // ---------------- 3. Privacy & permissions ----------------
           _card('🔒 PRIVACY & PERMISSIONS', [
+            if (isAndroid) ...[
+              _switch('📱 Also turn off in phone settings', st.phoneToo, (v) async {
+                st.phoneToo = v;
+                await _save();
+                setState(() {});
+              }, sub: 'When you turn something off here, Yura opens the phone\'s own page so you can take the permission away there too.'),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.settings_rounded, size: 18),
+                label: const Text('All of Yura\'s phone permissions'),
+                onPressed: () => s.phone.openPermission('app'),
+              ),
+              if (_wakeMsg.startsWith('Opening phone')) _note(_wakeMsg),
+            ],
             _switch(
               '📍 Follow my location',
               st.followLocation,
@@ -410,6 +431,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.followLocation = v;
                 await _save();
                 if (v) await s.updateLocation();
+                if (!v) await _phoneOff('app', 'Permissions → Location → Don\'t allow');
                 await s.refreshWeather();
                 setState(() {});
               },
@@ -424,6 +446,7 @@ class _SettingsPageState extends State<SettingsPage> {
               }
               st.miniYura = v;
               await _save();
+              if (!v) await _phoneOff('overlay', '"Display over other apps" for Yura');
             }, sub: 'Tap her to talk, drag her anywhere, long-press to hide. She hides in chats, banking and private apps.'),
             if (isAndroid)
               FutureBuilder<bool>(
@@ -439,9 +462,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
               ),
-            _switch('Tiny Yura knows which app is open', st.appAware, (v) {
+            _switch('Tiny Yura knows which app is open', st.appAware, (v) async {
               st.appAware = v;
-              _save();
+              await _save();
+              if (!v) await _phoneOff('usage', '"Usage access" for Yura');
+              setState(() {});
             }),
             if (isAndroid && st.appAware)
               FutureBuilder<bool>(
@@ -465,15 +490,23 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               FutureBuilder<bool>(
                 future: s.phone.touchReady(),
-                builder: (context, snap) => _status(
-                  snap.data ?? false,
-                  'Touch helper is on',
-                  'Touch helper is off',
-                  button: 'Turn on',
-                  onTap: () async {
-                    await s.phone.openTouchSettings();
-                    setState(() {});
-                  },
+                builder: (context, snap) => Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    _status(
+                      snap.data ?? false,
+                      'Touch helper is on',
+                      'Touch helper is off',
+                      button: 'Turn on',
+                      onTap: () async {
+                        await s.phone.openTouchSettings();
+                        setState(() {});
+                      },
+                    ),
+                    if (snap.data ?? false)
+                      TextButton(onPressed: () => s.phone.openPermission('touch'), child: const Text('Turn off')),
+                  ],
                 ),
               ),
               _note('In the page that opens: Installed apps (or Downloaded services) → Yura touch helper → On.'),
@@ -488,7 +521,14 @@ class _SettingsPageState extends State<SettingsPage> {
               setState(() {});
             }, sub: 'Tiny Yura reacts to videos and reels only. Never chats, browsers, banking or other apps. Android asks you each time.'),
             const SizedBox(height: 4),
-            OutlinedButton(onPressed: () => s.alarms.askPermissions(), child: const Text('Allow notifications & alarms')),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                OutlinedButton(onPressed: () => s.alarms.askPermissions(), child: const Text('Allow notifications & alarms')),
+                if (isAndroid) TextButton(onPressed: () => s.phone.openPermission('notifications'), child: const Text('Turn off notifications')),
+              ],
+            ),
           ]),
           // ---------------- Advanced ----------------
           Padding(
