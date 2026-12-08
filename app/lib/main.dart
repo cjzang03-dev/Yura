@@ -1,6 +1,7 @@
 // Yura - Your Ultra Reliable Assistant 💜
 import 'package:material_ui/material_ui.dart';
-import 'dart:math' show max, pi, sin;
+import 'dart:async';
+import 'dart:math' show max;
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'app_state.dart';
@@ -9,8 +10,7 @@ import 'ui/chat_panel.dart';
 import 'ui/mini_overlay.dart';
 import 'ui/onboarding.dart';
 import 'ui/pin.dart';
-import 'ui/poses.dart';
-import 'ui/scene.dart';
+import 'ui/yura_view.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
 
@@ -39,11 +39,12 @@ class YuraApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final glow = s.loaded ? s.glow : const Color(0xFFA66BFF);
+        final glow = s.loaded ? s.glow : const Color(0xFF5B8CFF);
+        YuraColors.light = s.loaded && !s.dark;
         return MaterialApp(
           title: 'Yura',
           debugShowCheckedModeBanner: false,
-          theme: yuraTheme(glow),
+          theme: yuraTheme(glow, light: YuraColors.light),
           // Let a mouse drag the chat sheet too (laptop), not only fingers.
           scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
           home: !s.loaded
@@ -79,6 +80,22 @@ class _HomeState extends State<Home> {
   bool _chatOpen = false; // false: full-screen Yura, just talk
   bool _typing = false; // open the chat with the keyboard up
   final _focusRequest = ValueNotifier(0); // keyboard button while the chat is open
+  bool _controls = false; // the buttons show for 4 seconds after a tap
+  Timer? _hideControls;
+
+  void _showControls() {
+    setState(() => _controls = true);
+    _hideControls?.cancel();
+    _hideControls = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _controls = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hideControls?.cancel();
+    super.dispose();
+  }
 
   Future<void> _openSettings(BuildContext context) async {
     if (!await askPin(context, s, 'PIN to open Settings')) return;
@@ -113,9 +130,9 @@ class _HomeState extends State<Home> {
             if (wide) {
               const avatarX = 0.38;
               return Stack(fit: StackFit.expand, children: [
-                Scene(s: s, avatarX: avatarX),
+                YuraView(s: s),
                 _TopBar(s: s, onSettings: () => _openSettings(context)),
-                _Talk(s: s, avatarX: avatarX),
+                if (s.settings.wordsOnScreen) _Talk(s: s, avatarX: avatarX),
                 Positioned(top: 70, right: 18, bottom: 18, width: 390, child: chat),
               ]);
             }
@@ -139,7 +156,11 @@ class _HomeState extends State<Home> {
             final topBar = _TopBar(
               s: s,
               chatOpen: _chatOpen,
-              onSettings: () => _openSettings(context),
+              onSettings: () {
+                _hideControls?.cancel();
+                setState(() => _controls = false);
+                _openSettings(context);
+              },
               onKeyboard: () {
                 if (_chatOpen) {
                   setState(() => s.tab = 0);
@@ -148,20 +169,34 @@ class _HomeState extends State<Home> {
                   openChat(type: true);
                 }
               },
-              onChat: () => _chatOpen ? close() : openChat(type: true), // opens with the keyboard ready
+              onChat: () {
+                setState(() => _controls = false);
+                _chatOpen ? close() : openChat(type: true); // opens with the keyboard ready
+              },
               onToday: () {
-                if (!_chatOpen) return openChat(tab: 1);
+                if (!_chatOpen) {
+                  setState(() => _controls = false);
+                  return openChat(tab: 1);
+                }
                 setState(() => s.tab = s.tab == 1 ? 0 : 1);
                 if (_extent < 0.6) _sheet.animateTo(0.75, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
               },
             );
             if (!_chatOpen) {
-              // Just Yura and her room. Tap her (or the mic up top) to talk.
+              // Just Yura. No buttons, no words: tap shows the buttons for 4 seconds,
+              // a long press talks (or say "Hey Yura").
               return Stack(fit: StackFit.expand, children: [
-                s.settings.look == 'full' ? PoseScene(s: s) : Scene(s: s, avatarX: 0.5),
-                topBar,
-                Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
-                if (s.busy) _Thinking(s: s, top: MediaQuery.paddingOf(context).top + 92),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _showControls,
+                  onLongPress: () => s.listening || s.speaking ? s.stopAll() : s.talk(),
+                  child: YuraView(s: s),
+                ),
+                IgnorePointer(
+                  ignoring: !_controls,
+                  child: AnimatedOpacity(opacity: _controls ? 1 : 0, duration: const Duration(milliseconds: 350), child: Stack(fit: StackFit.expand, children: [topBar])),
+                ),
+                if (s.settings.wordsOnScreen) Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
               ]);
             }
 
@@ -172,11 +207,9 @@ class _HomeState extends State<Home> {
                   right: 0,
                   top: 0,
                   height: h * max(0.72, 1.14 - _extent),
-                  child: s.settings.look == 'full' ? PoseScene(s: s) : Scene(s: s, avatarX: 0.5)),
-              Positioned(left: 0, right: 0, top: h * max(0.72, 1.14 - _extent), bottom: 0, child: const ColoredBox(color: YuraColors.bg)),
+                  child: YuraView(s: s)),
+              Positioned(left: 0, right: 0, top: h * max(0.72, 1.14 - _extent), bottom: 0, child: ColoredBox(color: YuraColors.bg)),
               topBar,
-              if (s.listening) Positioned(left: 0, right: 0, top: 0, bottom: h * _extent - 6, child: _Talk(s: s, avatarX: 0.5)),
-              if (s.busy) _Thinking(s: s, top: MediaQuery.paddingOf(context).top + 70),
               NotificationListener<DraggableScrollableNotification>(
                 onNotification: (n) {
                   if ((n.extent - _extent).abs() > 0.01) setState(() => _extent = n.extent);
@@ -316,77 +349,6 @@ class _RoundButton extends StatelessWidget {
           ]),
         ),
       );
-}
-
-/// A thought bubble by her head while her brain is working, so Hiro can see
-/// she heard him and is thinking.
-class _Thinking extends StatefulWidget {
-  final YuraState s;
-  final double top;
-  const _Thinking({required this.s, required this.top});
-  @override
-  State<_Thinking> createState() => _ThinkingState();
-}
-
-class _ThinkingState extends State<_Thinking> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final glow = widget.s.glow;
-    return Positioned(
-      top: widget.top,
-      left: 0,
-      right: 0,
-      child: IgnorePointer(
-        child: Align(
-          alignment: const Alignment(0.55, 0),
-          child: AnimatedBuilder(
-            animation: _a,
-            builder: (_, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: YuraColors.glass,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: glow),
-                  boxShadow: [BoxShadow(color: glow.withValues(alpha: 0.45), blurRadius: 18)],
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Hmm', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  const SizedBox(width: 6),
-                  for (var i = 0; i < 3; i++)
-                    Transform.translate(
-                      offset: Offset(0, -5 * max(0, sin((_a.value - i * 0.18) * 2 * pi))),
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                        decoration: BoxDecoration(color: glow, shape: BoxShape.circle),
-                      ),
-                    ),
-                ]),
-              ),
-              // little bubbles leading down to her head
-              Padding(
-                padding: const EdgeInsets.only(left: 10, top: 4),
-                child: Container(width: 10, height: 10, decoration: BoxDecoration(color: YuraColors.glass, shape: BoxShape.circle, border: Border.all(color: glow))),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 4, top: 3),
-                child: Container(width: 6, height: 6, decoration: BoxDecoration(color: YuraColors.glass, shape: BoxShape.circle, border: Border.all(color: glow))),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Caption and "listening" under Yura.

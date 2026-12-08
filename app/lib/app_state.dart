@@ -25,6 +25,9 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 import 'core/real_voice.dart';
 import 'core/world.dart';
+import 'core/scenes.dart';
+import 'core/occasions.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 const modes = ['normal', 'teacher', 'business', 'translator', 'roast', 'dnd'];
 
@@ -87,6 +90,29 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   String partial = '';
   int tab = 0; // 0 chat, 1 today
   final ValueNotifier<int> word = ValueNotifier(0); // ticks on each spoken word
+
+  /* ---------- big Yura's picture, dark mode ---------- */
+  final Activity activity = Activity();
+  double hearLevel = 0; // how loud Hiro is while she listens (edge glow)
+  bool get dark => darkFor(settings.theme, DateTime.now());
+  String get sceneNow => chooseScene(
+        now: DateTime.now(),
+        sleeping: sleeping,
+        pajamas: pajamas,
+        kira: wearsKira(settings.outfit, DateTime.now()),
+        speaking: speaking,
+        mode: mode,
+        activity: activity,
+      );
+
+  @override
+  void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)}) {
+    activity
+      ..kind = kind
+      ..step = step
+      ..until = DateTime.now().add(length);
+    notifyListeners();
+  }
 
   // Test overrides (Settings → Test weather, season and time)
   String testWeather = '', testSeason = '', testTime = '';
@@ -166,13 +192,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   void _called() {
-    // Tapped tiny Yura or said "Hey Yura": come forward and listen.
-    if (inBackground) {
-      _talkWhenBack = true;
-      bringToFront();
-    } else if (!listening && !busy) {
-      talk();
-    }
+    // Tapped tiny Yura or said "Hey Yura": she listens right away, where Hiro is.
+    // (In another app she stays there as tiny Yura, so reels keep playing.)
+    if (listening || busy) return;
+    unawaited(talk(chime: true));
   }
 
   Future<void> startWakeWord() async {
@@ -206,6 +229,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
+      _stopAutoScroll();
+      Future.delayed(const Duration(seconds: 2), _maybeBrief);
       _appTimer?.cancel();
       mini.hide();
       if (_talkWhenBack) {
@@ -260,6 +285,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         'temp': weather.temp ?? 99,
         'city': weather.city,
         'hour': DateTime.now().hour,
+        'outfit': tinyOutfit(now: DateTime.now(), kira: wearsKira(settings.outfit, DateTime.now()), season: season),
+        'weather': weatherKind,
       }));
     }
     _homeApp ??= await phone.homeApp();
@@ -267,6 +294,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (pkg != null && pkg != _app) {
       _app = pkg;
       _appKind = appKind(pkg, _homeApp);
+      if (!const ['video', 'social'].contains(_appKind)) _stopAutoScroll();
       final saved = appSpots[pkg];
       if (settings.appAware) unawaited(mini.app(_appKind, pkg: pkg, spot: saved));
     }
@@ -329,6 +357,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     await life.load();
     await extras.load();
     await _loadAppSpots();
+    _briefDay = await Store.getString('briefDay') ?? '';
     await here.load();
     chat = (await Store.list('chat')).map(ChatItem.fromJson).toList();
     mode = modes.contains(await Store.getString('mode')) ? (await Store.getString('mode'))! : 'normal';
@@ -337,7 +366,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     locked = settings.pinHash != null;
     voice.onWord = () => word.value++;
     voice.onSpeaking = (v) {
-      speaking = v;
+      speaking = v || _saying;
       notifyListeners();
     };
     await voice.init();
@@ -454,6 +483,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<void> send(String text, {bool fromVoice = false, Uint8List? audio}) async {
     _fromVoice = fromVoice;
     text = text.trim();
+    if (fromVoice && audio == null) text = fixName(text);
     if (audio != null) text = '🎤 …';
     if (text.isEmpty || busy) return;
     touch();
@@ -465,6 +495,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     chat.add(mine);
     _saveChat();
     notifyListeners();
+    // Instant commands (no waiting for her brain): reels, dark mode, torch…
+    final quick = audio == null ? await _quick(text) : null;
+    if (quick != null) {
+      if (quick.isNotEmpty) chat.add(ChatItem('yura', quick));
+      _saveChat();
+      busy = false;
+      notifyListeners();
+      if (quick.isNotEmpty) {
+        inBackground ? unawaited(mini.say(quick)) : await say(quick, mood: 'happy');
+      }
+      return;
+    }
     // "Watch with me" / "stop watching"
     if (audio == null && RegExp(r'\b(watch (this |it )?(with me|together)|let.?s watch)\b', caseSensitive: false).hasMatch(text)) {
       final ok = await startWatching();
@@ -515,8 +557,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         location: settings.followLocation ? (_atPlace.isNotEmpty ? '$_atPlace (${here.place})' : here.place) : '',
         extras: extras,
         battery: battery == null ? '' : '${battery!.level}%${battery!.charging ? ', charging' : ''}',
+        outfit: outfitText(sceneNow),
         note: audio != null
-            ? 'Hiro sent a VOICE message (the attached audio). Start your reply with one line: [[heard: exactly what he said, in his own words and language]], then the control line as usual. If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
+            ? 'Hiro sent a VOICE message (the attached audio). Start your reply with one line: [[heard: exactly what he said, in his own words and language]], then the control line as usual. '
+                'He speaks English with a Bhutanese accent and mixes in Dzongkha; he calls you "Yura" (it can sound like "Eura", "Yura", "Ura" or "Euro": it is always your name). '
+                'Words he often uses: Yura, Hiro, Boss, kuzuzangpo, kadrinchey, la, Thimphu, Paro, ema datshi, Dzongkha${extras.words.isEmpty ? '' : ', ${extras.words.take(30).map((w) => w.dz).join(', ')}'}. '
+                '${inBackground ? 'He is in another app (${_appKind == 'video' || _appKind == 'social' ? 'watching videos/reels' : 'busy'}); keep the reply very short. ' : ''}'
+                'If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
             : _justWoke
             ? 'You were asleep in bed and Hiro just woke you up. You are standing in your purple pajamas hugging your cat plushie, rubbing your eyes. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
             : pajamas
@@ -525,7 +572,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
       final history = chat.where((c) => c.role != 'note' && !c.error).toList();
-      final turns = history.skip(max(0, history.length - 24)).map((c) => (role: c.role, text: c.text)).toList();
+      final turns = history.skip(max(0, history.length - 12)).map((c) => (role: c.role, text: c.text)).toList();
       String raw;
       try {
         final model = settings.model;
@@ -559,11 +606,19 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (askedApp != null && !reply.actions.any((a) => a.id.startsWith('open '))) {
         reply.actions.add((id: 'open app', value: askedApp));
       }
+      final searched = List.of(lastSources);
       final notes = await runAbilities(reply.actions, this);
       chat.add(ChatItem('yura', reply.text));
       for (final n in notes) {
         chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
       }
+      if (searched.isNotEmpty) {
+        // She looked it up on Google: show where it came from.
+        setActivity('news', length: const Duration(minutes: 3));
+        final names = searched.map((x) => x.title).toSet().take(4).join(' · ');
+        chat.add(ChatItem('note', '🔎 From Google: $names', url: searched.first.url, button: 'Open source', soft: true));
+      }
+      final reelOnly = reply.actions.isNotEmpty && reply.actions.every((a) => a.id == 'reel do');
       _saveChat();
       busy = false;
       notifyListeners();
@@ -571,6 +626,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final toOpen = notes.where((n) => n.url != null && !n.soft).firstOrNull;
       if (toOpen != null) unawaited(launcher.openUrl(toOpen.url!));
       if (reply.mood == 'happy' || reply.mood == 'laugh') _smile(reply.mood == 'laugh' ? 2200 : 1400);
+      if (reelOnly) {
+        // Reels: tiny Yura just does it, with a little bubble. No talking over his video.
+        if (reply.text.trim().isNotEmpty) unawaited(mini.say(reply.text.trim()));
+        _justWoke = false;
+        return;
+      }
+      if (inBackground) unawaited(mini.say(speakable(reply.text).length > 90 ? '${speakable(reply.text).substring(0, 88)}…' : speakable(reply.text)));
       final speech = say(reply.text, mood: reply.mood);
       if (sleepWords.hasMatch(text)) {
         // She says goodnight, then falls asleep (even if the voice gets stuck).
@@ -581,7 +643,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       // until Hiro goes quiet or says goodbye.
       final bye = RegExp(r"^(bye|goodbye|stop|that'?s all|thanks?,? yura|thank you,? yura|good ?night)\b|\brest now\b", caseSensitive: false).hasMatch(text);
       _justWoke = false;
-      if (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd') {
+      if (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd' && !inBackground) {
         await Future.delayed(const Duration(milliseconds: 350));
         unawaited(talk(continuing: true));
       }
@@ -617,6 +679,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   int _sayToken = 0;
   bool _toldVoiceRest = false;
 
+  bool _saying = false; // between her sentences she's still "talking"
+
   Future<void> say(String text, {String mood = 'neutral'}) async {
     if (mode == 'dnd') return;
     var spoken = speakable(text);
@@ -631,28 +695,50 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     _showCaption(spoken);
     final my = ++_sayToken;
-    if (settings.realVoice && settings.key.isNotEmpty) {
-      final model = settings.ttsModel;
-      final wav = await realVoice.make(settings, pronounce(spoken), mood);
-      if (settings.ttsModel != model) unawaited(saveSettings());
-      if (my != _sayToken) return; // stopped or replaced while the voice was loading
-      if (wav != null && await voice.playWav(wav)) {
-        _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
-        return;
+    _saying = true;
+    try {
+      if (settings.realVoice && settings.key.isNotEmpty) {
+        // Sentence by sentence: she starts talking as soon as the first one is
+        // ready, and the next one is made while she says the one before.
+        final parts = splitForSpeech(spoken);
+        final model = settings.ttsModel;
+        Future<Uint8List?> make(int i) => realVoice.make(settings, pronounce(parts[i]), mood);
+        var next = make(0);
+        var i = 0;
+        for (; i < parts.length; i++) {
+          final wav = await next;
+          if (my != _sayToken) return; // stopped or replaced
+          if (wav == null) break;
+          if (i + 1 < parts.length) next = make(i + 1);
+          if (!await voice.playWav(wav)) break;
+          if (my != _sayToken) return;
+        }
+        if (settings.ttsModel != model) unawaited(saveSettings());
+        if (i >= parts.length) {
+          _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
+          return;
+        }
+        if (realVoice.resting && !_toldVoiceRest) {
+          _toldVoiceRest = true;
+          chat.add(ChatItem('note', 'Real voice is resting (free daily limit). Using the phone voice for now.', soft: true));
+          notifyListeners();
+        }
+        spoken = parts.skip(i).join(' '); // the phone voice says what's left
       }
-      if (realVoice.resting && !_toldVoiceRest) {
-        _toldVoiceRest = true;
-        chat.add(ChatItem('note', 'Real voice is resting (free daily limit). Using the phone voice for now.', soft: true));
+      await voice.speak(spoken, voice: settings.voice, rate: settings.rate, pitch: settings.pitch, mood: mood);
+      _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
+    } finally {
+      if (my == _sayToken) {
+        _saying = false;
+        speaking = false;
         notifyListeners();
       }
     }
-    await voice.speak(spoken, voice: settings.voice, rate: settings.rate, pitch: settings.pitch, mood: mood);
-    _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
   }
 
   void _showCaption(String text, {Duration? hideAfter}) {
     _captionTimer?.cancel();
-    if (!settings.captions) return;
+    if (!settings.wordsOnScreen) return; // her words go to the Chat, not on her
     caption = text;
     captionOn = true;
     notifyListeners();
@@ -666,6 +752,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   Future<void> stopAll() async {
     _sayToken++;
+    _saying = false;
     await voice.stop();
     await voice.stopListening();
     captionOn = false;
@@ -674,7 +761,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Tap Yura / mic / Space: listen, then send what was heard.
   /// `continuing`: she's listening again by herself in a hands-free conversation.
-  Future<void> talk({bool continuing = false}) async {
+  Future<void> talk({bool continuing = false, bool chime = false}) async {
     touch();
     wake();
     if (listening) {
@@ -683,7 +770,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return;
     }
     _sayToken++;
+    _saying = false;
     await voice.stop();
+    await wakeWords.pause(); // free the microphone
+    // "Hey Yura": a soft ding, so Hiro knows she's listening now.
+    if (chime) await _ding();
+    unawaited(phone.duck(true)); // reels and music go quiet while she listens
     captionOn = false;
     listening = true;
     partial = '';
@@ -694,14 +786,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       notifyListeners();
     }
 
-    await wakeWords.pause(); // free the microphone
     // Clear hearing: her Gemini brain listens to the recording itself
     // (with the phone's noise remover on). Needs internet and the Gemini key.
     if (isAndroid && settings.clearHearing && settings.key.isNotEmpty && !offline) {
       final audio = await ear.listen(onLevel: (l) {
+        hearLevel = l;
         partial = '🎤 ${'●' * (1 + (l * 5).round())}';
         notifyListeners();
       });
+      hearLevel = 0;
+      unawaited(phone.duck(false));
       unawaited(wakeWords.resume());
       listening = false;
       partial = '';
@@ -714,6 +808,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return;
     }
     var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);
+    unawaited(phone.duck(false));
     unawaited(wakeWords.resume());
     if (heard.trim().isEmpty && (problem ?? '').contains('network')) {
       // No internet: try the phone's offline speech recognition once.
@@ -738,6 +833,110 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           ? "I can't hear on this device. Check that the microphone is allowed for Yura, or just type to me. 💜"
           : "I couldn't hear that. Try again?");
     }
+  }
+
+  Uint8List? _dingWav;
+  Future<void> _ding() async {
+    try {
+      _dingWav ??= (await rootBundle.load('assets/yura/ding.wav')).buffer.asUint8List();
+      await voice.playWav(_dingWav!);
+    } catch (_) {}
+  }
+
+  /* ---------- instant commands (no brain needed) ---------- */
+  /// Returns what to say (or '' to say nothing), or null if it isn't one.
+  Future<String?> _quick(String text) async {
+    final t = text.toLowerCase().replaceAll(RegExp(r"^(hey |ok |okay )?yura[,! ]*"), '').replaceAll(RegExp(r'[.!?]+$'), '').trim();
+    final inReels = inBackground && const ['video', 'social'].contains(_appKind);
+    if (inReels || _autoScroll != null) {
+      final every = RegExp(r'keep (?:on )?scrolling(?: every (\d+) ?(?:s|sec|secs|seconds)?)?').firstMatch(t);
+      if (every != null) return reel('auto ${every.group(1) ?? ''}'.trim());
+      if (RegExp(r'^(stop( scrolling)?|that.?s enough|enough)$').hasMatch(t)) return reel('stop');
+      if (RegExp(r'^(scroll( down)?|next( one| reel| video)?|skip( it| this)?|swipe( up)?)$').hasMatch(t)) return reel('next');
+      if (RegExp(r'^(go back|back|previous( one)?|scroll up|swipe down)$').hasMatch(t)) return reel('back');
+      if (RegExp(r'^(like( it| this)?|double tap|heart it)$').hasMatch(t)) return reel('like');
+      if (RegExp(r'^(pause( it)?|play( it)?|resume)$').hasMatch(t)) return reel('pause');
+    }
+    final theme = RegExp(r'^(?:turn on |switch to |use |go )?(dark|light|night)(?: mode| theme)?(?: on| please)?$').firstMatch(t);
+    if (theme != null) {
+      settings.theme = theme.group(1) == 'light' ? 'light' : 'dark';
+      await saveSettings();
+      return settings.theme == 'dark' ? 'Done, dark mode is on. Easier on your eyes 🌙' : 'Light mode on! ☀️';
+    }
+    final torch = RegExp(r'^(?:turn |switch )?(on|off) (?:the )?(?:torch|flashlight)$|^(?:turn |switch )?(?:the )?(?:torch|flashlight) (on|off)$').firstMatch(t);
+    if (torch != null && isAndroid) {
+      final on = (torch.group(1) ?? torch.group(2)) == 'on';
+      await phone.torch(on);
+      return on ? 'Torch on 🔦' : 'Torch off.';
+    }
+    return null;
+  }
+
+  /* ---------- reels: tiny Yura scrolls for Hiro ---------- */
+  Timer? _autoScroll;
+
+  void _stopAutoScroll() {
+    _autoScroll?.cancel();
+    _autoScroll = null;
+  }
+
+  @override
+  Future<String> reel(String cmd) async {
+    if (!isAndroid) return "I can only scroll on your phone.";
+    final c = cmd.trim().toLowerCase();
+    if (c == 'stop') {
+      final was = _autoScroll != null;
+      _stopAutoScroll();
+      return was ? 'Okay, I stopped scrolling.' : '';
+    }
+    if (!await phone.touchReady()) {
+      unawaited(alarms.showNow('Yura 📱', 'Turn on "Yura touch helper" so tiny Yura can scroll for you.'));
+      await phone.openTouchSettings();
+      return 'I need my touch helper first: turn on "Yura touch helper" in the page I opened (Installed apps → Yura touch helper → On). Then ask me again! 💙';
+    }
+    if (!inBackground || !const ['video', 'social'].contains(_appKind)) {
+      return 'Open your reels or videos first, then tell me to scroll. I only scroll in video apps. 💙';
+    }
+    if (c.startsWith('auto')) {
+      final n = int.tryParse(c.replaceAll(RegExp(r'[^0-9]'), ''));
+      if (n != null) settings.scrollEvery = n.clamp(5, 120);
+      _stopAutoScroll();
+      _autoScroll = Timer.periodic(Duration(seconds: settings.scrollEvery), (_) {
+        if (!inBackground || !const ['video', 'social'].contains(_appKind)) return _stopAutoScroll();
+        unawaited(_swipe('next'));
+      });
+      await _swipe('next');
+      return 'Keep scrolling: every ${settings.scrollEvery} seconds. Say "stop" when you want.';
+    }
+    final kind = switch (c) {
+      'next' || 'scroll' || 'down' => 'next',
+      'back' || 'previous' || 'up' => 'back',
+      'like' => 'like',
+      'pause' || 'play' => 'pause',
+      _ => '',
+    };
+    if (kind.isEmpty) return '';
+    await _swipe(kind);
+    return '';
+  }
+
+  /// Tiny Yura runs over and pushes the reel, then the swipe happens under her.
+  Future<void> _swipe(String kind) async {
+    await mini.reel(kind);
+    await Future.delayed(Duration(milliseconds: kind == 'next' || kind == 'back' ? 520 : 300));
+    await phone.gesture(kind);
+  }
+
+  /* ---------- morning brief ---------- */
+  String _briefDay = '';
+
+  Future<void> _maybeBrief() async {
+    final now = DateTime.now();
+    if (!settings.morningBrief || !settings.hasBrain || inBackground || busy || listening || sleeping || locked) return;
+    if (now.hour < 7 || now.hour >= 11 || _briefDay == dayKey()) return;
+    _briefDay = dayKey();
+    await Store.setString('briefDay', _briefDay);
+    await send("Good morning! Give me my morning brief: today's weather here, then the top Bhutan news, world news and tech news (search Google), one short line each, and cheer me on for today's work.");
   }
 
   void _addNote(String text) {
@@ -798,6 +997,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   int _lastBreak = 0;
+  String _briefNotified = '';
   String _lastNight = '';
   void _checkIns() {
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -811,6 +1011,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       notifyListeners();
     }
     if (sleeping || mode == 'dnd' || busy) return;
+    if (settings.morningBrief && hour == 7 && DateTime.now().minute < 2 && _briefDay != dayKey() && _briefNotified != dayKey()) {
+      _briefNotified = dayKey();
+      unawaited(alarms.showNow('Yura ☀️', 'Good morning, Hiro! Your morning brief is ready. Open me and I\'ll read it to you.'));
+    }
+    if (!inBackground) unawaited(_maybeBrief());
     final active = now - _lastActive < 10 * 60 * 1000;
     if (active && now - _sessionStart > 90 * 60 * 1000 && now - _lastBreak > 90 * 60 * 1000) {
       _lastBreak = now;
@@ -832,6 +1037,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   @override
   Future<void> saveSettings() async {
     await SettingsStore.save(settings);
+    // Changed by voice? Start or stop "Hey Yura" to match.
+    final wantEar = settings.wakeWord && settings.picoKey.isNotEmpty && settings.wakeFile.isNotEmpty;
+    if (loaded && !wakeWords.paused && ((wantEar && !wakeWords.running) || (!settings.wakeWord && wakeWords.running))) unawaited(startWakeWord());
+    if (loaded && !settings.miniYura) unawaited(mini.hide());
     notifyListeners();
   }
 

@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.media.projection.MediaProjectionManager
@@ -72,6 +74,16 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "duck" -> {
+                        duck(call.argument<Boolean>("on") ?: false)
+                        result.success(true)
+                    }
+                    "touchReady" -> result.success(YuraTouchService.instance != null)
+                    "openTouchSettings" -> {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "gesture" -> result.success(YuraTouchService.instance?.gesture(call.argument<String>("kind") ?: "") ?: false)
                     "musicPlaying" -> {
                         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                         result.success(am.isMusicActive)
@@ -81,6 +93,25 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 result.error("yura", e.message, null)
             }
+        }
+    }
+
+    // While Yura listens, other apps' sound (reels, music) is lowered, then given back.
+    private var focus: AudioFocusRequest? = null
+
+    private fun duck(on: Boolean) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (on) {
+            if (focus != null) return
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .build()
+            am.requestAudioFocus(req)
+            focus = req
+        } else {
+            focus?.let { am.abandonAudioFocusRequest(it) }
+            focus = null
         }
     }
 

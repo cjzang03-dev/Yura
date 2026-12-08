@@ -81,7 +81,7 @@ class _PinPadState extends State<PinPad> {
               ),
             ),
             const SizedBox(height: 12),
-            Text(_msg ?? widget.reason, style: const TextStyle(color: YuraColors.muted), textAlign: TextAlign.center),
+            Text(_msg ?? widget.reason, style: TextStyle(color: YuraColors.muted), textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var i = 0; i < 6; i++)
@@ -103,8 +103,8 @@ class _PinPadState extends State<PinPad> {
                       height: 56,
                       child: OutlinedButton(
                         onPressed: () => _press(k),
-                        style: OutlinedButton.styleFrom(side: const BorderSide(color: YuraColors.line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                        child: Text(k, style: const TextStyle(fontSize: 20, color: YuraColors.text)),
+                        style: OutlinedButton.styleFrom(side: BorderSide(color: YuraColors.line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                        child: Text(k, style: TextStyle(fontSize: 20, color: YuraColors.text)),
                       ),
                     ),
                   ),

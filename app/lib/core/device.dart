@@ -36,6 +36,18 @@ class Device {
   Future<bool> torch(bool on) async => await _call<bool>('torch', {'on': on}) ?? false;
   Future<void> volume(String action) => _call('volume', {'action': action});
   Future<bool> musicPlaying() async => await _call<bool>('musicPlaying') ?? false;
+
+  /// Lowers other apps' sound while Yura listens (reels, music), then gives it back.
+  Future<void> duck(bool on) => _call('duck', {'on': on});
+
+  /// "Yura touch helper" (an Accessibility service Hiro turns on once):
+  /// lets tiny Yura swipe reels for him. It only makes swipes and taps when
+  /// he asks; it never reads the screen.
+  Future<bool> touchReady() async => await _call<bool>('touchReady') ?? false;
+  Future<void> openTouchSettings() => _call('openTouchSettings');
+
+  /// next, back, like, pause. Returns false if the touch helper is off.
+  Future<bool> gesture(String kind) async => await _call<bool>('gesture', {'kind': kind}) ?? false;
 }
 
 /// What kind of app this is, for tiny Yura's manners.

@@ -1,4 +1,7 @@
 // Tiny Yura: a little chibi Yura who lives over Hiro's other apps.
+// She wears her season's outfit (winter coat, spring cardigan, summer dress,
+// autumn beret), pajamas at night and her kira on special days.
+// - "Hey Yura, scroll": she runs to the middle and pushes the reel up.
 // - In an app she hops up and sits on top of it (her own spot per app).
 // - When there's no app (home screen) she falls down, lands, gets angry
 //   ("Why didn't you warn me?!") and then walks around on the bottom.
@@ -31,7 +34,47 @@ class MiniYura extends StatefulWidget {
 }
 
 class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin {
-  String _pose = 'wave'; // stand, wave, sit, listen, think, sleep
+  String _pose = 'wave'; // stand, wave, sit, listen, think, sleep, fall, angry, dance, push
+  String _outfit = _seasonNow(); // winter, spring, summer, autumn, night, kira
+  String _weather = 'clear';
+  int _temp = 99;
+
+  static String _seasonNow() {
+    final now = DateTime.now();
+    if (now.hour >= 22 || now.hour < 7) return 'night';
+    final m = now.month;
+    return m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter';
+  }
+
+  /// Her picture for a pose, in today's outfit.
+  String _asset() {
+    if (_outfit == 'kira') return 'assets/tiny/kira.webp';
+    final o = _outfit;
+    final pose = _jump == 'crouch'
+        ? 'crouch'
+        : _jump == 'air'
+            ? 'jump'
+            : switch (_pose) {
+                'sit' || 'think' => 'sit',
+                'fall' => 'fall',
+                'angry' => 'angry',
+                'dance' => 'dance',
+                'push' => 'jump',
+                'sleep' => 'sleep',
+                _ => _weatherPose ? 'weather' : 'wave',
+              };
+    if (pose == 'sleep') return 'assets/tiny/night_weather.webp';
+    if (o == 'night' && pose == 'weather') return 'assets/tiny/night_wave.webp';
+    return 'assets/tiny/${o}_$pose.webp';
+  }
+
+  /// Standing in bad weather: umbrella (spring/summer rain), shivering (winter cold), a maple leaf (autumn).
+  bool get _weatherPose => switch (_outfit) {
+        'spring' || 'summer' => const ['rain', 'storm'].contains(_weather),
+        'winter' => _weather == 'snow' || _temp <= 3,
+        'autumn' => DateTime.now().minute % 10 < 3, // now and then she plays with a leaf
+        _ => false,
+      };
   String _told = 'idle'; // what the main app says she's doing
   String _kind = 'other'; // which kind of app is open
   String _bubble = '';
@@ -79,6 +122,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       _appChanged(e['kind'] as String, pkg: e['pkg'] as String? ?? '', saved: spot is Map ? Offset((spot['x'] as num).toDouble(), (spot['y'] as num).toDouble()) : null);
     }
     if (e['mood'] is Map) _mood(Map<String, dynamic>.from(e['mood'] as Map));
+    if (e['reel'] is String) _reel(e['reel'] as String);
   }
 
   /* ---------- moving around ---------- */
@@ -162,7 +206,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
 
   /// The app under her vanished: she falls, lands, and complains.
   Future<void> _fall() async {
-    setState(() => _pose = 'listen'); // arms flailing… (closest pose)
+    setState(() => _pose = 'fall'); // dizzy, arms flailing
     _moving = true;
     var vy = 0.0;
     while (_y < _floor) {
@@ -177,7 +221,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _onFloor = true;
     _onIcon = false;
     _nextAdventure = DateTime.now().add(const Duration(seconds: 7));
-    setState(() => _pose = 'stand');
+    setState(() => _pose = 'angry');
+    _angryUntil = DateTime.now().add(const Duration(milliseconds: 3600));
     const angry = [
       "Why didn't you warn me?! 😤",
       'HIRO! The app disappeared under me!',
@@ -210,6 +255,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   bool _onTopRow = false;
 
   bool _onIcon = false;
+  DateTime _angryUntil = DateTime(2000);
   String _jump = ''; // crouch, air, land: a little squash and stretch
 
   /// A real jump: crouch, leap in an arc, land with a little squash. No wings.
@@ -270,6 +316,42 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     await _glide(target, _floor, ms: (dist * 14).clamp(600, 4000).toInt(), curve: Curves.linear);
   }
 
+  /* ---------- reels: she pushes the video for Hiro ---------- */
+  bool _pushing = false;
+
+  Future<void> _reel(String kind) async {
+    if (_pushing) return;
+    _pushing = true;
+    if (_bubbleOpen) await _closeBubble();
+    await _syncPosition();
+    final home = Offset(_x, _y);
+    try {
+      // Touches go through her while she works, so the swipe reaches the video.
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.clickThrough);
+    } catch (_) {}
+    final cx = _sw / 2 - _w / 2;
+    if (kind == 'next' || kind == 'back') {
+      final low = _sh * 0.6, high = _sh * 0.22;
+      await _leap(cx, kind == 'next' ? low : high, height: 40);
+      setState(() => _pose = 'push');
+      // She shoves the reel: up for next, down for back (the real swipe happens now).
+      await _glide(cx, kind == 'next' ? high : low, ms: 300, curve: Curves.easeOut);
+      setState(() => _pose = 'wave');
+      await Future.delayed(const Duration(milliseconds: 250));
+    } else {
+      await _leap(cx, _sh * 0.5, height: 30);
+      setState(() => _pose = kind == 'like' ? 'dance' : 'sit');
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    await _leap(home.dx, home.dy, height: 50);
+    try {
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+    } catch (_) {}
+    _pushing = false;
+    if (kind == 'like') _say('💙', ms: 1200);
+    _idle();
+  }
+
   /* ---------- speech bubble ---------- */
 
   Future<void> _say(String text, {int ms = 6000}) async {
@@ -314,6 +396,10 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     final music = m['music'] == true;
     final temp = (m['temp'] as num?)?.toInt() ?? 99;
     final hour = (m['hour'] as num?)?.toInt() ?? 12;
+    final outfit = m['outfit'] is String ? m['outfit'] as String : _outfit;
+    _weather = m['weather'] is String ? m['weather'] as String : _weather;
+    _temp = temp;
+    if (outfit != _outfit && mounted) setState(() => _outfit = outfit);
     // Battery: hungry when low, happy when she gets "fed".
     if (charging && !_charging) {
       _say(const ['Mmm, yummy power~ ⚡', 'Charging! Thank you, Hiro 💜', 'Nom nom nom… electricity 🔋'][_rng.nextInt(3)], ms: 3500);
@@ -331,7 +417,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
         if (_rng.nextInt(2) == 0) _say(const ['Ooh, music! 🎵', 'I love this one~ 💃', 'Dance time! 🎶'][_rng.nextInt(3)], ms: 2500);
         _danceTimer = Timer.periodic(const Duration(milliseconds: 420), (_) {
           if (!mounted || _moving || _told != 'idle') return;
-          setState(() => _pose = _pose == 'wave' ? 'stand' : 'wave');
+          if (_pose != 'dance') setState(() => _pose = 'dance');
         });
       } else {
         _idle();
@@ -352,7 +438,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   /* ---------- pose ---------- */
 
   void _idle() {
-    if (!mounted || _moving || (_dancing && _told == 'idle')) return;
+    if (!mounted || _moving || _pushing || (_dancing && _told == 'idle')) return;
+    if (DateTime.now().isBefore(_angryUntil)) return;
     final quiet = DateTime.now().difference(_since).inSeconds;
     final p = switch (_told) {
       'listen' => 'listen',
@@ -393,7 +480,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
           builder: (_, child) {
             final t = _bob.value * 2 * pi;
             final walking = _moving && _onFloor;
-            final dy = _pose == 'sleep' ? 0.0 : -(sin(walking || _dancing ? t * 3 : t).abs()) * (walking ? 6 : _dancing ? 9 : busy ? 5 : 2.5);
+            final dy = _pose == 'sleep' || _pose == 'angry' ? 0.0 : -(sin(walking || _dancing ? t * 3 : t).abs()) * (walking ? 6 : _dancing ? 9 : busy ? 5 : 2.5);
             final sc = _pose == 'sleep' ? 1 + 0.02 * sin(t / 2) : 1.0;
             final (sx, sy) = switch (_jump) {
               'crouch' => (1.08, 0.86),
@@ -404,7 +491,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
             return Transform.translate(
               offset: Offset(0, _jump.isEmpty ? dy : 0),
               child: Transform.rotate(
-                angle: _dancing ? 0.12 * sin(t * 1.5) : 0,
+                angle: _dancing ? 0.12 * sin(t * 1.5) : _pose == 'angry' ? 0.05 * sin(t * 9) : 0,
                 alignment: Alignment.bottomCenter,
                 child: Transform(
                   alignment: Alignment.bottomCenter,
@@ -428,11 +515,11 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
                 width: 70,
                 height: 70,
                 margin: const EdgeInsets.only(bottom: 40),
-                decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x99A66BFF), blurRadius: 30, spreadRadius: 6)]),
+                decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x996EA8FF), blurRadius: 30, spreadRadius: 6)]),
               ),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
-              child: Image.asset('assets/mini/$_pose.webp', key: ValueKey(_pose), height: 128, fit: BoxFit.contain, gaplessPlayback: true),
+              child: Image.asset(_asset(), key: ValueKey(_asset()), height: 128, width: _w, fit: BoxFit.contain, gaplessPlayback: true),
             ),
             if (_pose == 'sleep')
               const Positioned(top: 4, right: 10, child: Text('z z', style: TextStyle(color: Color(0xFFD9C8FF), fontWeight: FontWeight.w700, fontSize: 14))),
@@ -455,8 +542,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
             decoration: BoxDecoration(
               color: const Color(0xF0181226),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFA66BFF)),
-              boxShadow: const [BoxShadow(color: Color(0x66A66BFF), blurRadius: 12)],
+              border: Border.all(color: const Color(0xFF6EA8FF)),
+              boxShadow: const [BoxShadow(color: Color(0x666EA8FF), blurRadius: 12)],
             ),
             child: Text(_bubble, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3, decoration: TextDecoration.none)),
           ),

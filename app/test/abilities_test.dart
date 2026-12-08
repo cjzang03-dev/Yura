@@ -35,6 +35,15 @@ class FakeCtx implements AbilityContext {
   Future<void> scheduleReminder(Reminder r) async => scheduled.add(r);
   @override
   Future<void> cancelReminder(Reminder r) async {}
+  final reels = <String>[];
+  @override
+  Future<String> reel(String cmd) async {
+    reels.add(cmd);
+    return 'ok';
+  }
+  String activity = '';
+  @override
+  void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)}) => activity = '$kind $step';
 }
 
 void main() {

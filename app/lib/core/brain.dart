@@ -23,6 +23,21 @@ const claudeModels = {
 
 typedef Turn = ({String role, String text}); // role: hiro | yura
 
+/// One connection kept open to the brain (no new handshake every message: faster).
+http.Client? _shared;
+Zone? _sharedZone;
+http.Client get _client {
+  // A new client only when the zone changes (tests swap in a pretend server per zone).
+  if (_shared == null || _sharedZone != Zone.current) {
+    _shared = http.Client();
+    _sharedZone = Zone.current;
+  }
+  return _shared!;
+}
+
+/// Web pages Google Search used for the last answer (title, link). Empty when she didn't search.
+List<({String title, String url})> lastSources = [];
+
 Future<String> think({
   required Settings settings,
   required ({String stable, String context}) system,
@@ -33,6 +48,7 @@ Future<String> think({
     await Future.delayed(const Duration(milliseconds: 600));
     return demoReply(history.isEmpty ? '' : history.last.text, system.context);
   }
+  lastSources = [];
   final order = audio != null ? ['gemini'] : settings.brain == 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
   final usable = order.where((b) => b == 'claude' ? settings.claudeKey.isNotEmpty : settings.key.isNotEmpty).toList();
   BrainError? first;
@@ -85,7 +101,7 @@ DateTime _nextQuotaReset(DateTime now) {
   return reset.toLocal();
 }
 
-Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio}) async {
+Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, bool search = true}) async {
   const recoverable = ['model', 'busy', 'quota', 'empty'];
   final now = DateTime.now();
   final first = <String>[
@@ -101,7 +117,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
     tried.add(m);
     for (var round = 0; round < 2; round++) {
       try {
-        final reply = await _gemini(settings.key, m, system, history, audio: audio);
+        final reply = await _gemini(settings.key, m, system, history, audio: audio, search: search);
         _resting.remove(m);
         if (m != settings.model) {
           if (_retired.contains(settings.model)) {
@@ -164,6 +180,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
 
 /// Forget the remembered backup (used by tests and when the key changes).
 void resetBrainMemory() {
+  _shared = null;
   _backup = null;
   _modelCache = null;
   _resting.clear();
@@ -254,7 +271,7 @@ List<Map<String, dynamic>> geminiTurns(List<Turn> history) {
 const _geminiBase = 'https://generativelanguage.googleapis.com/v1beta';
 
 /// The request Gemini gets. Typed as dynamic maps so extra settings can be added.
-Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio}) {
+Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, bool search = false}) {
   final body = <String, dynamic>{
     'systemInstruction': {
       'parts': [
@@ -274,21 +291,43 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
       },
     ];
   }
+  // Flash models answer fastest with the least thinking.
   if (model.contains('gemini-2.5-flash')) {
     body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingBudget': 0};
   } else if (model.contains('flash') && !model.contains('gemini-2')) {
-    body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingLevel': 'low'};
+    body['generationConfig']['thinkingConfig'] = <String, dynamic>{'thinkingLevel': 'minimal'};
+  }
+  // Live Google Search: she looks things up herself when the answer needs fresh facts
+  // (news, prices, scores, research). Simple chat doesn't search, so it stays fast.
+  if (search && !model.contains('gemini-1')) {
+    body['tools'] = [
+      {'google_search': <String, dynamic>{}}
+    ];
   }
   return body;
 }
 
-Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio}) async {
-  final body = geminiBody(model, system, history, audio: audio);
+Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, bool search = false}) async {
+  final body = geminiBody(model, system, history, audio: audio, search: search);
+  final url = '$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent';
 
-  var (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent', {'x-goog-api-key': key}, body);
-  if (status == 400 && body['generationConfig']['thinkingConfig'] != null && '${data['error']?['message']}'.toLowerCase().contains('thinking')) {
-    (body['generationConfig'] as Map).remove('thinkingConfig');
-    (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent', {'x-goog-api-key': key}, body);
+  var (status, data) = await _post(url, {'x-goog-api-key': key}, body);
+  // Some models don't take a setting: drop it and ask again.
+  for (var i = 0; i < 2 && status == 400; i++) {
+    final msg = '${data['error']?['message']}'.toLowerCase();
+    if (body['generationConfig']['thinkingConfig'] != null && msg.contains('thinking')) {
+      final tc = (body['generationConfig'] as Map)['thinkingConfig'] as Map;
+      if (tc['thinkingLevel'] == 'minimal') {
+        tc['thinkingLevel'] = 'low';
+      } else {
+        (body['generationConfig'] as Map).remove('thinkingConfig');
+      }
+    } else if (body['tools'] != null && (msg.contains('search') || msg.contains('tool') || msg.contains('grounding'))) {
+      body.remove('tools');
+    } else {
+      break;
+    }
+    (status, data) = await _post(url, {'x-goog-api-key': key}, body);
   }
   if (status != 200) {
     final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
@@ -302,6 +341,11 @@ Future<String> _gemini(String key, String model, ({String stable, String context
   final cand = (data['candidates'] as List?)?.firstOrNull;
   final parts = (cand?['content']?['parts'] as List?) ?? const [];
   final text = parts.where((p) => p['text'] != null && p['thought'] != true).map((p) => p['text']).join().trim();
+  final chunks = (cand?['groundingMetadata']?['groundingChunks'] as List?) ?? const [];
+  lastSources = [
+    for (final c in chunks)
+      if (c is Map && c['web'] is Map && c['web']['uri'] != null) (title: '${c['web']['title'] ?? 'source'}', url: '${c['web']['uri']}'),
+  ];
   if (text.isEmpty) {
     if (cand?['finishReason'] == 'SAFETY' || data['promptFeedback']?['blockReason'] != null) throw BrainError('blocked');
     throw BrainError('empty');
@@ -355,7 +399,7 @@ Future<String?> reactToScreen(Settings settings, Uint8List jpeg, String app, Lis
 /// Returns null when it works, otherwise Google's own explanation.
 Future<String?> testGemini(Settings settings) async {
   try {
-    await _geminiAuto(settings, (stable: 'Reply with one word.', context: ''), [(role: 'hiro', text: 'Say hi')]);
+    await _geminiAuto(settings, (stable: 'Reply with one word.', context: ''), [(role: 'hiro', text: 'Say hi')], search: false);
     return null;
   } on BrainError catch (e) {
     return '${e.kind}: ${e.message}';
@@ -423,7 +467,7 @@ Future<String> _claude(String key, String model, String effort, ({String stable,
 Future<(int, Map<String, dynamic>)> _post(String url, Map<String, String> headers, Map<String, dynamic> body) async {
   for (var round = 0;; round++) {
     try {
-      final res = await http
+      final res = await _client
           .post(Uri.parse(url), headers: {'content-type': 'application/json', ...headers}, body: jsonEncode(body))
           .timeout(const Duration(seconds: 45));
       Map<String, dynamic> data = {};

@@ -15,7 +15,15 @@ void main() {
     final s = YuraState()..settings = Settings();
     await t.pumpWidget(MaterialApp(theme: yuraTheme(const Color(0xFFA66BFF)), home: SettingsPage(s: s)));
     await t.pump();
-    for (final title in ['🧠 Brain & security', '🗣️ Voice', '💜 Personality', '📚 What she knows', '🌍 World & reminders', '🧚 Tiny Yura & background']) {
+    for (final card in ['💙 YURA', '🧠 BRAIN & KEYS', '🔒 PRIVACY & PERMISSIONS']) {
+      await t.scrollUntilVisible(find.text(card), 200, scrollable: find.byType(Scrollable).first);
+      expect(t.takeException(), isNull, reason: card);
+    }
+    final adv = find.text('Advanced ▸');
+    await t.scrollUntilVisible(adv, 200, scrollable: find.byType(Scrollable).first);
+    await t.tap(adv);
+    await t.pump(const Duration(milliseconds: 400));
+    for (final title in ['🧠 Brain model', '🗣️ Voice & hearing', '💙 Personality', '📚 What she knows', '🌦️ Weather & background']) {
       final f = find.text(title);
       await t.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
       await t.tap(f);

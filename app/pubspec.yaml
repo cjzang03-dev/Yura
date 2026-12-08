@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.5.3+1
+version: 0.6.0+1
 
 environment:
   sdk: ^3.14.0
@@ -74,15 +74,9 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   uses-material-design: true
-  shaders:
-    - shaders/sway.frag
   assets:
     - assets/yura/
-    - assets/places/room/
-    - assets/places/garden/
-    - assets/places/cafe/
-    - assets/poses/
-    - assets/mini/
+    - assets/tiny/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -34,6 +34,10 @@ abstract class AbilityContext {
   Extras get extras;
   Device get phone;
   ({double? lat, double? lon}) get position;
+  /// Tiny Yura swipes the reel: next, back, like, pause, auto <seconds>, stop.
+  Future<String> reel(String cmd);
+  /// What big Yura is busy with (cooking, news…), for her picture.
+  void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)});
 }
 
 class Ability {
@@ -172,9 +176,51 @@ final List<Ability> abilities = [
     ctx.settings.outfit = v;
     return Note('👘 Outfit → ${v == 'auto' ? 'kira on special days' : v}');
   }),
-  Ability('set captions', '[[set captions=on|off]]', 'captions under you', (v, ctx) {
-    ctx.settings.captions = _on(v);
-    return Note('⚙️ Captions ${ctx.settings.captions ? 'on' : 'off'}');
+  Ability('set words', '[[set words=on|off]]', 'show your words on the screen over you (off: they stay in the Chat)', (v, ctx) {
+    ctx.settings.wordsOnScreen = _on(v);
+    return Note('⚙️ Words on screen ${ctx.settings.wordsOnScreen ? 'on' : 'off (in the Chat)'}');
+  }),
+  Ability('set theme', '[[set theme=dark|light|auto]]', 'dark mode, light mode, or auto (dark from 7 pm to 7 am)', (v, ctx) {
+    if (!['dark', 'light', 'auto'].contains(v)) return null;
+    ctx.settings.theme = v;
+    return Note('🌙 ${v == 'auto' ? 'Auto (dark from 7 pm to 7 am)' : v == 'dark' ? 'Dark mode on' : 'Light mode on'}');
+  }),
+  Ability('set brief', '[[set brief=on|off]]', 'the morning brief at 7 am (weather and news)', (v, ctx) {
+    ctx.settings.morningBrief = _on(v);
+    return Note('☀️ Morning brief ${ctx.settings.morningBrief ? 'on' : 'off'}');
+  }),
+  Ability('set heyyura', '[[set heyyura=on|off]]', 'listening for "Hey Yura" (needs the key and file set up once)', (v, ctx) {
+    ctx.settings.wakeWord = _on(v);
+    return Note('🎙️ "Hey Yura" ${ctx.settings.wakeWord ? 'on' : 'off'}');
+  }),
+  Ability('set tiny', '[[set tiny=on|off]]', 'tiny Yura over other apps', (v, ctx) {
+    ctx.settings.miniYura = _on(v);
+    return Note('🧸 Tiny Yura ${ctx.settings.miniYura ? 'on' : 'off'}');
+  }),
+  Ability('set handsfree', '[[set handsfree=on|off]]', 'keep listening after you answer', (v, ctx) {
+    ctx.settings.handsFree = _on(v);
+    return Note('⚙️ Hands-free ${ctx.settings.handsFree ? 'on' : 'off'}');
+  }),
+  Ability('set scroll', '[[set scroll=<seconds per reel, 5-120>]]', 'how fast "keep scrolling" goes', (v, ctx) {
+    final n = int.tryParse(v.replaceAll(RegExp(r'[^0-9]'), ''));
+    if (n == null) return null;
+    ctx.settings.scrollEvery = n.clamp(5, 120);
+    return Note('📱 Keep scrolling: every ${ctx.settings.scrollEvery} s');
+  }),
+  // ---- reels (tiny Yura swipes for Hiro) ----
+  Ability('reel do', '[[reel do=next|back|like|pause|auto|auto <seconds>|stop]]', 'tiny Yura scrolls reels/shorts/videos for Hiro (only in video apps)', (v, ctx) async {
+    final r = await ctx.reel(v);
+    return r.isEmpty ? null : Note(r);
+  }),
+  // ---- cooking helper (her picture follows the cooking) ----
+  Ability('cook step', '[[cook step=<step number>/<total steps> | <dish>]]', 'while guiding Hiro through a recipe, on every step', (v, ctx) {
+    final m = RegExp(r'(\d+)').firstMatch(v);
+    ctx.setActivity('cooking', step: int.tryParse(m?.group(1) ?? '') ?? 1, length: const Duration(minutes: 40));
+    return null;
+  }, raw: true),
+  Ability('cook done', '[[cook done=yes]]', 'the dish is finished (serving)', (v, ctx) {
+    ctx.setActivity('serve', length: const Duration(minutes: 3));
+    return null;
   }),
   Ability('set voiceout', '[[set voiceout=on|off]]', 'speak out loud, or text only', (v, ctx) {
     ctx.settings.voiceout = _on(v);

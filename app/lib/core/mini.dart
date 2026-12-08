@@ -89,6 +89,13 @@ class Mini {
     } catch (_) {}
   }
 
+  /// Tiny Yura runs to the middle and pushes the reel (next/back), or taps it (like/pause).
+  Future<void> reel(String kind) async {
+    try {
+      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'reel': kind});
+    } catch (_) {}
+  }
+
   /// A speech bubble over tiny Yura.
   Future<void> say(String text) async {
     try {

@@ -19,12 +19,7 @@ class Place {
 }
 
 const places = <String, Place>{
-  'room': Place('room', 'her room', "Yura's cozy room with a big window looking at Bhutan's mountains and a dzong", ['day', 'night'],
-      window: (x: 0.311, y: 0.092, w: 0.395, h: 0.46)),
-  'garden': Place('garden', 'the garden', 'a flower garden on a hill with purple blossom trees, a Bhutanese pavilion, lanterns and a dzong in view', ['day'],
-      outdoor: true),
-  'cafe': Place('cafe', 'the cafe', 'a cozy Bhutanese cafe with lanterns, cakes and a big window looking at a dzong (open in the evening)', ['night'],
-      window: (x: 0.33, y: 0.13, w: 0.49, h: 0.4)),
+  'room': Place('room', 'her home', "Yura's cozy Bhutanese home: living room, desk, kitchen and bedroom", ['day', 'night']),
 };
 
 /// Places some modes take her to (once those pictures exist).

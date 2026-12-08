@@ -33,7 +33,7 @@ class WakeWord {
     await stop();
     try {
       await _service(true);
-      _m = await PorcupineManager.fromKeywordPaths(accessKey, [keywordPath], (_) => onWake(), sensitivities: [0.6], errorCallback: (PorcupineException e) {
+      _m = await PorcupineManager.fromKeywordPaths(accessKey, [keywordPath], (_) => onWake(), sensitivities: [0.72], errorCallback: (PorcupineException e) {
         problem = e.message ?? '$e';
       });
       await _m!.start();

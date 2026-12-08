@@ -104,3 +104,30 @@ String calendarLink(String text, DateTime at, {int minutes = 30}) {
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=${Uri.encodeComponent(text)}'
       '&dates=${f(at)}/${f(end)}&details=${Uri.encodeComponent('Reminder from Yura 💜')}';
 }
+
+/// The phone's speech recognition often mishears her name ("Eura", "Euro",
+/// "you're a"…). At the start of what Hiro said, it's always "Yura".
+String fixName(String said) => said.replaceFirst(
+    RegExp(r"^\s*(?:(hey|hi|ok|okay)\s+)?(?:eura|euro|eurah|yora|yura|yuura|ura|you ?ra|you'?re a|hiyura|aura|laura|nura)\b[,.!]?", caseSensitive: false),
+    'Yura,').replaceAll(RegExp(r'^Yura,\s*'), 'Yura, ').trim();
+
+/// Splits what she says into short pieces for her Real voice: the first piece
+/// is one sentence (so she starts talking fast), the rest up to ~220 letters.
+List<String> splitForSpeech(String text) {
+  final sentences = RegExp(r'[^.!?…\n]+[.!?…]*\s*').allMatches(text).map((m) => m.group(0)!.trim()).where((s) => s.isNotEmpty).toList();
+  if (sentences.isEmpty) return [text];
+  final out = <String>[sentences.first];
+  for (final s in sentences.skip(1)) {
+    if (out.length > 1 && out.last.length + s.length < 220) {
+      out[out.length - 1] = '${out.last} $s';
+    } else {
+      out.add(s);
+    }
+  }
+  // A very short first piece ("Hi!") joins the next one, so the voice sounds natural.
+  if (out.length > 1 && out.first.length < 12) {
+    out[1] = '${out.first} ${out[1]}';
+    out.removeAt(0);
+  }
+  return out;
+}

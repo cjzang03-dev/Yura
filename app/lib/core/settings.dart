@@ -36,7 +36,10 @@ class Settings {
   String roast = 'medium';
   String glow = 'purple';
   String outfit = 'auto'; // auto: kira on special days · kira · usual
-  String look = 'full'; // full: full-body Yura in her room · classic: rooms, weather, face animation
+  String theme = 'auto'; // auto: dark from 7 pm to 7 am · dark · light
+  bool wordsOnScreen = false; // her words stay in the Chat, not on her
+  bool morningBrief = true; // weather + news when she wakes up (7 am)
+  int scrollEvery = 15; // "keep scrolling": seconds per reel
   List<String> rules = [];
   List<String> wishlist = [];
   List<Contact> contacts = [];
@@ -64,7 +67,8 @@ class Settings {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
         'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel,
-        'roast': roast, 'glow': glow, 'look': look, 'outfit': outfit, 'rules': rules, 'wishlist': wishlist,
+        'roast': roast, 'glow': glow, 'outfit': outfit,
+        'theme': theme, 'wordsOnScreen': wordsOnScreen, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
         'miniYura': miniYura, 'clearHearing': clearHearing, 'appAware': appAware, 'wakeWord': wakeWord, 'wakeFile': wakeFile,
@@ -88,7 +92,10 @@ class Settings {
     ttsModel = j['ttsModel'] ?? ttsModel;
     roast = j['roast'] ?? roast;
     glow = j['glow'] ?? glow;
-    look = j['look'] ?? look;
+    theme = j['theme'] ?? theme;
+    wordsOnScreen = j['wordsOnScreen'] ?? wordsOnScreen;
+    morningBrief = j['morningBrief'] ?? morningBrief;
+    scrollEvery = (j['scrollEvery'] as num?)?.toInt() ?? scrollEvery;
     outfit = j['outfit'] ?? outfit;
     rules = List<String>.from(j['rules'] ?? const []);
     wishlist = List<String>.from(j['wishlist'] ?? const []);

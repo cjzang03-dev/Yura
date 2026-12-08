@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/real_voice.dart';
-import 'package:yura/ui/poses.dart';
+import 'package:yura/core/scenes.dart';
 import 'package:yura/core/occasions.dart';
 import 'package:yura/app_state.dart';
 import 'package:yura/core/device.dart';
@@ -100,13 +100,28 @@ void main() {
     expect(r.text, 'Opening Instagram!');
   });
 
-  test('full-body pictures are centred on her', () {
-    // A wide picture on a tall phone: the middle of the picture is shown when she's in the middle.
-    expect(alignFor(0.5, 1672, 941, 390, 844), closeTo(0, 0.001));
-    expect(alignFor(0.0, 1672, 941, 390, 844), -1);
-    expect(alignFor(1.0, 1672, 941, 390, 844), 1);
-    // A tall picture that already fits needs no shifting.
-    expect(alignFor(0.5, 941, 1672, 390, 844), closeTo(0, 0.001));
+  test('every scene has a picture and her clothes match', () {
+    for (final h in List.generate(24, (i) => i)) {
+      expect(yuraPics.containsKey(dayScene(DateTime(2026, 12, 8, h, 10))), isTrue, reason: 'hour $h');
+    }
+    expect(dayScene(DateTime(2026, 12, 8, 10)), startsWith('work_'));
+    expect(dayScene(DateTime(2026, 12, 8, 20)), startsWith('cook_'));
+  });
+
+  test('dark mode follows the clock on auto', () {
+    expect(darkFor('auto', DateTime(2026, 12, 8, 20)), isTrue);
+    expect(darkFor('auto', DateTime(2026, 12, 8, 6)), isTrue);
+    expect(darkFor('auto', DateTime(2026, 12, 8, 12)), isFalse);
+    expect(darkFor('dark', DateTime(2026, 12, 8, 12)), isTrue);
+    expect(darkFor('light', DateTime(2026, 12, 8, 22)), isFalse);
+  });
+
+  test('her name is fixed and speech is split into short pieces', () {
+    expect(fixName('eura what time is it'), startsWith('Yura, '));
+    expect(fixName('hey euro, open youtube'), startsWith('Yura, '));
+    final parts = splitForSpeech('Good morning, Boss! It is sunny today. Take your jacket anyway, it gets cold later.');
+    expect(parts.first, 'Good morning, Boss!');
+    expect(parts.length, 2);
   });
 
   test('kira on special days', () {
@@ -117,21 +132,22 @@ void main() {
     expect(occasionOn(DateTime(2027, 2, 21)), contains('King'));
   });
 
-  test('she walks in the park, sits when quiet at home, stands to talk', () {
-    String pose({String place = 'room', bool kira = false, bool talking = false, bool walking = false, int quiet = 0, bool speaking = false}) =>
-        choosePose(place: place, kira: kira, talking: talking, walking: walking, quietSeconds: quiet, speaking: speaking);
-    expect(pose(walking: true), 'walk');
-    expect(pose(quiet: 100), 'sit');
-    expect(pose(talking: true, quiet: 100), 'stand');
-    expect(pose(talking: true, speaking: true), 'talk');
-    expect(pose(kira: true, speaking: true), 'kira');
-    expect(choosePose(place: 'garden', kira: true, talking: false, walking: true, quietSeconds: 0, sleeping: true), 'sleep');
-    expect(choosePose(place: 'room', kira: false, talking: true, walking: false, quietSeconds: 0, speaking: true, pajamas: true), 'pajamas');
-    expect(choosePose(place: 'room', kira: false, talking: false, walking: false, quietSeconds: 0, sleeping: true, oneShot: 'toBed'), 'toBed');
-    expect(pose(place: 'garden'), 'walk');
-    expect(pose(place: 'garden', talking: true), 'standOut');
-    expect(pose(place: 'cafe'), 'standOut');
-    expect(pose(kira: true, place: 'garden'), 'kira');
+  test('she sleeps, wears kira, cooks and leans in close to talk', () {
+    final noon = DateTime(2026, 12, 8, 8);
+    String scene({bool sleeping = false, bool pajamas = false, bool kira = false, bool speaking = false, String mode = 'friend', Activity? a}) =>
+        chooseScene(now: noon, sleeping: sleeping, pajamas: pajamas, kira: kira, speaking: speaking, mode: mode, activity: a ?? Activity());
+    expect(scene(sleeping: true, kira: true), 'night_sleeping');
+    expect(scene(pajamas: true, speaking: true), 'night_waking');
+    expect(scene(kira: true), 'special_kira');
+    expect(scene(mode: 'business'), 'work_typing');
+    expect(scene(), 'home_standing');
+    expect(scene(speaking: true), 'home_closeup_talk');
+    expect(scene(mode: 'business', speaking: true), 'work_typing');
+    final cook = Activity()
+      ..kind = 'cooking'
+      ..step = 1
+      ..until = DateTime.now().add(const Duration(minutes: 5));
+    expect(scene(a: cook), 'cook_chopping');
   });
 
   test('goodnight words put her to sleep', () {

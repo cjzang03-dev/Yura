@@ -100,14 +100,14 @@ class _ChatPanelState extends State<ChatPanel> {
                 })),
             _Tab(label: 'Today', badge: openToday, active: s.tab == 1, glow: glow, onTap: () => setState(() => s.tab = 1)),
             const Spacer(),
-            Text(s.busy ? 'thinking…' : s.listening ? 'listening…' : 'online', style: const TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+            Text(s.busy ? 'thinking…' : s.listening ? 'listening…' : 'online', style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
             IconButton(tooltip: 'New chat', icon: const Icon(Icons.refresh_rounded, size: 20), onPressed: s.newChat),
             if (widget.sheet == null) IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined, size: 20), onPressed: widget.onSettings),
           ]),
         ),
           ]),
         ),
-        const Divider(height: 1, color: YuraColors.line),
+        Divider(height: 1, color: YuraColors.line),
         Expanded(child: s.tab == 0 ? _chat(glow) : _today(glow)),
         if (s.tab == 0) _quick(glow),
         if (s.tab == 0) _inputBar(glow),
@@ -133,7 +133,7 @@ class _ChatPanelState extends State<ChatPanel> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (c.text.isNotEmpty) Text(c.text, style: const TextStyle(color: YuraColors.muted, fontSize: 13.5, height: 1.4)),
+                if (c.text.isNotEmpty) Text(c.text, style: TextStyle(color: YuraColors.muted, fontSize: 13.5, height: 1.4)),
                 if (c.url != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -249,7 +249,7 @@ class _ChatPanelState extends State<ChatPanel> {
       const SizedBox(height: 10),
       Text('📅 Plan', style: TextStyle(color: glow, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      if (tasks.isEmpty) const Text('Nothing planned. Ask Yura to “plan my day”.', style: TextStyle(color: YuraColors.muted)),
+      if (tasks.isEmpty) Text('Nothing planned. Ask Yura to “plan my day”.', style: TextStyle(color: YuraColors.muted)),
       for (final t in tasks)
         _Row(
           leading: Checkbox(value: t.done, activeColor: glow, onChanged: (v) async {
@@ -276,7 +276,7 @@ class _ChatPanelState extends State<ChatPanel> {
       const SizedBox(height: 16),
       Text('⏰ Reminders', style: TextStyle(color: glow, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      if (rems.isEmpty) const Text('No reminders.', style: TextStyle(color: YuraColors.muted)),
+      if (rems.isEmpty) Text('No reminders.', style: TextStyle(color: YuraColors.muted)),
       for (final r in rems)
         _Row(
           leading: const Padding(padding: EdgeInsets.all(8), child: Text('⏰')),
@@ -292,7 +292,7 @@ class _ChatPanelState extends State<ChatPanel> {
       const SizedBox(height: 16),
       Text('📒 Notebook', style: TextStyle(color: glow, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      if (s.extras.notes.isEmpty) const Text('No notes yet. Say “note this idea…”.', style: TextStyle(color: YuraColors.muted)),
+      if (s.extras.notes.isEmpty) Text('No notes yet. Say “note this idea…”.', style: TextStyle(color: YuraColors.muted)),
       for (final n in s.extras.notes.reversed.take(30))
         _Row(
           leading: const Padding(padding: EdgeInsets.all(8), child: Text('📝')),
@@ -314,7 +314,7 @@ class _ChatPanelState extends State<ChatPanel> {
         ]),
       ],
       const SizedBox(height: 12),
-      const Text('Tip: just tell Yura, “remind me at 5 to call Mom”, “plan my day”, or “note this idea…”.', style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
+      Text('Tip: just tell Yura, “remind me at 5 to call Mom”, “plan my day”, or “note this idea…”.', style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
     ]);
   }
 
@@ -377,7 +377,7 @@ class _Row extends StatelessWidget {
           ),
           Text(when, style: TextStyle(fontSize: 12, color: late ? const Color(0xFFFF8A8A) : YuraColors.muted)),
           ?extra,
-          IconButton(tooltip: 'Delete', icon: const Icon(Icons.close_rounded, size: 18, color: YuraColors.muted), onPressed: onDelete),
+          IconButton(tooltip: 'Delete', icon: Icon(Icons.close_rounded, size: 18, color: YuraColors.muted), onPressed: onDelete),
         ]),
       );
 }

@@ -79,7 +79,7 @@ class _OnboardingState extends State<Onboarding> {
                   const SizedBox(height: 16),
                   const Text('Hi Hiro! I\'m Yura 💜', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'To think and talk properly, I need my free brain key from Google. It takes about a minute.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: YuraColors.muted, fontSize: 15, height: 1.4),
@@ -117,10 +117,10 @@ class _OnboardingState extends State<Onboarding> {
                     TextButton(onPressed: () => setState(() => _typing = true), child: const Text('Type it instead')),
                   if (_status.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Text(_status, textAlign: TextAlign.center, style: const TextStyle(color: YuraColors.muted)),
+                    Text(_status, textAlign: TextAlign.center, style: TextStyle(color: YuraColors.muted)),
                   ],
                   const SizedBox(height: 18),
-                  const Text('🔒 Your key stays in this device\'s secure vault. Never share it with anyone.',
+                  Text('🔒 Your key stays in this device\'s secure vault. Never share it with anyone.',
                       textAlign: TextAlign.center, style: TextStyle(color: YuraColors.muted, fontSize: 12.5)),
                   const SizedBox(height: 10),
                   TextButton(
