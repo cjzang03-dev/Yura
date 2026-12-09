@@ -123,6 +123,12 @@ void main() {
     expect(afterName('hey yura hide'), 'hide');
     expect(afterName('Yura, come back.'), 'come back');
     expect(afterName('hey eura'), '');
+    for (final t in ['good morning yura', 'Good afternoon, Yura!', 'good evening eura', 'goodnight yura', 'thank you yura']) {
+      expect(saysName(t), isTrue, reason: t);
+      expect(beforeName(t), isNotEmpty, reason: t);
+    }
+    expect(beforeName('hey yura'), '');
+    expect(beforeName('Yura, open YouTube'), '');
     for (final t in ['you are a good friend', 'the future is bright', 'hey there', 'euros and dollars']) {
       expect(saysName(t), isFalse, reason: t);
     }

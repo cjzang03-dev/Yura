@@ -139,6 +139,17 @@ bool saysName(String heard) => RegExp(
         caseSensitive: false)
     .hasMatch(heard);
 
+final _nameRe = RegExp(
+    r"\b(?:(?:hey|hi|ok|okay|oi)\s+)?(?:yura|yuura|yoora|yourra|yora|eura|eurah|iura|yu ra|ura|you ra|euro|laura|aura|nura|yuri|yeah ra)\b[,.!?]*\s*",
+    caseSensitive: false);
+
+/// What Hiro said before her name ("good morning yura" → "good morning"), without hey/hi.
+String beforeName(String heard) {
+  if (!saysName(heard)) return '';
+  final m = _nameRe.firstMatch(heard);
+  return m == null ? '' : heard.substring(0, m.start).replaceAll(RegExp(r'[,.!?\s]+$'), '').trim();
+}
+
 /// What Hiro said after her name ("hey yura hide" → "hide"). "" if nothing.
 String afterName(String heard) {
   final m = RegExp(

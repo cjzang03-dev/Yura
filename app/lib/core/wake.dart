@@ -70,10 +70,13 @@ class WakeWord {
       if (found && !paused && !busy()) {
         errors = 0;
         final rest = afterName(said);
-        if (rest.split(' ').where((w) => w.isNotEmpty).isNotEmpty) {
-          onCommand('Yura, $rest'); // said it all in one breath
+        final before = beforeName(said);
+        if (before.isNotEmpty) {
+          onCommand(said.trim()); // "Good morning Yura", "thanks Yura": she answers that
+        } else if (rest.isNotEmpty) {
+          onCommand('Yura, $rest'); // "Yura, open YouTube": said it all in one breath
         } else {
-          onWake();
+          onWake(); // just "Yura" / "Hey Yura": she dings and listens
         }
         await Future.delayed(const Duration(milliseconds: 1500));
         continue;

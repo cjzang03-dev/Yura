@@ -284,7 +284,7 @@ class _SettingsPageState extends State<SettingsPage> {
               },
               sub: s.wakeWords.running
                   ? 'Listening ✓ (a small notification shows while she listens)'
-                  : 'Say "Hey Yura" (or just "Yura") anytime, in other apps too. Uses the phone\'s own speech recognition: no key needed.',
+                  : 'Just say her name anytime, in other apps too: "Yura", "Good morning Yura", "Thanks Yura", "Yura, open YouTube". No key needed.',
             ),
             if (_wakeMsg.isNotEmpty) _note(_wakeMsg),
             _switch('Hands-free talking', st.handsFree, (v) {
