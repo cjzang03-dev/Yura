@@ -160,6 +160,30 @@ class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                    "quietBeep" -> {
+                        // The phone's speech engine beeps each time listening starts. While Yura
+                        // waits for her name, silence that beep: mute the system and notification
+                        // sounds (and media, only when nothing is playing) for a moment.
+                        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        val ms = (call.argument<Number>("ms") ?: 900).toLong()
+                        val streams = mutableListOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)
+                        if (!am.isMusicActive) streams.add(AudioManager.STREAM_MUSIC)
+                        val muted = mutableListOf<Int>()
+                        for (st in streams) {
+                            try {
+                                if (!am.isStreamMute(st)) {
+                                    am.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0)
+                                    muted.add(st)
+                                }
+                            } catch (e: Exception) {}
+                        }
+                        android.os.Handler(mainLooper).postDelayed({
+                            for (st in muted) {
+                                try { am.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) {}
+                            }
+                        }, ms)
+                        result.success(true)
+                    }
                     "mediaKey" -> {
                         // pause, play, next, previous: works with whatever is playing.
                         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager

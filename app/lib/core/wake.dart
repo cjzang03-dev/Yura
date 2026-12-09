@@ -28,10 +28,11 @@ class WakeWord {
   String problem = '';
   int _run = 0;
   Voice? _voice;
+  Future<void> Function()? _beforeListen;
 
   /// busy: true while she's listening to Hiro, thinking or talking (her own
   /// voice saying "Yura" mustn't wake her).
-  Future<bool> start({required Voice voice, required String lang, required VoidCallback onWake, required void Function(String) onCommand, required bool Function() busy}) async {
+  Future<bool> start({required Voice voice, required String lang, required VoidCallback onWake, required void Function(String) onCommand, required bool Function() busy, Future<void> Function()? beforeListen}) async {
     if (!isAndroid) return false;
     await stop();
     _voice = voice;
@@ -39,6 +40,7 @@ class WakeWord {
     running = true;
     paused = false;
     problem = '';
+    _beforeListen = beforeListen;
     unawaited(_loop(++_run, voice, lang, onWake, onCommand, busy));
     return true;
   }
@@ -50,6 +52,7 @@ class WakeWord {
         await Future.delayed(const Duration(milliseconds: 600));
         continue;
       }
+      await _beforeListen?.call(); // no beep while she waits for her name
       var found = false;
       var said = '';
       String? err;

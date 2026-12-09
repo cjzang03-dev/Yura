@@ -69,6 +69,9 @@ class Device {
   /// Plays one of those songs in the phone's own music player.
   Future<bool> playSong(int id) async => await _call<bool>('playSong', {'id': id}) ?? false;
 
+  /// Silences the phone speech engine's start beep for a moment.
+  Future<void> quietBeep([int ms = 900]) => _call('quietBeep', {'ms': ms});
+
   /// pause, play, next, previous: for whatever music or video is playing.
   Future<void> mediaKey(String kind) => _call('mediaKey', {'kind': kind});
 

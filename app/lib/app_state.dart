@@ -221,6 +221,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return;
     }
     await wakeWords.start(
+      beforeListen: () => phone.quietBeep(),
       voice: voice,
       lang: settings.listen,
       onWake: _called,
