@@ -2,6 +2,7 @@
 // automatically, and `run` carries it out when her reply contains that line.
 // To give Yura a new ability, add an entry here.
 import 'dart:async';
+import 'dart:math';
 import 'launcher.dart';
 import 'life.dart';
 import 'real_voice.dart';
@@ -52,6 +53,26 @@ const glowNames = ['purple', 'pink', 'red', 'blue', 'cyan', 'green', 'gold', 'wh
 const _roastNames = {'mild': 'mild 🌶️', 'medium': 'medium 🌶️🌶️', 'nomercy': 'no mercy 🌶️🌶️🌶️'};
 double _clamp(double v, double a, double b) => (v.clamp(a, b) * 100).round() / 100;
 bool _on(String v) => RegExp(r'^(on|yes|true)$', caseSensitive: false).hasMatch(v);
+/// "some music", "anything", "my songs" → any song (shuffled).
+bool anySong(String q) => RegExp(r'^(?:play )?(?:some|any|my|a|random)?\s*(?:music|songs?|tracks?|something|anything)?(?: please)?$', caseSensitive: false).hasMatch(q.trim());
+
+/// Plays a matching song saved on the phone. Returns its name, or null.
+Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async {
+  if (!await phone.songsAllowed(ask: ask)) return null;
+  var songs = anySong(q) ? await phone.findSongs('') : await phone.findSongs(q);
+  if (songs.isEmpty && !anySong(q)) {
+    // "play perfect by ed sheeran" → try the parts.
+    for (final part in q.split(RegExp(r'\s+by\s+|\s*-\s*|,'))) {
+      if (part.trim().length >= 3) songs = await phone.findSongs(part.trim());
+      if (songs.isNotEmpty) break;
+    }
+  }
+  if (songs.isEmpty) return null;
+  final s = songs[Random().nextInt(songs.length)];
+  if (!await phone.playSong(s.id)) return null;
+  return s.artist.isNotEmpty && s.artist != '<unknown>' ? '${s.title} · ${s.artist}' : s.title;
+}
+
 List<String> _split(String v) => v.split('|').map((s) => s.trim()).toList();
 
 const _openers = {
@@ -375,6 +396,12 @@ final List<Ability> abilities = [
       return Note('🎵 Playing', soft: true);
     }
     final app = ctx.settings.musicApp;
+    // 1. Songs saved on the phone, in the phone's own Music app.
+    if (app == '' || app == 'phone') {
+      final local = await playFromPhone(ctx.phone, q, ask: app == 'phone' || !await ctx.phone.songsAllowed());
+      if (local != null) return Note('🎵 Playing: $local', soft: true);
+      if (app == 'phone') return Note("🎵 I couldn't find \"$q\" in the songs on your phone.", soft: true);
+    }
     if (app != 'youtube') {
       final pkg = switch (app) { 'spotify' => 'com.spotify.music', 'ytmusic' => 'com.google.android.apps.youtube.music', _ => '' };
       final played = await ctx.phone.playMusic(q, pkg: pkg);
@@ -388,8 +415,8 @@ final List<Ability> abilities = [
     await ctx.phone.mediaKey(v);
     return Note(switch (v) { 'pause' => '⏸️ Paused', 'play' => '▶️ Playing', 'next' => '⏭️ Next song', _ => '⏮️ Previous song' }, soft: true);
   }),
-  Ability('set music', '[[set music=auto|spotify|ytmusic|youtube]]', 'which app plays his music', (v, ctx) {
-    if (!['auto', 'spotify', 'ytmusic', 'youtube'].contains(v)) return null;
+  Ability('set music', '[[set music=auto|phone|spotify|ytmusic|youtube]]', 'which app plays his music (phone = songs saved on his phone, in its Music app)', (v, ctx) {
+    if (!['auto', 'phone', 'spotify', 'ytmusic', 'youtube'].contains(v)) return null;
     ctx.settings.musicApp = v == 'auto' ? '' : v;
     return Note('🎵 Music app: $v');
   }),

@@ -149,5 +149,11 @@ Here you go!''');
     // No music app in tests, so she falls back to a YouTube search.
     expect(notes.first.url, contains('youtube.com/results?search_query=lofi'));
     expect(ctx.settings.musicApp, 'spotify');
+    for (final q in ['some music', 'music', 'anything', 'my songs', 'something']) {
+      expect(anySong(q), isTrue, reason: q);
+    }
+    for (final q in ['Coldplay', 'lofi for studying', 'perfect by ed sheeran']) {
+      expect(anySong(q), isFalse, reason: q);
+    }
   });
 }

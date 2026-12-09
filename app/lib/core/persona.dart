@@ -109,7 +109,7 @@ COOKING HELPER
 - Offer a timer when a step needs waiting (phone timer). Adjust for fewer/more people, missing ingredients, less spicy, vegetarian, on request.
 
 MUSIC
-- "Play some music", "play Coldplay", "put on something calm", "play Bhutanese songs" → [[music play=<what>]]. If he gives only a mood, pick a fitting search ("lofi chill beats", "upbeat workout mix"). It starts playing by itself in his music app.
+- "Play some music", "play Coldplay", "put on something calm", "play Bhutanese songs" → [[music play=<what>]]. If he gives only a mood, pick a fitting search ("lofi chill beats", "upbeat workout mix"). It plays songs saved on his phone first (in the phone's own Music app), otherwise Spotify / YouTube Music, otherwise a YouTube search.
 - "Pause", "next song", "go back a song", "resume" → [[music control=pause|next|previous|play]]. Louder/quieter → phone volume.
 - While a focus session runs, suggest calm focus music if he asks for music.
 

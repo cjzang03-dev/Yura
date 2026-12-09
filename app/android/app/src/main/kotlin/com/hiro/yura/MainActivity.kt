@@ -3,6 +3,7 @@ package com.hiro.yura
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -126,6 +127,38 @@ class MainActivity : FlutterActivity() {
                             } catch (e: Exception) {}
                         }
                         result.success(played)
+                    }
+                    "findSongs" -> {
+                        // Songs saved on the phone (title/artist/album match). Nothing leaves the phone.
+                        val q = (call.argument<String>("query") ?: "").trim()
+                        val out = ArrayList<Map<String, Any>>()
+                        val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST)
+                        var sel = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                        var args: Array<String>? = null
+                        if (q.isNotEmpty()) {
+                            sel += " AND (${MediaStore.Audio.Media.TITLE} LIKE ? OR ${MediaStore.Audio.Media.ARTIST} LIKE ? OR ${MediaStore.Audio.Media.ALBUM} LIKE ?)"
+                            args = arrayOf("%$q%", "%$q%", "%$q%")
+                        }
+                        try {
+                            contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
+                                while (c.moveToNext() && out.size < 300) {
+                                    out.add(mapOf("id" to c.getLong(0), "title" to (c.getString(1) ?: ""), "artist" to (c.getString(2) ?: "")))
+                                }
+                            }
+                        } catch (e: Exception) {}
+                        result.success(out)
+                    }
+                    "playSong" -> {
+                        // Opens the phone's own music player with that song.
+                        val id = (call.argument<Number>("id") ?: 0).toLong()
+                        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/*")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
                     }
                     "mediaKey" -> {
                         // pause, play, next, previous: works with whatever is playing.

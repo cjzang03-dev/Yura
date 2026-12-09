@@ -1,6 +1,7 @@
 // Talks to Yura's native helpers (Android): which app is open, and
 // "Watch with me" screen looks. Everything here is off until Hiro allows it.
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'launcher.dart' show isAndroid;
 
 class Device {
@@ -43,6 +44,30 @@ class Device {
 
   /// Asks a music app to find and play something. Returns which app ('' if none could).
   Future<String> playMusic(String query, {String pkg = ''}) async => await _call<String>('playMusic', {'query': query, 'pkg': pkg}) ?? '';
+
+  /// May Yura see the songs saved on the phone? (asks once when [ask]).
+  Future<bool> songsAllowed({bool ask = false}) async {
+    if (!isAndroid) return false;
+    try {
+      if (await Permission.audio.isGranted || await Permission.storage.isGranted) return true;
+      if (!ask) return false;
+      final r = await [Permission.audio, Permission.storage].request();
+      return r.values.any((v) => v.isGranted);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Songs saved on the phone that match (title, artist or album). Empty query = all.
+  Future<List<({int id, String title, String artist})>> findSongs(String query) async {
+    final raw = await _call<List<Object?>>('findSongs', {'query': query}) ?? const [];
+    return [
+      for (final m in raw.whereType<Map>()) (id: (m['id'] as num).toInt(), title: '${m['title'] ?? ''}', artist: '${m['artist'] ?? ''}'),
+    ];
+  }
+
+  /// Plays one of those songs in the phone's own music player.
+  Future<bool> playSong(int id) async => await _call<bool>('playSong', {'id': id}) ?? false;
 
   /// pause, play, next, previous: for whatever music or video is playing.
   Future<void> mediaKey(String kind) => _call('mediaKey', {'kind': kind});

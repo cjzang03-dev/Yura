@@ -11,6 +11,9 @@
     <!-- Which app is on screen (Hiro turns on "Usage access" himself) -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Songs saved on the phone, so Yura can play them in the phone's Music app -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- Hearing Hiro (asked the first time he talks) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- Reminders as real alarms, also after a restart -->
