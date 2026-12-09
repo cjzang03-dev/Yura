@@ -138,4 +138,16 @@ Sorry! Torch off.''');
     await runAbilities(r.actions, ctx);
     expect(ctx.extras.meanings.single.en, 'turn off the torch');
   });
+
+  test('music: plays in his music app, or finds it on YouTube', () async {
+    final ctx = FakeCtx();
+    final r = parseReply('''[[mode=normal; mood=happy; place=room]]
+[[music play=lofi for studying]]
+[[set music=spotify]]
+Here you go!''');
+    final notes = await runAbilities(r.actions, ctx);
+    // No music app in tests, so she falls back to a YouTube search.
+    expect(notes.first.url, contains('youtube.com/results?search_query=lofi'));
+    expect(ctx.settings.musicApp, 'spotify');
+  });
 }

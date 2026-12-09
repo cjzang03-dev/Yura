@@ -366,6 +366,33 @@ final List<Ability> abilities = [
     final r = await ctx.extras.addPlaceReminder(p[0], p[1]);
     return r == null ? null : Note('📍 I\'ll remind you at ${r.place}: ${r.text}');
   }, raw: true),
+  // ---- music ----
+  Ability('music play', '[[music play=<song, artist, album, playlist or mood, e.g. "lofi for studying", "Coldplay", "Bhutanese songs">]]',
+      'play music in his music app (it starts playing by itself)', (v, ctx) async {
+    final q = v.trim();
+    if (q.isEmpty) {
+      await ctx.phone.mediaKey('play');
+      return Note('🎵 Playing', soft: true);
+    }
+    final app = ctx.settings.musicApp;
+    if (app != 'youtube') {
+      final pkg = switch (app) { 'spotify' => 'com.spotify.music', 'ytmusic' => 'com.google.android.apps.youtube.music', _ => '' };
+      final played = await ctx.phone.playMusic(q, pkg: pkg);
+      if (played.isNotEmpty) return Note('🎵 Playing: $q', soft: true);
+    }
+    // No music app (or he prefers YouTube): search it on YouTube.
+    return Note('', url: 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}', buttonLabel: '▶ YouTube: $q');
+  }, raw: true),
+  Ability('music control', '[[music control=pause|play|next|previous]]', 'pause, resume, skip or go back a song (any app)', (v, ctx) async {
+    if (!['pause', 'play', 'next', 'previous'].contains(v)) return null;
+    await ctx.phone.mediaKey(v);
+    return Note(switch (v) { 'pause' => '⏸️ Paused', 'play' => '▶️ Playing', 'next' => '⏭️ Next song', _ => '⏮️ Previous song' }, soft: true);
+  }),
+  Ability('set music', '[[set music=auto|spotify|ytmusic|youtube]]', 'which app plays his music', (v, ctx) {
+    if (!['auto', 'spotify', 'ytmusic', 'youtube'].contains(v)) return null;
+    ctx.settings.musicApp = v == 'auto' ? '' : v;
+    return Note('🎵 Music app: $v');
+  }),
   // ---- phone control ----
   Ability('phone torch', '[[phone torch=on|off]]', 'flashlight', (v, ctx) async {
     final ok = await ctx.phone.torch(_on(v));

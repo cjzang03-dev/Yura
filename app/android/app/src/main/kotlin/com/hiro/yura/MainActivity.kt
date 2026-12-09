@@ -17,6 +17,9 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import android.view.KeyEvent
+import android.provider.MediaStore
+import android.app.SearchManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -103,6 +106,41 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "gesture" -> result.success(YuraTouchService.instance?.gesture(call.argument<String>("kind") ?: "") ?: false)
+                    "playMusic" -> {
+                        // Asks a music app to search and start playing (Spotify, YouTube Music… support this).
+                        val q = call.argument<String>("query") ?: ""
+                        val want = call.argument<String>("pkg") ?: ""
+                        val pkgs = (if (want.isNotEmpty()) listOf(want) else listOf<String>()) +
+                            listOf("com.spotify.music", "com.google.android.apps.youtube.music", "")
+                        var played = ""
+                        for (p in pkgs.distinct()) {
+                            try {
+                                val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                                    .putExtra(SearchManager.QUERY, q)
+                                    .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (p.isNotEmpty()) i.setPackage(p)
+                                startActivity(i)
+                                played = if (p.isEmpty()) "music" else p
+                                break
+                            } catch (e: Exception) {}
+                        }
+                        result.success(played)
+                    }
+                    "mediaKey" -> {
+                        // pause, play, next, previous: works with whatever is playing.
+                        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        val code = when (call.argument<String>("kind")) {
+                            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+                            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+                            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                            else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                        }
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                        result.success(true)
+                    }
                     "musicPlaying" -> {
                         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                         result.success(am.isMusicActive)

@@ -41,6 +41,12 @@ class Device {
   Future<void> volume(String action) => _call('volume', {'action': action});
   Future<bool> musicPlaying() async => await _call<bool>('musicPlaying') ?? false;
 
+  /// Asks a music app to find and play something. Returns which app ('' if none could).
+  Future<String> playMusic(String query, {String pkg = ''}) async => await _call<String>('playMusic', {'query': query, 'pkg': pkg}) ?? '';
+
+  /// pause, play, next, previous: for whatever music or video is playing.
+  Future<void> mediaKey(String kind) => _call('mediaKey', {'kind': kind});
+
   /// Lowers other apps' sound while Yura listens (reels, music), then gives it back.
   Future<void> duck(bool on) => _call('duck', {'on': on});
 

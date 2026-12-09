@@ -295,6 +295,10 @@ class _SettingsPageState extends State<SettingsPage> {
               st.morningBrief = v;
               _save();
             }, sub: 'At 7 am: weather, Bhutan, world and tech news (from Google).'),
+            _dropdown('🎵 Music plays in', st.musicApp, const {'': 'Auto (Spotify or YouTube Music)', 'spotify': 'Spotify', 'ytmusic': 'YouTube Music', 'youtube': 'YouTube'}, (v) {
+              st.musicApp = v ?? '';
+              _save();
+            }),
             _switch('🌙 Night wrap-up', st.nightWrap, (v) {
               st.nightWrap = v;
               _save();

@@ -976,6 +976,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (RegExp(r'^(like( it| this)?|double tap|heart it)$').hasMatch(t)) return reel('like');
       if (RegExp(r'^(pause( it)?|play( it)?|resume)$').hasMatch(t)) return reel('pause');
     }
+    // Music controls, instantly (any app that's playing).
+    if (isAndroid && !inReels) {
+      final mk = RegExp(r'^(?:please )?(pause|stop|resume|play|next|skip|previous|go back)(?: (?:the )?(?:music|song|track|it))?(?: please)?$').firstMatch(t);
+      final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || await phone.musicPlaying();
+      if (mk != null && musicWord) {
+        final kind = switch (mk.group(1)) { 'pause' || 'stop' => 'pause', 'resume' || 'play' => 'play', 'next' || 'skip' => 'next', _ => 'previous' };
+        await phone.mediaKey(kind);
+        return switch (kind) { 'pause' => 'Paused ⏸️', 'play' => 'Playing ▶️', 'next' => 'Next song ⏭️', _ => 'Previous song ⏮️' };
+      }
+    }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {
       tinyHidden = true;
