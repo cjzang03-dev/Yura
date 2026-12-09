@@ -289,14 +289,17 @@ class _TopBar extends StatelessWidget {
             const Spacer(),
             // Phone: every button lives up here, so nothing covers Yura.
             if (phone) ...[
-              _RoundButton(
-                icon: live ? Icons.stop_rounded : Icons.mic_rounded,
-                tooltip: live ? 'Stop' : 'Talk',
-                glow: s.glow,
-                active: s.listening,
-                onTap: live ? s.stopAll : s.talk,
-              ),
-              const SizedBox(width: 6),
+              // With "Hey Yura" on, he just says her name: no mic button (only Stop while she talks or listens).
+              if (live || !s.settings.wakeWord) ...[
+                _RoundButton(
+                  icon: live ? Icons.stop_rounded : Icons.mic_rounded,
+                  tooltip: live ? 'Stop' : 'Talk',
+                  glow: s.glow,
+                  active: s.listening,
+                  onTap: live ? s.stopAll : s.talk,
+                ),
+                const SizedBox(width: 6),
+              ],
               _RoundButton(icon: chatOpen ? Icons.keyboard_arrow_down_rounded : Icons.chat_bubble_outline_rounded, tooltip: chatOpen ? 'Hide chat' : 'Chat', glow: s.glow, onTap: onChat!),
               const SizedBox(width: 6),
               _RoundButton(icon: Icons.event_note_rounded, tooltip: 'Today', badge: s.life.tasks.where((t) => !t.done).length, glow: s.glow, onTap: onToday!),
