@@ -47,6 +47,7 @@ double metresBetween(double lat1, double lon1, double lat2, double lon2) {
 class Extras {
   List<Note> notes = [];
   List<Word> words = [];
+  List<Word> meanings = []; // Hiro's own ways of saying things: dz = what he says, en = what he means
   List<SavedPlace> places = [];
   List<PlaceReminder> placeReminders = [];
   final Tracker tracker = Tracker(); // money, habits, focus
@@ -55,6 +56,7 @@ class Extras {
     await tracker.load();
     notes = (await Store.list('notes')).map(Note.fromJson).toList();
     words = (await Store.list('words')).map(Word.fromJson).toList();
+    meanings = (await Store.list('meanings')).map(Word.fromJson).toList();
     try {
       places = (await Store.list('places')).map(SavedPlace.fromJson).toList();
     } catch (_) {
@@ -66,6 +68,7 @@ class Extras {
   Future<void> save() async {
     await Store.saveList('notes', notes.map((n) => n.toJson()).toList());
     await Store.saveList('words', words.map((w) => w.toJson()).toList());
+    await Store.saveList('meanings', meanings.map((w) => w.toJson()).toList());
     await Store.saveList('places', places.map((p) => p.toJson()).toList());
     await Store.saveList('placeReminders', placeReminders.map((p) => p.toJson()).toList());
   }
@@ -92,6 +95,26 @@ class Extras {
     words.removeWhere((w) => w.dz.toLowerCase() == d.toLowerCase());
     final w = Word(d, e);
     words.add(w);
+    await save();
+    return w;
+  }
+
+  /// "When I say X, I mean Y": learned from his corrections.
+  Future<Word?> addMeaning(String said, String meant) async {
+    final a = said.trim(), b = meant.trim();
+    if (a.isEmpty || b.isEmpty || a.length > 200 || b.length > 300) return null;
+    meanings.removeWhere((w) => w.dz.toLowerCase() == a.toLowerCase());
+    final w = Word(a, b);
+    meanings.add(w);
+    if (meanings.length > 200) meanings.removeAt(0);
+    await save();
+    return w;
+  }
+
+  Future<Word?> removeMeaning(String said) async {
+    final i = meanings.indexWhere((w) => w.dz.toLowerCase() == said.trim().toLowerCase());
+    if (i < 0) return null;
+    final w = meanings.removeAt(i);
     await save();
     return w;
   }

@@ -340,6 +340,17 @@ final List<Ability> abilities = [
     final w = await ctx.extras.removeWord(v);
     return w == null ? null : Note('🗑️ Forgot: ${w.dz}');
   }, raw: true),
+  Ability('meaning add', '[[meaning add=<what Hiro says> | <what he actually means>]]',
+      'remember how Hiro says something, after he corrects you ("no, I meant…") or explains his words', (v, ctx) async {
+    final p = _split(v);
+    if (p.length < 2) return null;
+    final w = await ctx.extras.addMeaning(p[0], p.sublist(1).join(' | '));
+    return w == null ? null : Note('💡 Got it: "${w.dz}" means ${w.en}', soft: true);
+  }, raw: true),
+  Ability('meaning remove', '[[meaning remove=<what Hiro says>]]', 'forget one of those', (v, ctx) async {
+    final w = await ctx.extras.removeMeaning(v);
+    return w == null ? null : Note('🗑️ Forgot: "${w.dz}"');
+  }, raw: true),
   // ---- places ----
   Ability('place save', '[[place save=<name for where Hiro is right now, e.g. home, office, college>]]', "remember Hiro's current location under a name", (v, ctx) async {
     final pos = ctx.position;

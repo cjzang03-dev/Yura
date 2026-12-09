@@ -129,4 +129,13 @@ Logged it, Boss!''');
     expect(ctx.scheduled, hasLength(1)); // "focus done" reminder
     expect(notes.map((n) => n.text).join(' '), contains('Nu 350'));
   });
+
+  test('she remembers what Hiro means by his own words', () async {
+    final ctx = FakeCtx();
+    final r = parseReply('''[[mode=normal; mood=happy; place=room]]
+[[meaning add=close the light | turn off the torch]]
+Sorry! Torch off.''');
+    await runAbilities(r.actions, ctx);
+    expect(ctx.extras.meanings.single.en, 'turn off the torch');
+  });
 }

@@ -2,8 +2,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'core/abilities.dart';
 import 'core/alarms.dart';
 import 'core/brain.dart';
@@ -15,29 +17,44 @@ import 'core/settings.dart';
 import 'core/util.dart';
 import 'core/voice.dart';
 import 'core/mini.dart';
+
 import 'package:flutter_overlay_window/flutter_overlay_window.dart' show OverlayPosition;
+
 import 'core/wake.dart';
 import 'core/hear.dart';
 import 'core/device.dart';
 import 'core/extras.dart';
+
 import 'dart:typed_data';
+
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
+
 import 'core/real_voice.dart';
 import 'core/world.dart';
 import 'core/scenes.dart';
 import 'core/occasions.dart';
+
 import 'package:flutter/services.dart' show rootBundle;
 
 const modes = ['normal', 'teacher', 'business', 'translator', 'roast', 'dnd'];
 
 const glowColors = {
-  'purple': Color(0xFFA66BFF), 'pink': Color(0xFFFF6FB5), 'red': Color(0xFFFF5A6A), 'blue': Color(0xFF5B8CFF),
-  'cyan': Color(0xFF3FD6E8), 'green': Color(0xFF4EE08A), 'gold': Color(0xFFF5C14B), 'white': Color(0xFFE8E6F5),
+  'purple': Color(0xFFA66BFF),
+  'pink': Color(0xFFFF6FB5),
+  'red': Color(0xFFFF5A6A),
+  'blue': Color(0xFF5B8CFF),
+  'cyan': Color(0xFF3FD6E8),
+  'green': Color(0xFF4EE08A),
+  'gold': Color(0xFFF5C14B),
+  'white': Color(0xFFE8E6F5),
 };
 const modeColors = {
-  'teacher': Color(0xFF4DA3FF), 'business': Color(0xFFF5C14B), 'translator': Color(0xFF3FDC8F),
-  'roast': Color(0xFFFF8A3D), 'dnd': Color(0xFF8A85A0),
+  'teacher': Color(0xFF4DA3FF),
+  'business': Color(0xFFF5C14B),
+  'translator': Color(0xFF3FDC8F),
+  'roast': Color(0xFFFF8A3D),
+  'dnd': Color(0xFF8A85A0),
 };
 
 class ChatItem {
@@ -46,8 +63,7 @@ class ChatItem {
   final int at;
   final String? url, button;
   final bool soft, error;
-  ChatItem(this.role, this.text, {int? at, this.url, this.button, this.soft = false, this.error = false})
-      : at = at ?? DateTime.now().millisecondsSinceEpoch;
+  ChatItem(this.role, this.text, {int? at, this.url, this.button, this.soft = false, this.error = false}) : at = at ?? DateTime.now().millisecondsSinceEpoch;
   Map<String, dynamic> toJson() => {'role': role, 'text': text, 'at': at};
   static ChatItem fromJson(Map<String, dynamic> j) => ChatItem(j['role'], j['text'], at: j['at']);
 }
@@ -57,7 +73,8 @@ const _errors = {
   'badkey': "That key doesn't seem to work. Could you check it in Settings? Copy it again from aistudio.google.com/apikey.",
   'quota': "I've used up today's free brain messages. They refill every day around 2 pm Bhutan time. Simple things like opening apps and reminders still work until then.",
   'credits': 'My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in Settings.',
-  'busy': "Google's free brain is very busy right now, even my backups. Give me a minute and ask again? Simple things like opening apps and reminders still work.",
+  'busy':
+      "Google's free brain is very busy right now, even my backups. Give me a minute and ask again? Simple things like opening apps and reminders still work.",
   'model': "My brain model isn't available. Open Settings and pick another model.",
   'offline': "I can't reach the internet right now. Check your connection and try again.",
   'blocked': "I can't answer that one, Hiro. Let's talk about something else?",
@@ -96,14 +113,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   double hearLevel = 0; // how loud Hiro is while she listens (edge glow)
   bool get dark => darkFor(settings.theme, DateTime.now());
   String get sceneNow => chooseScene(
-        now: DateTime.now(),
-        sleeping: sleeping,
-        pajamas: pajamas,
-        kira: wearsKira(settings.outfit, DateTime.now()),
-        speaking: speaking,
-        mode: mode,
-        activity: activity,
-      );
+    now: DateTime.now(),
+    sleeping: sleeping,
+    pajamas: pajamas,
+    kira: wearsKira(settings.outfit, DateTime.now()),
+    speaking: speaking,
+    mode: mode,
+    activity: activity,
+  );
 
   @override
   void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)}) {
@@ -203,7 +220,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await wakeWords.stop();
       return;
     }
-    await wakeWords.start(voice: voice, lang: settings.listen, onWake: _called, onCommand: (t) => send(t, fromVoice: true), busy: () => listening || busy || speaking || _saying || locked);
+    await wakeWords.start(
+      voice: voice,
+      lang: settings.listen,
+      onWake: _called,
+      onCommand: (t) => send(t, fromVoice: true),
+      busy: () => listening || busy || speaking || _saying || locked,
+    );
     notifyListeners();
   }
 
@@ -287,16 +310,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (DateTime.now().difference(_lastMood).inSeconds >= 12) {
       _lastMood = DateTime.now();
       final b = await phone.battery();
-      unawaited(mini.mood({
-        'battery': b?.level ?? -1,
-        'charging': b?.charging ?? false,
-        'music': await phone.musicPlaying(),
-        'temp': weather.temp ?? 99,
-        'city': weather.city,
-        'hour': DateTime.now().hour,
-        'outfit': tinyOutfit(now: DateTime.now(), kira: wearsKira(settings.outfit, DateTime.now()), season: season),
-        'weather': weatherKind,
-      }));
+      unawaited(
+        mini.mood({
+          'battery': b?.level ?? -1,
+          'charging': b?.charging ?? false,
+          'music': await phone.musicPlaying(),
+          'temp': weather.temp ?? 99,
+          'city': weather.city,
+          'hour': DateTime.now().hour,
+          'outfit': tinyOutfit(now: DateTime.now(), kira: wearsKira(settings.outfit, DateTime.now()), season: season),
+          'weather': weatherKind,
+        }),
+      );
     }
     _homeApp ??= await phone.homeApp();
     final pkg = await phone.foregroundApp();
@@ -347,7 +372,17 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   void _syncMini() {
     if (!inBackground) return;
-    mini.pose(sleeping ? 'sleep' : listening ? 'listen' : busy ? 'think' : speaking ? 'talk' : 'idle');
+    mini.pose(
+      sleeping
+          ? 'sleep'
+          : listening
+          ? 'listen'
+          : busy
+          ? 'think'
+          : speaking
+          ? 'talk'
+          : 'idle',
+    );
   }
 
   @override
@@ -365,7 +400,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           // Hiro moved tiny Yura in an app: remember that spot for that app.
           final m = e['spot'] as Map;
           appSpots[m['pkg'] as String] = (x: (m['x'] as num).toDouble(), y: (m['y'] as num).toDouble());
-          Store.setString('appSpots', jsonEncode({for (final k in appSpots.keys) k: {'x': appSpots[k]!.x, 'y': appSpots[k]!.y}}));
+          Store.setString(
+            'appSpots',
+            jsonEncode({
+              for (final k in appSpots.keys) k: {'x': appSpots[k]!.x, 'y': appSpots[k]!.y},
+            }),
+          );
         }
         if (e is Map && e['tap'] == true) _called();
         if (e is Map && e['hidden'] == true) _addNote('Tiny Yura is hiding. She comes back next time you leave the app (or turn her off in Settings).');
@@ -412,12 +452,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<void> refreshWeather() async {
     try {
       final useGps = settings.followLocation && here.lat != null;
-      await weather.refresh(
-        lat: useGps ? here.roughLat : settings.lat,
-        lon: useGps ? here.roughLon : settings.lon,
-        name: useGps ? here.town : settings.city,
-      );
-    } catch (_) {/* offline: keep last */}
+      await weather.refresh(lat: useGps ? here.roughLat : settings.lat, lon: useGps ? here.roughLon : settings.lon, name: useGps ? here.town : settings.city);
+    } catch (_) {
+      /* offline: keep last */
+    }
     if (!places[place]!.canVisit(time)) setPlace('room');
     notifyListeners();
   }
@@ -524,7 +562,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (speaking) return;
     final lines = pajamas
         ? const ['*yawn* …still sleepy, Hiro…', 'Mmh… I\'m awake, I\'m awake…', 'Poking a sleepy girl… so mean~ *yawn*']
-        : const ['Eh?! That tickles! 😳', 'Hey! Don\'t poke me, Boss~', 'Hm? You need something? 💙', 'Humph… I\'m busy being cute here.', 'Two taps… are you bored? Want to do something together?'];
+        : const [
+            'Eh?! That tickles! 😳',
+            'Hey! Don\'t poke me, Boss~',
+            'Hm? You need something? 💙',
+            'Humph… I\'m busy being cute here.',
+            'Two taps… are you bored? Want to do something together?',
+          ];
     final line = lines[r.nextInt(lines.length)];
     chat.add(ChatItem('yura', line));
     _saveChat();
@@ -617,17 +661,21 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         extras: extras,
         battery: battery == null ? '' : '${battery!.level}%${battery!.charging ? ', charging' : ''}',
         outfit: outfitText(sceneNow),
-        note: audio != null
-            ? 'Hiro sent a VOICE message (the attached audio). Start your reply with one line: [[heard: exactly what he said, in his own words and language]], then the control line as usual. '
-                'He speaks English with a Bhutanese accent and mixes in Dzongkha; he calls you "Yura" (it can sound like "Eura", "Yura", "Ura" or "Euro": it is always your name). '
-                'Words he often uses: Yura, Hiro, Boss, kuzuzangpo, kadrinchey, la, Thimphu, Paro, ema datshi, Dzongkha${extras.words.isEmpty ? '' : ', ${extras.words.take(30).map((w) => w.dz).join(', ')}'}. '
-                '${inBackground ? 'He is in another app (${_appKind == 'video' || _appKind == 'social' ? 'watching videos/reels' : 'busy'}); keep the reply very short. ' : ''}'
-                'If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
-            : _justWoke
-            ? 'You were asleep in bed and Hiro just woke you up. You are standing in your purple pajamas hugging your cat plushie, rubbing your eyes. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
-            : pajamas
+        note:
+            (_fromVoice && audio == null
+                ? '(Hiro SAID this out loud; the phone\'s speech recognition wrote it down and may have misheard some words. Work out what he meant.) '
+                : '') +
+            (audio != null
+                ? 'Hiro sent a VOICE message (the attached audio). Start your reply with one line: [[heard: exactly what he said, in his own words and language]], then the control line as usual. '
+                      'He speaks English with a Bhutanese accent and mixes in Dzongkha; he calls you "Yura" (it can sound like "Eura", "Yura", "Ura" or "Euro": it is always your name). '
+                      'Words he often uses: Yura, Hiro, Boss, kuzuzangpo, kadrinchey, la, Thimphu, Paro, ema datshi, Dzongkha${extras.words.isEmpty ? '' : ', ${extras.words.take(30).map((w) => w.dz).join(', ')}'}. '
+                      '${inBackground ? 'He is in another app (${_appKind == 'video' || _appKind == 'social' ? 'watching videos/reels' : 'busy'}); keep the reply very short. ' : ''}'
+                      'If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
+                : _justWoke
+                ? 'You were asleep in bed and Hiro just woke you up. You are standing in your purple pajamas hugging your cat plushie, rubbing your eyes. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
+                : pajamas
                 ? "It's late; you're awake in your pajamas because Hiro woke you. Be a bit sleepy and soft."
-                : '',
+                : ''),
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
       final history = chat.where((c) => c.role != 'note' && !c.error).toList();
@@ -711,7 +759,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final msg = _errors[e.kind] ?? _errors['other']!;
       chat.add(ChatItem('yura', msg, error: true));
       // The exact reason, small, so Hiro can screenshot it for fixing.
-      chat.add(ChatItem('note', 'Details: ${e.kind}${e.message.isNotEmpty ? ' · ${e.message.length > 300 ? e.message.substring(0, 300) : e.message}' : ''}', soft: true));
+      chat.add(
+        ChatItem(
+          'note',
+          'Details: ${e.kind}${e.message.isNotEmpty ? ' · ${e.message.length > 300 ? e.message.substring(0, 300) : e.message}' : ''}',
+          soft: true,
+        ),
+      );
       notifyListeners();
       await say(msg, mood: 'gentle');
     } catch (e) {
@@ -848,11 +902,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Clear hearing: her Gemini brain listens to the recording itself
     // (with the phone's noise remover on). Needs internet and the Gemini key.
     if (isAndroid && settings.clearHearing && settings.key.isNotEmpty && !offline) {
-      final audio = await ear.listen(onLevel: (l) {
-        hearLevel = l;
-        partial = '🎤 ${'●' * (1 + (l * 5).round())}';
-        notifyListeners();
-      });
+      final audio = await ear.listen(
+        onLevel: (l) {
+          hearLevel = l;
+          partial = '🎤 ${'●' * (1 + (l * 5).round())}';
+          notifyListeners();
+        },
+      );
       hearLevel = 0;
       unawaited(phone.duck(false));
       unawaited(wakeWords.resume());
@@ -874,7 +930,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       problem = null;
       heard = await voice.listen(lang: settings.listen, onDevice: true, onPartial: onPartial, onError: (e) => problem = e);
       if (heard.trim().isEmpty && problem != null) {
-        _addNote("I'm offline and this phone has no offline speech pack yet, so type to me for now. (Settings → Google → Voice → Offline speech recognition → download English.)");
+        _addNote(
+          "I'm offline and this phone has no offline speech pack yet, so type to me for now. (Settings → Google → Voice → Offline speech recognition → download English.)",
+        );
         listening = false;
         notifyListeners();
         return;
@@ -888,9 +946,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } else if (continuing) {
       return; // Hiro went quiet: the conversation ends softly.
     } else if (problem != null && problem != 'error_no_match' && problem != 'error_speech_timeout') {
-      _addNote(problem == 'unavailable'
-          ? "I can't hear on this device. Check that the microphone is allowed for Yura, or just type to me. 💜"
-          : "I couldn't hear that. Try again?");
+      _addNote(
+        problem == 'unavailable'
+            ? "I can't hear on this device. Check that the microphone is allowed for Yura, or just type to me. 💜"
+            : "I couldn't hear that. Try again?",
+      );
     }
   }
 
@@ -936,7 +996,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await saveSettings();
       return settings.theme == 'dark' ? 'Done, dark mode is on. Easier on your eyes 🌙' : 'Light mode on! ☀️';
     }
-    final torch = RegExp(r'^(?:turn |switch )?(on|off) (?:the )?(?:torch|flashlight)$|^(?:turn |switch )?(?:the )?(?:torch|flashlight) (on|off)$').firstMatch(t);
+    final torch = RegExp(r'^(?:turn |switch )?(on|off) (?:the )?(?:torch|flashlight)$|^(?:turn |switch )?(?:the )?(?:torch|flashlight) (on|off)$')
+        .firstMatch(t);
     if (torch != null && isAndroid) {
       final on = (torch.group(1) ?? torch.group(2)) == 'on';
       await phone.torch(on);
@@ -1009,7 +1070,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (now.hour < 7 || now.hour >= 11 || _briefDay == dayKey()) return;
     _briefDay = dayKey();
     await Store.setString('briefDay', _briefDay);
-    await send("Good morning! Give me my morning brief: today's weather here, then the top Bhutan news, world news and tech news (search Google), one short line each, and cheer me on for today's work.");
+    await send(
+      "Good morning! Give me my morning brief: today's weather here, then the top Bhutan news, world news and tech news (search Google), one short line each, and cheer me on for today's work.",
+    );
   }
 
   void _addNote(String text) {
@@ -1034,14 +1097,22 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /* ---------- speaking first ---------- */
   String openingLine() {
     final h = DateTime.now().hour;
-    final hi = h < 5 ? 'Still awake, Hiro? Humph… I\'m here.' : h < 12 ? 'Good morning, Hiro!' : h < 17 ? 'Good afternoon, Hiro!' : 'Good evening, Hiro!';
+    final hi = h < 5
+        ? 'Still awake, Hiro? Humph… I\'m here.'
+        : h < 12
+        ? 'Good morning, Hiro!'
+        : h < 17
+        ? 'Good afternoon, Hiro!'
+        : 'Good evening, Hiro!';
     final w = weather.temp != null ? " It's ${weather.temp}° and ${weather.description} in ${weather.city}." : '';
     final umbrella = ['rain', 'storm'].contains(weatherKind) ? ' Take an umbrella if you go out!' : '';
     final open = life.tasks.where((t) => !t.done && t.date.compareTo(dayKey()) <= 0).length;
     final tasks = open > 0 ? ' You have $open thing${open > 1 ? 's' : ''} on your plan today.' : '';
     final next = life.reminders.firstOrNull;
     final rem = next != null && next.at.difference(DateTime.now()).inHours < 12 ? ' Next reminder: ${next.text}, ${niceWhen(next.at)}.' : '';
-    final tail = settings.hasBrain ? ' Tap me or press the mic to talk.' : " I'm using my demo brain for now. Add your free Gemini key in Settings to wake me up properly!";
+    final tail = settings.hasBrain
+        ? ' Tap me or press the mic to talk.'
+        : " I'm using my demo brain for now. Add your free Gemini key in Settings to wake me up properly!";
     return '$hi$w$umbrella$tasks$rem$tail';
   }
 
@@ -1064,8 +1135,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final want = (h >= 6 && h < 10 && !wet && visitable.contains('garden'))
         ? 'garden'
         : (h >= 17 && h < 22 && visitable.contains('cafe'))
-            ? 'cafe'
-            : 'room';
+        ? 'cafe'
+        : 'room';
     setPlace(want);
   }
 
@@ -1092,18 +1163,21 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // A focus session finished: log it and cheer.
     final tr = extras.tracker;
     if (tr.focusFinished) {
-      unawaited(tr.endFocus().then((log) {
-        if (log == null) return;
-        setActivity('cheer', length: const Duration(minutes: 2));
-        final week = tr.focusSince(DateTime.now().subtract(Duration(days: DateTime.now().weekday - 1)))[log.project] ?? log.minutes;
-        final line = 'Done! ${log.minutes} minutes on ${log.project} 🎉 That\'s ${week >= 60 ? '${week ~/ 60}h ${week % 60}m' : '$week min'} on it this week. Stretch and drink some water, Boss!';
-        _addNote(line);
-        if (inBackground) {
-          unawaited(mini.say(line));
-        } else {
-          say(line, mood: 'happy');
-        }
-      }));
+      unawaited(
+        tr.endFocus().then((log) {
+          if (log == null) return;
+          setActivity('cheer', length: const Duration(minutes: 2));
+          final week = tr.focusSince(DateTime.now().subtract(Duration(days: DateTime.now().weekday - 1)))[log.project] ?? log.minutes;
+          final line =
+              'Done! ${log.minutes} minutes on ${log.project} 🎉 That\'s ${week >= 60 ? '${week ~/ 60}h ${week % 60}m' : '$week min'} on it this week. Stretch and drink some water, Boss!';
+          _addNote(line);
+          if (inBackground) {
+            unawaited(mini.say(line));
+          } else {
+            say(line, mood: 'happy');
+          }
+        }),
+      );
     }
     if (sleeping || mode == 'dnd' || busy) return;
     // 9:30 pm: a gentle "how was your day?" wrap-up.
@@ -1125,8 +1199,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final active = now - _lastActive < 10 * 60 * 1000;
     if (active && !tr.focusing && now - _sessionStart > 90 * 60 * 1000 && now - _lastBreak > 90 * 60 * 1000) {
       _lastBreak = now;
-      final line = (['Hiro, you\'ve been at it for an hour and a half. Stand up, stretch, drink some water. I\'ll wait.',
-        'Break time! Humph, don\'t look at me like that. Your eyes need a rest. Five minutes.']..shuffle()).first;
+      final line = ([
+        'Hiro, you\'ve been at it for an hour and a half. Stand up, stretch, drink some water. I\'ll wait.',
+        'Break time! Humph, don\'t look at me like that. Your eyes need a rest. Five minutes.',
+      ]..shuffle()).first;
       _addNote(line);
       say(line, mood: 'gentle');
     }
