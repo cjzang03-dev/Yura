@@ -57,6 +57,9 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
     }
   }
 
+  /// Cross-fading scenes always fill the whole screen.
+  static Widget _fill(Widget? current, List<Widget> previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]);
+
   /// The same "cover" placement for every layer, so they line up exactly.
   Widget _fit(YuraPic p, Widget child) => ClipRect(
         child: FittedBox(
@@ -103,6 +106,7 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
         const ColoredBox(color: Color(0xFF0B1020)),
         // 1. Her room
         AnimatedSwitcher(
+          layoutBuilder: _fill,
           duration: const Duration(milliseconds: 900),
           child: KeyedSubtree(
             key: ValueKey('bg$id$light$weather'),
@@ -122,6 +126,7 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
           ),
         // 3. Yura herself (breathing very softly), and 4. her talking mouth
         AnimatedSwitcher(
+          layoutBuilder: _fill,
           duration: const Duration(milliseconds: 900),
           child: KeyedSubtree(
             key: ValueKey('me$id$light$weather'),

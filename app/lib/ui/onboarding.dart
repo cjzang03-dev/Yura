@@ -60,7 +60,7 @@ class _OnboardingState extends State<Onboarding> {
     final glow = widget.s.glow;
     return Scaffold(
       body: Stack(fit: StackFit.expand, children: [
-        Image.asset('assets/places/room/night.webp', fit: BoxFit.cover),
+        Image.asset('assets/yura/night_waking.webp', fit: BoxFit.cover),
         Container(color: const Color(0xB3070610)),
         SafeArea(
           child: Center(
@@ -73,7 +73,7 @@ class _OnboardingState extends State<Onboarding> {
                     child: SizedBox(
                       width: 120,
                       height: 120,
-                      child: Transform.scale(scale: 2.7, alignment: const Alignment(0.08, -0.62), child: Image.asset('assets/yura/base.webp', fit: BoxFit.cover)),
+                      child: Transform.scale(scale: 1.7, alignment: const Alignment(0.05, -0.45), child: Image.asset('assets/yura/home_closeup_talk.webp', fit: BoxFit.cover, alignment: const Alignment(0.05, -0.55))),
                     ),
                   ),
                   const SizedBox(height: 16),

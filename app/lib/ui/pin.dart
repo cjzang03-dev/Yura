@@ -76,7 +76,7 @@ class _PinPadState extends State<PinPad> {
                 child: SizedBox(
                   width: 84,
                   height: 84,
-                  child: Transform.scale(scale: 2.7, alignment: const Alignment(0.08, -0.62), child: Image.asset('assets/yura/base.webp', fit: BoxFit.cover)),
+                  child: Transform.scale(scale: 1.7, alignment: const Alignment(0.05, -0.45), child: Image.asset('assets/yura/home_closeup_talk.webp', fit: BoxFit.cover, alignment: const Alignment(0.05, -0.55))),
                 ),
               ),
             ),
