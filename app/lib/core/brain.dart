@@ -112,6 +112,8 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
   BrainError? last;
   final tried = <String>{};
   final started = DateTime.now();
+  var missing = 0;
+  final missingNames = <String>[];
 
   Future<String?> attempt(String m) async {
     tried.add(m);
@@ -140,6 +142,8 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
         switch (e.kind) {
           case 'model':
             _retired.add(m);
+            missing++;
+            missingNames.add(m);
             _modelCache = null; // the list may be old: fetch a fresh one
           case 'quota':
             _resting[m] = e.retryAfter != null && e.retryAfter! < const Duration(minutes: 10) ? DateTime.now().add(e.retryAfter!) : _nextQuotaReset(DateTime.now());
@@ -162,7 +166,8 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
   }
   rest = rankGeminiModels((await _models(settings.key)).where((m) => !first.contains(m)).toList());
   for (final m in rest) {
-    if (tried.length >= 5 || DateTime.now().difference(started).inSeconds > 75) break;
+    // A missing model (404) answers instantly, so those don't use up the tries.
+    if (tried.length - missing >= 5 || tried.length >= 15 || DateTime.now().difference(started).inSeconds > 75) break;
     if (!fresh(m)) continue;
     final r = await attempt(m);
     if (r != null) return r;
@@ -176,7 +181,12 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
       if (r != null) return r;
     }
   }
-  throw last ?? BrainError('busy', 'all models are resting');
+  final err = last ?? BrainError('busy', 'all models are resting');
+  if (err.kind == 'model') {
+    // Say exactly what Google answered and which models were tried, for fixing.
+    throw BrainError('model', '${err.message} · tried: ${missingNames.join(', ')} · list: ${rest.take(8).join(', ')}');
+  }
+  throw err;
 }
 
 /// Forget the remembered backup (used by tests and when the key changes).

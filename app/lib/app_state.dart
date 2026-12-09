@@ -75,7 +75,7 @@ const _errors = {
   'credits': 'My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in Settings.',
   'busy':
       "Google's free brain is very busy right now, even my backups. Give me a minute and ask again? Simple things like opening apps and reminders still work.",
-  'model': "My brain model isn't available. Open Settings and pick another model.",
+  'model': "My brain can't reach a working model right now. Open the chat and send my builder a screenshot of the Details line, please.",
   'offline': "I can't reach the internet right now. Check your connection and try again.",
   'blocked': "I can't answer that one, Hiro. Let's talk about something else?",
   'empty': 'Hmm… my mind went blank for a second. Can you say that again?',
