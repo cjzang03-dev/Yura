@@ -375,6 +375,9 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             if (_keyMsg.isNotEmpty) _note(_keyMsg),
+            _note(usageToday.isEmpty
+                ? '📊 Brain messages today: none yet. Google\'s free day restarts about 1–2 pm Bhutan time.'
+                : '📊 Brain messages today: ${usageToday.entries.map((e) => '${e.key} ${e.value}').join(' · ')}. Google\'s free day restarts about 1–2 pm Bhutan time.'),
             const SizedBox(height: 6),
             const SizedBox(height: 6),
             _note(st.pinHash != null ? '🔐 PIN is on: asked when Yura opens and before Settings.' : '🔐 No PIN set.'),

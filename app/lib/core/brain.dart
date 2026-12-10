@@ -114,6 +114,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
   final started = DateTime.now();
   var missing = 0;
   final missingNames = <String>[];
+  final quotaNotes = <String>[];
 
   Future<String?> attempt(String m) async {
     tried.add(m);
@@ -146,6 +147,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
             missingNames.add(m);
             _modelCache = null; // the list may be old: fetch a fresh one
           case 'quota':
+            quotaNotes.add(e.message);
             _resting[m] = e.retryAfter != null && e.retryAfter! < const Duration(minutes: 10) ? DateTime.now().add(e.retryAfter!) : _nextQuotaReset(DateTime.now());
           default: // busy, empty, slow
             _resting[m] = DateTime.now().add(const Duration(minutes: 10));
@@ -182,6 +184,9 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
     }
   }
   final err = last ?? BrainError('busy', 'all models are resting');
+  if (err.kind == 'quota') {
+    throw BrainError('quota', '${quotaNotes.join(' | ')} · sent today: ${usageToday.entries.map((e) => '${e.key} ${e.value}').join(', ')}', err.retryAfter);
+  }
   if (err.kind == 'model') {
     // Say exactly what Google answered and which models were tried, for fixing.
     throw BrainError('model', '${err.message} · tried: ${missingNames.join(', ')} · list: ${rest.take(8).join(', ')}');
@@ -322,6 +327,7 @@ Future<String> _gemini(String key, String model, ({String stable, String context
   final body = geminiBody(model, system, history, audio: audio, search: search);
   final url = '$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent';
 
+  await _countUse(model);
   var (status, data) = await _post(url, {'x-goog-api-key': key}, body);
   // Some models don't take a setting: drop it and ask again.
   for (var i = 0; i < 2 && status == 400; i++) {
@@ -350,7 +356,7 @@ Future<String> _gemini(String key, String model, ({String stable, String context
   }
   if (status != 200) {
     final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
-    if (status == 429) throw BrainError('quota', msg, _retryDelay(data));
+    if (status == 429) throw BrainError('quota', '$model: ${_quotaInfo(data)}', _retryDelay(data));
     if (msg.toLowerCase().contains('location is not supported')) throw BrainError('region', msg);
     if (status == 404) throw BrainError('model', msg);
     if ((status == 400 && msg.toLowerCase().contains('api key')) || status == 403) throw BrainError('badkey', msg);
@@ -370,6 +376,55 @@ Future<String> _gemini(String key, String model, ({String stable, String context
     throw BrainError('empty');
   }
   return text;
+}
+
+/// Which Google limit was hit, e.g. "per day, free tier, limit 20" (from the error details).
+String _quotaInfo(Map<String, dynamic> data) {
+  final parts = <String>[];
+  for (final d in (data['error']?['details'] as List? ?? const [])) {
+    if (d is! Map) continue;
+    for (final v in (d['violations'] as List? ?? const [])) {
+      if (v is! Map) continue;
+      final id = '${v['quotaId'] ?? v['quotaMetric'] ?? ''}';
+      final when = id.contains('PerDay') ? 'per day' : id.contains('PerMinute') ? 'per minute' : id;
+      final tier = id.contains('FreeTier') ? ', free tier' : '';
+      final limit = v['quotaValue'] != null ? ', limit ${v['quotaValue']}' : '';
+      parts.add('$when$tier$limit');
+    }
+  }
+  final retry = _retryDelay(data);
+  return parts.isEmpty
+      ? '${data['error']?['message'] ?? 'quota'}'.split('.').first
+      : '${parts.toSet().join(' + ')}${retry != null ? ', retry in ${retry.inSeconds}s' : ''}';
+}
+
+/// Brain messages sent today, per model (to see what uses up the free limit).
+final Map<String, int> usageToday = {};
+String _usageDay = '';
+
+bool _usageLoaded = false;
+
+Future<void> _countUse(String model) async {
+  final now = DateTime.now().toUtc().subtract(const Duration(hours: 8)); // Google's day starts at midnight Pacific
+  final day = '${now.year}-${now.month}-${now.day}';
+  if (!_usageLoaded) {
+    _usageLoaded = true;
+    try {
+      final j = jsonDecode(await Store.getString('brainUsage') ?? '{}') as Map<String, dynamic>;
+      if (j['day'] == day) {
+        _usageDay = day;
+        usageToday.addAll((j['m'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())));
+      }
+    } catch (_) {}
+  }
+  if (day != _usageDay) {
+    _usageDay = day;
+    usageToday.clear();
+  }
+  usageToday[model] = (usageToday[model] ?? 0) + 1;
+  try {
+    await Store.setString('brainUsage', jsonEncode({'day': day, 'm': usageToday}));
+  } catch (_) {}
 }
 
 Duration? _retryDelay(Map<String, dynamic> data) {
@@ -403,6 +458,7 @@ Future<String?> reactToScreen(Settings settings, Uint8List jpeg, String app, Lis
       },
     ];
     body['generationConfig']['maxOutputTokens'] = 60;
+    await _countUse('${settings.model} (watch with me)');
     final (status, data) = await _post('$_geminiBase/models/${Uri.encodeComponent(settings.model)}:generateContent', {'x-goog-api-key': settings.key}, body);
     if (status != 200) return null;
     final parts = ((data['candidates'] as List?)?.firstOrNull?['content']?['parts'] as List?) ?? const [];

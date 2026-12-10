@@ -71,7 +71,7 @@ class ChatItem {
 const _errors = {
   'nokey': "Humph, I can't think without my brain key, Hiro. Open Settings and paste your free Gemini key first.",
   'badkey': "That key doesn't seem to work. Could you check it in Settings? Copy it again from aistudio.google.com/apikey.",
-  'quota': "I've used up today's free brain messages. They refill every day around 2 pm Bhutan time. Simple things like opening apps and reminders still work until then.",
+  'quota': "Google says my free brain messages are used up. They refill around 1 to 2 pm Bhutan time. Opening apps, music and reminders still work. If it keeps happening, send my builder the Details line.",
   'credits': 'My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in Settings.',
   'busy':
       "Google's free brain is very busy right now, even my backups. Give me a minute and ask again? Simple things like opening apps and reminders still work.",
@@ -352,7 +352,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     // "Watch with me": now and then she looks at the screen and reacts.
     // Only video and reels apps: never chats, browsers, searches or other apps.
-    if (watching && !busy && const ['video', 'social'].contains(_appKind) && DateTime.now().difference(_lastLook).inSeconds >= 40) {
+    if (watching && !busy && const ['video', 'social'].contains(_appKind) && DateTime.now().difference(_lastLook).inSeconds >= 90) {
       _lastLook = DateTime.now();
       final shot = await phone.look();
       if (shot == null) return;
