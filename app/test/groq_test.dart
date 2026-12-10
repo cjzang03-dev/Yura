@@ -1,0 +1,155 @@
+// Groq as the everyday brain, Gemini for searches, free news feeds,
+// and the Groq voice joining pieces together.
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yura/core/brain.dart';
+import 'package:yura/core/news.dart';
+import 'package:yura/core/real_voice.dart';
+import 'package:yura/core/settings.dart';
+
+http.Response _json(Object o, [int code = 200]) => http.Response(jsonEncode(o), code, headers: {'content-type': 'application/json'});
+
+http.Response _gemini(String text) => _json({
+      'candidates': [
+        {
+          'content': {
+            'parts': [
+              {'text': text}
+            ]
+          }
+        }
+      ]
+    });
+
+http.Response _groqReply(String text) => _json({
+      'choices': [
+        {
+          'message': {'role': 'assistant', 'content': text}
+        }
+      ]
+    });
+
+final _groqModels = {
+  'data': [
+    {'id': 'openai/gpt-oss-120b'},
+    {'id': 'llama-3.3-70b-versatile'},
+    {'id': 'groq/compound'},
+    {'id': 'whisper-large-v3'},
+  ]
+};
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    resetBrainMemory();
+  });
+
+  Future<String> ask(Settings s, String said, http.Client c, {String context = 'y'}) =>
+      http.runWithClient(() => think(settings: s, system: (stable: 'x', context: context), history: [(role: 'hiro', text: said)]), () => c);
+
+  test('everyday chat goes to Groq, searches go to Gemini', () async {
+    final hosts = <String>[];
+    final client = MockClient((req) async {
+      hosts.add('${req.url.host}${req.url.path}');
+      if (req.url.host == 'api.groq.com') {
+        if (req.method == 'GET') return _json(_groqModels);
+        expect(req.headers['authorization'], 'Bearer gsk_TEST');
+        final body = jsonDecode(req.body);
+        expect(body['messages'][0]['role'], 'system');
+        expect(body['messages'].last['content'], isNotEmpty);
+        return _groqReply('[[mode=normal; mood=happy; place=room]]\nHi from Groq!');
+      }
+      if (req.method == 'GET') return _json({'models': []});
+      return _gemini('[[mode=normal; mood=happy; place=room]]\nFrom Google!');
+    });
+    final s = Settings()
+      ..key = 'AIzaTEST'
+      ..groqKey = 'gsk_TEST';
+    expect(await ask(s, 'how was your day?', client), contains('Groq'));
+    expect(await ask(s, "what's the price of bitcoin right now?", client), contains('Google'));
+    // News with headlines from the feeds: no search needed, Groq writes it.
+    expect(await ask(s, "what's the latest news?", client, context: "TODAY'S HEADLINES (from news feeds, just now):\nWorld:\n- Something"), contains('Groq'));
+  });
+
+  test('when one runs out, the other answers', () async {
+    var groqCalls = 0;
+    final client = MockClient((req) async {
+      if (req.url.host == 'api.groq.com') {
+        if (req.method == 'GET') return _json(_groqModels);
+        groqCalls++;
+        return _json({'error': {'message': 'Rate limit reached for requests per day (RPD). Please try again in 7m12.5s.', 'type': 'requests', 'code': 'rate_limit_exceeded'}}, 429);
+      }
+      if (req.method == 'GET') return _json({'models': []});
+      return _gemini('[[mode=normal; mood=happy; place=room]]\nGemini covers.');
+    });
+    final s = Settings()
+      ..key = 'AIzaTEST'
+      ..groqKey = 'gsk_TEST';
+    expect(await ask(s, 'tell me a joke', client), contains('Gemini covers'));
+    expect(groqCalls, 2); // both Groq chat models were tried, then rested
+    // Rested models are skipped next time (straight to Gemini).
+    expect(await ask(s, 'another one', client), contains('Gemini covers'));
+    expect(groqCalls, 2);
+  });
+
+  test('Groq alone works (no Gemini key), and a bad key is named', () async {
+    final ok = MockClient((req) async => req.method == 'GET' ? _json(_groqModels) : _groqReply('<think>hmm</think>Hello!'));
+    final s = Settings()..groqKey = 'gsk_TEST';
+    expect(s.hasBrain, isTrue);
+    expect(await ask(s, 'hi', ok), 'Hello!');
+    resetBrainMemory();
+    final bad = MockClient((req) async => _json({'error': {'message': 'Invalid API Key'}}, 401));
+    await expectLater(ask(s, 'hi', bad), throwsA(isA<BrainError>().having((e) => e.kind, 'kind', 'badkey')));
+  });
+
+  test('search and news are told apart', () {
+    for (final t in ['who won the match yesterday', 'price of gold', 'search for cheap flights', 'latest iPhone', 'is it true that']) {
+      expect(wantsSearch(t), isTrue, reason: t);
+    }
+    for (final t in ['how are you', 'tell me a joke', 'I am tired', 'play some music']) {
+      expect(wantsSearch(t), isFalse, reason: t);
+    }
+    for (final t in ["what's the news", 'Bhutan news', 'news on the world', 'Good morning! Give me my morning brief: today\'s weather here, then the top Bhutan news']) {
+      expect(wantsNews(t), isTrue, reason: t);
+    }
+    expect(wantsNews('news about the new airport'), isFalse); // specific: search instead
+  });
+
+  test('headlines are read from RSS', () async {
+    const xml = '''<?xml version="1.0"?><rss><channel><title>Kuensel</title>
+<item><title><![CDATA[Gelephu Mindfulness City &#8211; new phase]]></title></item>
+<item><title>Rain expected in Thimphu &amp; Paro</title></item></channel></rss>''';
+    expect(rssTitles(xml), ['Gelephu Mindfulness City – new phase', 'Rain expected in Thimphu & Paro']);
+    final h = await headlines(client: MockClient((req) async => http.Response(xml, 200)));
+    expect(h['Bhutan'], isNotEmpty);
+    expect(headlinesText(h), contains("TODAY'S HEADLINES"));
+  });
+
+  test('Groq voice: long text goes in pieces of 200 letters, joined into one sound', () async {
+    final long = List.filled(30, 'This is a fairly long sentence,').join(' ');
+    final parts = GroqVoice.pieces(long);
+    expect(parts.length, greaterThan(1));
+    expect(parts.every((p) => p.length <= 201), isTrue);
+    expect(parts.join(' ').replaceAll(RegExp(r'\s+'), ' '), long);
+
+    final piece = pcmToWav(Uint8List.fromList(List.filled(100, 7)), rate: 24000);
+    expect(readWav(piece)!.pcm.length, 100);
+    var calls = 0;
+    final client = MockClient((req) async {
+      calls++;
+      final body = jsonDecode(req.body);
+      expect(body['model'], 'canopylabs/orpheus-v1-english');
+      expect((body['input'] as String).length, lessThanOrEqualTo(215));
+      return http.Response.bytes(piece, 200, headers: {'content-type': 'audio/wav'});
+    });
+    final s = Settings()..groqKey = 'gsk_TEST';
+    final wav = await http.runWithClient(() => GroqVoice().make(s, long, 'happy'), () => client);
+    expect(calls, parts.length);
+    expect(readWav(wav!)!.pcm.length, 100 * parts.length);
+  });
+}

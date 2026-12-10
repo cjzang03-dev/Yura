@@ -391,6 +391,7 @@ final List<Ability> abilities = [
   Ability('music play', '[[music play=<song, artist, album, playlist or mood, e.g. "lofi for studying", "Coldplay", "Bhutanese songs">]]',
       'play music in his music app (it starts playing by itself)', (v, ctx) async {
     final q = v.trim();
+    ctx.setActivity('music', length: const Duration(minutes: 4)); // headphones on, swaying
     if (q.isEmpty) {
       await ctx.phone.mediaKey('play');
       return Note('🎵 Playing', soft: true);
@@ -413,6 +414,8 @@ final List<Ability> abilities = [
   Ability('music control', '[[music control=pause|play|next|previous]]', 'pause, resume, skip or go back a song (any app)', (v, ctx) async {
     if (!['pause', 'play', 'next', 'previous'].contains(v)) return null;
     await ctx.phone.mediaKey(v);
+    if (v == 'pause') ctx.setActivity('', length: Duration.zero);
+    if (v != 'pause') ctx.setActivity('music', length: const Duration(minutes: 4));
     return Note(switch (v) { 'pause' => '⏸️ Paused', 'play' => '▶️ Playing', 'next' => '⏭️ Next song', _ => '⏮️ Previous song' }, soft: true);
   }),
   Ability('set music', '[[set music=auto|phone|spotify|ytmusic|youtube]]', 'which app plays his music (phone = songs saved on his phone, in its Music app)', (v, ctx) {

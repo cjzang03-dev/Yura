@@ -106,6 +106,7 @@ void main() {
     }
     expect(dayScene(DateTime(2026, 12, 8, 10)), startsWith('work_'));
     expect(dayScene(DateTime(2026, 12, 8, 20)), startsWith('cook_'));
+    expect(dayScene(DateTime(2026, 12, 12, 10)), startsWith('home_')); // Saturday: a slow morning at home
   });
 
   test('dark mode follows the clock on auto', () {
@@ -150,22 +151,33 @@ void main() {
     expect(occasionOn(DateTime(2027, 2, 21)), contains('King'));
   });
 
-  test('she sleeps, wears kira, cooks and leans in close to talk', () {
-    final noon = DateTime(2026, 12, 8, 8);
-    String scene({bool sleeping = false, bool pajamas = false, bool kira = false, bool speaking = false, String mode = 'friend', Activity? a}) =>
-        chooseScene(now: noon, sleeping: sleeping, pajamas: pajamas, kira: kira, speaking: speaking, mode: mode, activity: a ?? Activity());
-    expect(scene(sleeping: true, kira: true), 'night_sleeping');
-    expect(scene(pajamas: true, speaking: true), 'night_waking');
-    expect(scene(kira: true), 'special_kira');
+  test('she sleeps, wears kira, cooks and talks from where she is', () {
+    final morning = DateTime(2026, 12, 8, 8), night = DateTime(2026, 12, 8, 23);
+    String scene({DateTime? at, bool sleeping = false, bool pajamas = false, bool kira = false, bool speaking = false, bool listening = false, String mode = 'friend', Activity? a}) =>
+        chooseScene(now: at ?? morning, sleeping: sleeping, pajamas: pajamas, kira: kira, speaking: speaking, listening: listening, mode: mode, activity: a ?? Activity());
+    expect(scene(sleeping: true, kira: true), 'day_sleeping');
+    expect(scene(at: night, sleeping: true), 'night_sleeping');
+    expect(scene(at: night, pajamas: true, speaking: true), 'night_waking');
+    expect(scene(kira: true, speaking: true), 'special_kira');
     expect(scene(mode: 'business'), 'work_typing');
-    expect(scene(), 'home_standing');
-    expect(scene(speaking: true), 'home_closeup_talk');
-    expect(scene(mode: 'business', speaking: true), 'work_typing');
-    final cook = Activity()
-      ..kind = 'cooking'
-      ..step = 1
+    expect(scene(), 'home_tea');
+    expect(scene(speaking: true), 'home_talk'); // turns to him on the sofa
+    expect(scene(listening: true), 'home_listen');
+    expect(scene(mode: 'business', speaking: true), 'work_typing'); // stays at her desk
+    Activity act(String k, [int step = 0]) => Activity()
+      ..kind = k
+      ..step = step
       ..until = DateTime.now().add(const Duration(minutes: 5));
-    expect(scene(a: cook), 'cook_chopping');
+    expect(scene(a: act('cooking', 1)), 'cook_chopping');
+    expect(scene(a: act('cooking', 1), speaking: true), 'cook_talk'); // apron on, lips move
+    expect(scene(a: act('music')), 'home_music');
+    expect(scene(a: act('music'), listening: true), 'home_music');
+    expect(scene(a: act('welcome')), 'home_door');
+    expect(scene(a: act('news')), 'home_phone');
+    for (final id in yuraPics.keys) {
+      expect(outfitText(id), isNot(contains('cardigan')), reason: id);
+    }
+    expect(yuraPics.values.where((p) => p.mouth).map((p) => p.id), ['cook_talk']);
   });
 
   test('goodnight words put her to sleep', () {

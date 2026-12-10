@@ -1,10 +1,15 @@
-// Yura's brain: Gemini (free, default) and Claude (paid, for later).
-// think() uses the chosen brain and switches to the other one if it runs out.
+// Yura's brain: Groq (free, fast: everyday chat), Gemini (free, with Google
+// Search: news, prices, scores) and Claude (paid, for later).
+// think() picks the right one for each message and switches to the next one
+// if it runs out.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'real_voice.dart' show pcmToWav;
 import 'settings.dart';
+
+part 'groq.dart';
 
 class BrainError implements Exception {
   final String kind; // nokey, badkey, region, quota, credits, busy, model, offline, blocked, empty, other
@@ -49,17 +54,43 @@ Future<String> think({
     return demoReply(history.isEmpty ? '' : history.last.text, system.context);
   }
   lastSources = [];
-  final order = audio != null ? ['gemini'] : settings.brain == 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
-  final usable = order.where((b) => b == 'claude' ? settings.claudeKey.isNotEmpty : settings.key.isNotEmpty).toList();
+  final said = history.isEmpty ? '' : history.last.text;
+  // Fresh facts need a web search (Gemini's Google Search; Groq's web search
+  // if Gemini is out). Everyday chat goes to Groq first, to save Gemini.
+  final lookUp = audio == null && wantsSearch(said) && !system.context.contains("TODAY'S HEADLINES");
+  final order = audio != null
+      ? ['gemini']
+      : settings.brain == 'claude'
+      ? ['claude', 'gemini', 'groq']
+      : lookUp
+      ? ['gemini', 'groqsearch', 'groq', 'claude']
+      : ['groq', 'gemini', 'claude'];
+  final usable = order
+      .where((b) => switch (b) {
+            'claude' => settings.claudeKey.isNotEmpty,
+            'groq' || 'groqsearch' => settings.groqKey.isNotEmpty,
+            _ => settings.key.isNotEmpty,
+          })
+      .toList();
   BrainError? first;
   for (final b in usable) {
     try {
-      return b == 'claude'
-          ? await _claude(settings.claudeKey, settings.claudeModel, settings.effort, system, history)
-          : await _geminiAuto(settings, system, history, audio: audio);
+      return switch (b) {
+        'claude' => await _claude(settings.claudeKey, settings.claudeModel, settings.effort, system, history),
+        'groqsearch' => await _groq(settings, system, history, search: true),
+        'groq' when lookUp => await _groq(
+            settings,
+            (stable: system.stable, context: '${system.context}\n(Web search is not available right now. If the answer needs fresh facts, say you could not look it up just now.)'),
+            history,
+          ),
+        'groq' => await _groq(settings, system, history),
+        _ => await _geminiAuto(settings, system, history, audio: audio),
+      };
     } on BrainError catch (e) {
-      first ??= e;
-      if (!const ['quota', 'credits', 'busy', 'badkey', 'model'].contains(e.kind)) rethrow;
+      // Keep the most useful reason (a Gemini quota note beats "Groq has no key").
+      if (first == null || (first.kind != 'quota' && e.kind == 'quota')) first = e;
+      if (e.kind == 'offline') rethrow;
+      if (!b.startsWith('groq') && !const ['quota', 'credits', 'busy', 'badkey', 'model'].contains(e.kind)) rethrow;
     }
   }
   throw first ?? BrainError('nokey');
@@ -201,6 +232,8 @@ void resetBrainMemory() {
   _modelCache = null;
   _resting.clear();
   _retired.clear();
+  _groqList = null;
+  _groqResting.clear();
 }
 
 /// Models this key may chat with (ids like "gemini-3-flash").

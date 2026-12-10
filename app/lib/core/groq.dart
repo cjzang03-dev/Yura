@@ -1,0 +1,267 @@
+// Groq: Yura's free backup brain, ears and voice (one free key from console.groq.com).
+//   chat   → fast open models (each has its own free daily limit, so when one
+//            runs out she moves to the next)
+//   search → Groq's "compound" models look things up on the web (only used
+//            when Gemini's Google Search is out)
+//   ears   → Whisper writes down Hiro's voice message (saves Gemini messages)
+//   voice  → Orpheus, a natural voice (small free daily limit)
+part of 'brain.dart';
+
+const _groqBase = 'https://api.groq.com/openai/v1';
+
+/// Chat models, best first. Only the ones this key can use are tried.
+const groqChatModels = [
+  'openai/gpt-oss-120b',
+  'llama-3.3-70b-versatile',
+  'qwen/qwen3-32b',
+  'openai/gpt-oss-20b',
+  'meta-llama/llama-4-maverick-17b-128e-instruct',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'llama-3.1-8b-instant',
+];
+const groqSearchModels = ['groq/compound', 'groq/compound-mini'];
+
+/// Female Orpheus voices.
+const groqVoices = {'hannah': 'Hannah · warm', 'autumn': 'Autumn · bright', 'diana': 'Diana · calm'};
+
+List<String>? _groqList;
+DateTime _groqListAt = DateTime(2000);
+final Map<String, DateTime> _groqResting = {};
+
+Future<List<String>> _groqAvailable(String key) async {
+  if (_groqList == null || DateTime.now().difference(_groqListAt).inHours >= 6) {
+    try {
+      final res = await _client.get(Uri.parse('$_groqBase/models'), headers: {'authorization': 'Bearer $key'}).timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        final data = (jsonDecode(utf8.decode(res.bodyBytes))['data'] as List?) ?? const [];
+        final ids = data.map((m) => '${m['id']}').toList();
+        if (ids.isNotEmpty) {
+          _groqList = ids;
+          _groqListAt = DateTime.now();
+        }
+      } else if (res.statusCode == 401) {
+        throw BrainError('badkey', 'Groq: key not accepted');
+      }
+    } on BrainError {
+      rethrow;
+    } catch (_) {/* offline or slow: try the usual names */}
+  }
+  return _groqList ?? const [];
+}
+
+/// "try again in 2m3.5s" / retry-after header → how long to rest.
+Duration? _groqWait(http.Response res, String msg) {
+  final h = int.tryParse(res.headers['retry-after'] ?? '');
+  if (h != null) return Duration(seconds: h);
+  final m = RegExp(r'try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?').firstMatch(msg);
+  if (m == null) return null;
+  final secs = int.parse(m.group(1) ?? '0') * 3600 + int.parse(m.group(2) ?? '0') * 60 + (double.tryParse(m.group(3) ?? '0') ?? 0).ceil();
+  return secs > 0 ? Duration(seconds: secs) : null;
+}
+
+/// Hiro's message needs fresh facts from the web (prices, scores, "latest"…).
+bool wantsSearch(String text) => RegExp(
+      r"\b(search|google|look (it )?up|find out|research|latest|newest|recent(ly)?|right now|currently|today'?s|this (week|month|year)|price|prices|cost|how much is|exchange rate|rate of|stock|bitcoin|crypto|score|who won|did .{1,30} win|match|tournament|election|happened|release date|come out|coming out|new (episode|season|movie|phone|iphone|update)|trailer|is it true|open now|near me|202[6-9])\b",
+      caseSensitive: false,
+    ).hasMatch(text);
+
+/// Plain news ("what's the news", "Bhutan news"): the free news feeds are enough.
+bool wantsNews(String text) =>
+    RegExp(r"\b(news|headlines|what'?s happening|morning brief)\b", caseSensitive: false).hasMatch(text) &&
+    !RegExp(r'\b(news|headlines)\s+(about|on|regarding|of)\s+(?!(the\s+)?(world|bhutan|tech|technology|today)\b)', caseSensitive: false).hasMatch(text);
+
+Future<String> _groq(Settings settings, ({String stable, String context}) system, List<Turn> history, {bool search = false}) async {
+  final key = settings.groqKey;
+  final have = await _groqAvailable(key);
+  final wanted = search ? groqSearchModels : groqChatModels;
+  final models = have.isEmpty ? wanted : wanted.where(have.contains).toList();
+  BrainError? last;
+  final started = DateTime.now();
+  for (final m in models) {
+    if (_groqResting[m]?.isAfter(DateTime.now()) ?? false) continue;
+    if (DateTime.now().difference(started).inSeconds > 60) break;
+    try {
+      final reply = await _groqOnce(key, m, system, history);
+      unawaited(_countUse('groq ${m.split('/').last}'));
+      return reply;
+    } on BrainError catch (e) {
+      last = e;
+      if (e.kind == 'badkey' || e.kind == 'offline') rethrow;
+      _groqResting[m] = DateTime.now().add(e.retryAfter ?? (e.kind == 'quota' ? const Duration(hours: 1) : const Duration(minutes: 10)));
+    }
+  }
+  throw last ?? BrainError('busy', 'Groq: all models are resting');
+}
+
+Future<String> _groqOnce(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
+  final body = <String, dynamic>{
+    'model': model,
+    'messages': [
+      {'role': 'system', 'content': '${system.stable}\n\n${system.context}'},
+      for (final t in history) {'role': t.role == 'hiro' ? 'user' : 'assistant', 'content': t.text},
+    ],
+    'temperature': 0.8,
+    'max_completion_tokens': 1200,
+    if (model.startsWith('openai/gpt-oss')) 'reasoning_effort': 'low',
+    if (model.startsWith('qwen/')) 'reasoning_format': 'hidden',
+  };
+  http.Response res;
+  try {
+    res = await _client
+        .post(Uri.parse('$_groqBase/chat/completions'), headers: {'authorization': 'Bearer $key', 'content-type': 'application/json'}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 45));
+  } on TimeoutException {
+    throw BrainError('busy', 'Groq $model: too slow');
+  } catch (e) {
+    throw BrainError('offline', '$e');
+  }
+  final text = utf8.decode(res.bodyBytes);
+  Map<String, dynamic> data = const {};
+  try {
+    data = jsonDecode(text) as Map<String, dynamic>;
+  } catch (_) {}
+  if (res.statusCode != 200) {
+    final msg = '${data['error']?['message'] ?? 'HTTP ${res.statusCode}'}';
+    final code = '${data['error']?['code'] ?? ''}';
+    throw switch (res.statusCode) {
+      401 || 403 when !msg.toLowerCase().contains('terms') => BrainError('badkey', 'Groq: $msg'),
+      429 => BrainError('quota', 'Groq $model: $msg', _groqWait(res, msg)),
+      404 => BrainError('model', 'Groq $model: $msg'),
+      _ when code.contains('model') || msg.toLowerCase().contains('decommissioned') => BrainError('model', 'Groq $model: $msg'),
+      _ when res.statusCode >= 500 => BrainError('busy', 'Groq $model: $msg'),
+      _ => BrainError('other', 'Groq $model: $msg'),
+    };
+  }
+  final content = '${data['choices']?[0]?['message']?['content'] ?? ''}'.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
+  if (content.isEmpty) throw BrainError('empty', 'Groq $model: empty reply');
+  return content;
+}
+
+/// Ears: Whisper writes down Hiro's voice message. Null if it couldn't.
+Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = ''}) async {
+  if (settings.groqKey.isEmpty) return null;
+  for (final model in const ['whisper-large-v3', 'whisper-large-v3-turbo']) {
+    if (_groqResting[model]?.isAfter(DateTime.now()) ?? false) continue;
+    try {
+      final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
+        ..headers['authorization'] = 'Bearer ${settings.groqKey}'
+        ..fields['model'] = model
+        ..fields['response_format'] = 'json'
+        ..fields['temperature'] = '0'
+        ..fields['prompt'] = 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints'
+        ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'hiro.wav'));
+      final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 30)));
+      if (res.statusCode == 429) {
+        _groqResting[model] = DateTime.now().add(_groqWait(res, res.body) ?? const Duration(hours: 1));
+        continue;
+      }
+      if (res.statusCode != 200) {
+        _groqResting[model] = DateTime.now().add(const Duration(minutes: 10));
+        continue;
+      }
+      unawaited(_countUse('groq ears'));
+      final t = '${jsonDecode(utf8.decode(res.bodyBytes))['text'] ?? ''}'.trim();
+      return t;
+    } catch (_) {
+      return null; // offline: Gemini (or the phone) listens instead
+    }
+  }
+  return null;
+}
+
+/// Voice: Orpheus says one piece of text (WAV), or null → next voice.
+/// Orpheus takes up to 200 letters at a time, so longer text goes in pieces.
+class GroqVoice {
+  DateTime? _restUntil;
+  String lastProblem = '';
+  bool get resting => _restUntil != null && DateTime.now().isBefore(_restUntil!);
+
+  static List<String> pieces(String text, {int max = 200}) {
+    final out = <String>[];
+    var rest = text.trim();
+    while (rest.length > max) {
+      var cut = rest.lastIndexOf(RegExp(r'[,;:]\s'), max);
+      if (cut < max ~/ 3) cut = rest.lastIndexOf(' ', max);
+      if (cut <= 0) cut = max;
+      out.add(rest.substring(0, cut + 1).trim());
+      rest = rest.substring(cut + 1).trim();
+    }
+    if (rest.isNotEmpty) out.add(rest);
+    return out;
+  }
+
+  Future<Uint8List?> make(Settings s, String text, String mood) async {
+    if (s.groqKey.isEmpty || resting || text.trim().isEmpty) return null;
+    final pcm = <int>[];
+    var rate = 24000;
+    for (final p in pieces(text)) {
+      final direction = const {'happy': '[cheerful] ', 'laugh': '[cheerful] ', 'tease': '[cheerful] '}[mood] ?? '';
+      try {
+        final res = await _client
+            .post(
+              Uri.parse('$_groqBase/audio/speech'),
+              headers: {'authorization': 'Bearer ${s.groqKey}', 'content-type': 'application/json'},
+              body: jsonEncode({'model': 'canopylabs/orpheus-v1-english', 'voice': s.groqVoice, 'input': '$direction$p', 'response_format': 'wav'}),
+            )
+            .timeout(const Duration(seconds: 30));
+        if (res.statusCode != 200) {
+          lastProblem = 'Groq voice: HTTP ${res.statusCode} ${res.body.length > 160 ? res.body.substring(0, 160) : res.body}';
+          // Used up for today, or the voice's terms still need accepting in the Groq console.
+          _restUntil = DateTime.now().add(res.statusCode == 429 ? (_groqWait(res, res.body) ?? const Duration(hours: 1)) : const Duration(minutes: 30));
+          return null;
+        }
+        final wav = readWav(res.bodyBytes);
+        if (wav == null) return null;
+        rate = wav.rate;
+        pcm.addAll(wav.pcm);
+      } catch (e) {
+        lastProblem = '$e';
+        return null;
+      }
+    }
+    unawaited(_countUse('groq voice'));
+    lastProblem = '';
+    return pcmToWav(Uint8List.fromList(pcm), rate: rate);
+  }
+}
+
+/// The sound inside a WAV file (16-bit mono), so pieces can be joined.
+({Uint8List pcm, int rate})? readWav(Uint8List b) {
+  if (b.length < 44 || String.fromCharCodes(b.sublist(0, 4)) != 'RIFF') return null;
+  final d = ByteData.sublistView(b);
+  var rate = 24000;
+  var i = 12;
+  while (i + 8 <= b.length) {
+    final id = String.fromCharCodes(b.sublist(i, i + 4));
+    var size = d.getUint32(i + 4, Endian.little);
+    if (id == 'fmt ') rate = d.getUint32(i + 12, Endian.little);
+    if (id == 'data') {
+      // Streamed WAVs may say "size unknown" (0 or 0xFFFFFFFF): take the rest.
+      if (size == 0 || i + 8 + size > b.length) size = b.length - i - 8;
+      return (pcm: Uint8List.sublistView(b, i + 8, i + 8 + size), rate: rate);
+    }
+    i += 8 + size + (size.isOdd ? 1 : 0);
+  }
+  return null;
+}
+
+/// Does Groq accept this key? (Offline: assume yes, it's checked again later.)
+Future<bool> checkGroqKey(String key) async {
+  try {
+    final r = await _client.get(Uri.parse('$_groqBase/models'), headers: {'authorization': 'Bearer $key'}).timeout(const Duration(seconds: 15));
+    return r.statusCode != 401 && r.statusCode != 403;
+  } catch (_) {
+    return true;
+  }
+}
+
+/// One tiny message to Groq. Null when it answered, else the reason.
+Future<String?> testGroq(Settings s) async {
+  if (s.groqKey.isEmpty) return 'no Groq key';
+  try {
+    await _groq(s, (stable: 'You are a test. Reply with just: OK', context: ''), [(role: 'hiro', text: 'Say OK')]);
+    return null;
+  } on BrainError catch (e) {
+    return '${e.kind}: ${e.message}';
+  }
+}

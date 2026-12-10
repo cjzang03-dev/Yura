@@ -3,7 +3,7 @@
 //   her room (lit for the time of day and the weather)
 //   rain / snow / petals / leaves (behind her, never over her face)
 //   Yura cut out of the picture
-//   her talking mouth (on the close-up, while she speaks)
+//   her talking mouth (on the kitchen close-up, while she speaks)
 //   a soft glow at the bottom edge: blue = listening, purple = thinking
 import 'dart:async';
 import 'dart:math';
@@ -98,7 +98,8 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
     final p = yuraPics[id]!;
     final talking = s.speaking && p.mouth;
     _syncMouth(talking);
-    final light = s.testTime == 'night' ? 'night' : s.testTime == 'day' ? 'noon' : lightOf(now);
+    final light0 = s.testTime == 'night' ? 'night' : s.testTime == 'day' ? 'noon' : lightOf(now);
+    final light = p.ownLight ? 'noon' : light0; // night pictures are already drawn at night
     final weather = s.weatherKind;
     return LayoutBuilder(builder: (context, box) {
       final size = Size(box.maxWidth, box.maxHeight);
@@ -119,7 +120,7 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
             key: ValueKey('fx$weather${s.season}$light${s.settings.fx}${size.width.round()}'),
             kind: weather,
             season: s.season,
-            night: light == 'night',
+            night: light0 == 'night',
             window: null,
             light: s.settings.fx == 'light',
             size: size,

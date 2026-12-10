@@ -19,6 +19,7 @@ class Settings {
   String model = 'gemini-2.5-flash';
   String brain = 'gemini';
   String claudeKey = '';
+  String groqKey = ''; // free backup brain, ears and voice (console.groq.com)
   String claudeModel = 'claude-opus-5-5';
   String effort = 'low';
   // voice
@@ -32,6 +33,7 @@ class Settings {
   bool realVoice = true; // Gemini's natural voice (free daily limit), phone voice as backup
   String realVoiceName = 'Leda';
   String ttsModel = ''; // chosen automatically
+  String groqVoice = 'hannah'; // Groq's natural voice (used when Gemini's voice is resting)
   // personality
   String roast = 'medium';
   String glow = 'purple';
@@ -62,12 +64,12 @@ class Settings {
   bool watchWithMe = false; // she reacts to what's on screen (asks Android each time)
   bool wakeWord = false;
 
-  bool get hasBrain => key.isNotEmpty || claudeKey.isNotEmpty;
+  bool get hasBrain => key.isNotEmpty || claudeKey.isNotEmpty || groqKey.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
-        'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel,
+        'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel, 'groqVoice': groqVoice,
         'roast': roast, 'glow': glow, 'outfit': outfit,
         'theme': theme, 'wordsOnScreen': wordsOnScreen, 'phoneToo': phoneToo, 'nightWrap': nightWrap, 'musicApp': musicApp, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
@@ -91,6 +93,7 @@ class Settings {
     realVoice = j['realVoice'] ?? realVoice;
     realVoiceName = j['realVoiceName'] ?? realVoiceName;
     ttsModel = j['ttsModel'] ?? ttsModel;
+    groqVoice = j['groqVoice'] ?? groqVoice;
     roast = j['roast'] ?? roast;
     glow = j['glow'] ?? glow;
     theme = j['theme'] ?? theme;
@@ -136,6 +139,7 @@ class SettingsStore {
     try {
       s.key = await _secure.read(key: 'gemini_key') ?? '';
       s.claudeKey = await _secure.read(key: 'claude_key') ?? '';
+      s.groqKey = await _secure.read(key: 'groq_key') ?? '';
       await _secure.delete(key: 'pico_key'); // Picovoice is gone: forget the old key
     } catch (_) {/* vault unavailable */}
     return s;
@@ -150,6 +154,7 @@ class SettingsStore {
     try {
       await _secure.write(key: 'gemini_key', value: s.key);
       await _secure.write(key: 'claude_key', value: s.claudeKey);
+      await _secure.write(key: 'groq_key', value: s.groqKey);
     } catch (_) {/* vault unavailable */}
   }
 }

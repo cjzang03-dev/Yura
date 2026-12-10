@@ -73,7 +73,7 @@ class _OnboardingState extends State<Onboarding> {
                     child: SizedBox(
                       width: 120,
                       height: 120,
-                      child: Transform.scale(scale: 1.7, alignment: const Alignment(0.05, -0.45), child: Image.asset('assets/yura/home_closeup_talk.webp', fit: BoxFit.cover, alignment: const Alignment(0.05, -0.55))),
+                      child: Transform.scale(scale: 2.6, alignment: const Alignment(0.02, -0.62), child: Image.asset('assets/yura/home_standing.webp', fit: BoxFit.cover, alignment: const Alignment(0.02, -0.62))),
                     ),
                   ),
                   const SizedBox(height: 16),

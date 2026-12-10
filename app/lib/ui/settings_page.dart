@@ -27,7 +27,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _cName = TextEditingController(), _cPhone = TextEditingController();
   final _rule = TextEditingController();
   final _pin = TextEditingController();
-  final _geminiKey = TextEditingController(), _claudeKey = TextEditingController();
+  final _geminiKey = TextEditingController(), _claudeKey = TextEditingController(), _groqKey = TextEditingController();
   String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '';
 
   @override
@@ -140,12 +140,20 @@ class _SettingsPageState extends State<SettingsPage> {
         return;
       }
       st.key = key;
+    } else if (which == 'groq') {
+      if (key.isNotEmpty) setState(() => _keyMsg = 'Checking your key with Groq…');
+      if (key.isNotEmpty && !await checkGroqKey(key)) {
+        setState(() => _keyMsg = "That Groq key didn't work. Copy it again (it starts with gsk_).");
+        return;
+      }
+      st.groqKey = key;
     } else {
       st.claudeKey = key;
     }
     resetBrainMemory();
     await s.saveKeys();
     _geminiKey.clear();
+    _groqKey.clear();
     _keyMsg = key.isEmpty ? 'Key removed.' : 'Key saved ✓ (it stays hidden for safety; the start of it shows above)';
     await _save();
   }
@@ -234,12 +242,17 @@ class _SettingsPageState extends State<SettingsPage> {
                 _save();
               },
               sub: st.realVoice
-                  ? 'Google\'s natural voice${s.realVoice.resting ? ' (resting now, back later)' : ''}. The phone voice is the backup.'
+                  ? 'Google\'s natural voice${s.realVoice.resting ? ' (resting now, back later)' : ''}${st.groqKey.isNotEmpty ? ', then Groq\'s natural voice${s.groqVoice.resting ? ' (resting)' : ''}' : ''}. The phone voice is the last backup.'
                   : 'Off: phone voice.',
             ),
             if (st.realVoice)
               _dropdown('Her voice', st.realVoiceName, {...realVoices, if (!realVoices.containsKey(st.realVoiceName)) st.realVoiceName: st.realVoiceName}, (v) {
                 st.realVoiceName = v ?? 'Leda';
+                _save();
+              }),
+            if (st.realVoice && st.groqKey.isNotEmpty)
+              _dropdown('Her Groq voice', st.groqVoice, groqVoices, (v) {
+                st.groqVoice = v ?? 'hannah';
                 _save();
               }),
             Row(
@@ -294,7 +307,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _switch('☀️ Morning brief', st.morningBrief, (v) {
               st.morningBrief = v;
               _save();
-            }, sub: 'At 7 am: weather, Bhutan, world and tech news (from Google).'),
+            }, sub: 'At 7 am: weather, Bhutan, world and tech news (from news sites).'),
             _dropdown('🎵 Music plays in', st.musicApp, const {'': 'Auto (phone\'s songs first)', 'phone': 'Phone\'s Music app (saved songs)', 'spotify': 'Spotify', 'ytmusic': 'YouTube Music', 'youtube': 'YouTube'}, (v) {
               st.musicApp = v ?? '';
               _save();
@@ -336,7 +349,41 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
           // ---------------- 2. Brain & keys ----------------
           _card('🧠 BRAIN & KEYS', [
-            _note('Gemini key: ${_masked(st.key)}'),
+            _note('⚡ Groq key: ${_masked(st.groqKey)}. Free. Used for everyday chat, hearing you, and her backup voice.'),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(controller: _groqKey, obscureText: true, decoration: inputStyle('Paste a new Groq key (gsk_…)', glow)),
+                ),
+                const SizedBox(width: 6),
+                IconButton(
+                  tooltip: 'Paste',
+                  icon: const Icon(Icons.content_paste_rounded),
+                  onPressed: () async {
+                    _groqKey.text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+                  },
+                ),
+                OutlinedButton(onPressed: () => _setKey('groq', _groqKey.text), child: const Text('Save')),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton(onPressed: () => s.launcher.openUrl('https://console.groq.com/keys'), child: const Text('Get a free Groq key ↗')),
+                TextButton(
+                  onPressed: st.groqKey.isEmpty
+                      ? null
+                      : () async {
+                          setState(() => _keyMsg = 'Testing Groq…');
+                          final err = await testGroq(st);
+                          setState(() => _keyMsg = err == null ? 'Groq test passed ✓ Groq is answering.' : 'Groq test failed. Screenshot this for your builder:\n$err');
+                        },
+                  child: const Text('Test Groq'),
+                ),
+              ],
+            ),
+            const Divider(height: 18),
+            _note('🔎 Gemini key: ${_masked(st.key)}. Free. Used for Google searches (prices, scores, "latest…") and her first voice.'),
             Row(
               children: [
                 Expanded(
@@ -376,8 +423,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             if (_keyMsg.isNotEmpty) _note(_keyMsg),
             _note(usageToday.isEmpty
-                ? '📊 Brain messages today: none yet. Google\'s free day restarts about 1–2 pm Bhutan time.'
-                : '📊 Brain messages today: ${usageToday.entries.map((e) => '${e.key} ${e.value}').join(' · ')}. Google\'s free day restarts about 1–2 pm Bhutan time.'),
+                ? '📊 Brain messages today: none yet. Google\'s free day restarts about 1–2 pm Bhutan time; Groq\'s limits refill through the day.'
+                : '📊 Brain messages today: ${usageToday.entries.map((e) => '${e.key} ${e.value}').join(' · ')}. Google\'s free day restarts about 1–2 pm Bhutan time; Groq\'s limits refill through the day.'),
             const SizedBox(height: 6),
             const SizedBox(height: 6),
             _note(st.pinHash != null ? '🔐 PIN is on: asked when Yura opens and before Settings.' : '🔐 No PIN set.'),

@@ -22,6 +22,7 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart' show Overlay
 
 import 'core/wake.dart';
 import 'core/hear.dart';
+import 'core/news.dart';
 import 'core/device.dart';
 import 'core/extras.dart';
 
@@ -69,9 +70,9 @@ class ChatItem {
 }
 
 const _errors = {
-  'nokey': "Humph, I can't think without my brain key, Hiro. Open Settings and paste your free Gemini key first.",
-  'badkey': "That key doesn't seem to work. Could you check it in Settings? Copy it again from aistudio.google.com/apikey.",
-  'quota': "Google says my free brain messages are used up. They refill around 1 to 2 pm Bhutan time. Opening apps, music and reminders still work. If it keeps happening, send my builder the Details line.",
+  'nokey': "Humph, I can't think without my brain key, Hiro. Open Settings and paste your free Groq or Gemini key first.",
+  'badkey': "That key doesn't seem to work. Could you check it in Settings? Copy it again from console.groq.com or aistudio.google.com/apikey.",
+  'quota': "My free brain messages are used up for now, on both Groq and Google. They refill in a few hours. Opening apps, music and reminders still work. If it keeps happening, send my builder the Details line.",
   'credits': 'My Claude brain is out of credits, Hiro. Top up at console.anthropic.com, or switch me back to Gemini in Settings.',
   'busy':
       "Google's free brain is very busy right now, even my backups. Give me a minute and ask again? Simple things like opening apps and reminders still work.",
@@ -123,6 +124,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     pajamas: pajamas,
     kira: wearsKira(settings.outfit, DateTime.now()),
     speaking: speaking,
+    listening: listening,
     mode: mode,
     activity: activity,
   );
@@ -245,11 +247,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       if (inBackground) return;
       inBackground = true;
+      _awaySince = DateTime.now();
       _startAppWatch();
       if (!tinyHidden) unawaited(_showMini());
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
       _asleepIfLate();
+      _welcomeBack();
       _stopAutoScroll();
       Future.delayed(const Duration(seconds: 2), _maybeBrief);
       _appTimer?.cancel();
@@ -261,6 +265,19 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         });
       }
     }
+  }
+
+  DateTime? _awaySince;
+
+  /// Back after a while (20+ minutes, daytime): she waves at the door for a moment.
+  void _welcomeBack() {
+    final since = _awaySince;
+    _awaySince = null;
+    final h = DateTime.now().hour;
+    if (since == null || sleeping || pajamas || h < 7 || h >= 22 || activity.on) return;
+    if (DateTime.now().difference(since) < const Duration(minutes: 20)) return;
+    setActivity('welcome', length: const Duration(seconds: 7));
+    Future.delayed(const Duration(seconds: 8), notifyListeners);
   }
 
   /// True after "Yura, hide": tiny Yura stays away until "Yura, come back".
@@ -594,6 +611,20 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   bool _fromVoice = false;
 
   Future<void> send(String text, {bool fromVoice = false, Uint8List? audio}) async {
+    if (audio != null && settings.groqKey.isNotEmpty && !busy) {
+      // Groq's Whisper writes down what he said (free, and saves Gemini messages).
+      final words = await groqHear(settings, audio, hints: 'Words: Yura, Hiro, Boss, kuzuzangpo, kadrinchey, la, Thimphu, Paro${extras.words.isEmpty ? '' : ', ${extras.words.take(20).map((w) => w.dz).join(', ')}'}.');
+      final phantom = words != null && RegExp(r'^\W*(you|thanks for watching!?|subtitles by .*)\W*$', caseSensitive: false).hasMatch(words);
+      if (words != null && words.isNotEmpty && !phantom) {
+        _heard(words);
+        audio = null;
+        text = words;
+      } else if (words != null || settings.key.isEmpty) { // heard nothing (Whisper sometimes "hears" a stray "you" in silence)
+        _addNote("I didn't catch that. Say it again? 💜");
+        await _missed();
+        return;
+      }
+    }
     _fromVoice = fromVoice;
     text = text.trim();
     if (fromVoice && audio == null) text = fixName(text);
@@ -661,8 +692,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     }
     battery = await phone.battery();
+    // News: fresh headlines from free news feeds (no key, saves Google Search).
+    final news = audio == null && wantsNews(text) ? headlinesText(await headlines()) : '';
     try {
-      final system = buildPersona(
+      final persona = buildPersona(
         settings: settings,
         mode: mode,
         life: life,
@@ -682,12 +715,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
                       '${inBackground ? 'He is in another app (${_appKind == 'video' || _appKind == 'social' ? 'watching videos/reels' : 'busy'}); keep the reply very short. ' : ''}'
                       'If you could not make out his words, write [[heard: ?]] and kindly ask him to say it again.${_justWoke ? ' Also: you were asleep and he just woke you up, so be sleepy and a little grumpy-cute.' : ''}'
                 : _justWoke
-                ? 'You were asleep in bed and Hiro just woke you up. You are standing in your purple pajamas hugging your cat plushie, rubbing your eyes. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
+                ? 'You were asleep in bed and Hiro just woke you up. You are sitting up in bed in your white pajamas with little blue flowers, rubbing one eye. Be sleepy and a little grumpy-cute this time (a yawn, "mmh… Hiro?"), then help him.'
                 : pajamas
                 ? "It's late; you're awake in your pajamas because Hiro woke you. Be a bit sleepy and soft."
                 : ''),
         scene: SceneInfo(place: place, time: time, season: season, visitable: visitable, weather: weather),
       );
+      final system = news.isEmpty ? persona : (stable: persona.stable, context: '${persona.context}\n\n$news\nUse these headlines for news (say where they are from if useful). Only search the web if he asks for more detail.');
       final history = chat.where((c) => c.role != 'note' && !c.error).toList();
       final turns = history.skip(max(0, history.length - 12)).map((c) => (role: c.role, text: c.text)).toList();
       String raw;
@@ -800,6 +834,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Speak a reply. Long answers: say the start; the rest is in the chat.
   final realVoice = RealVoice();
+  final groqVoice = GroqVoice();
   int _sayToken = 0;
   bool _toldVoiceRest = false;
 
@@ -821,12 +856,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final my = ++_sayToken;
     _saying = true;
     try {
-      if (settings.realVoice && settings.key.isNotEmpty) {
+      if (settings.realVoice && (settings.key.isNotEmpty || settings.groqKey.isNotEmpty)) {
         // Sentence by sentence: she starts talking as soon as the first one is
         // ready, and the next one is made while she says the one before.
         final parts = splitForSpeech(spoken);
         final model = settings.ttsModel;
-        Future<Uint8List?> make(int i) => realVoice.make(settings, pronounce(parts[i]), mood);
+        // Google's natural voice first, Groq's natural voice when it rests, the phone voice last.
+        Future<Uint8List?> make(int i) async =>
+            await realVoice.make(settings, pronounce(parts[i]), mood) ?? await groqVoice.make(settings, pronounce(parts[i]), mood);
         var next = make(0);
         var i = 0;
         for (; i < parts.length; i++) {
@@ -842,7 +879,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
           return;
         }
-        if (realVoice.resting && !_toldVoiceRest) {
+        if ((realVoice.resting || settings.key.isEmpty) && (groqVoice.resting || settings.groqKey.isEmpty) && !_toldVoiceRest) {
           _toldVoiceRest = true;
           chat.add(ChatItem('note', 'Real voice is resting (free daily limit). Using the phone voice for now.', soft: true));
           notifyListeners();
@@ -915,7 +952,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
     // Clear hearing: her Gemini brain listens to the recording itself
     // (with the phone's noise remover on). Needs internet and the Gemini key.
-    if (isAndroid && settings.clearHearing && settings.key.isNotEmpty && !offline) {
+    if (isAndroid && settings.clearHearing && (settings.key.isNotEmpty || settings.groqKey.isNotEmpty) && !offline) {
       final audio = await ear.listen(
         onLevel: (l) {
           hearLevel = l;
@@ -1132,7 +1169,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     _briefDay = dayKey();
     await Store.setString('briefDay', _briefDay);
     await send(
-      "Good morning! Give me my morning brief: today's weather here, then the top Bhutan news, world news and tech news (search Google), one short line each, and cheer me on for today's work.",
+      "Good morning! Give me my morning brief: today's weather here, then the top Bhutan news, world news and tech news, one short line each, and cheer for me for today's work.",
     );
   }
 
