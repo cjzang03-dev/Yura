@@ -56,6 +56,16 @@ bool _on(String v) => RegExp(r'^(on|yes|true)$', caseSensitive: false).hasMatch(
 /// "some music", "anything", "my songs" → any song (shuffled).
 bool anySong(String q) => RegExp(r'^(?:play )?(?:some|any|my|a|random)?\s*(?:music|songs?|tracks?|something|anything)?(?: please)?$', caseSensitive: false).hasMatch(q.trim());
 
+/// "play coldplay", "can you play some lofi for me" → "coldplay", "some lofi".
+/// "play music" → "music" (any song). Not games, videos or "play with me".
+String? playRequest(String t) {
+  final m = RegExp(r"^(?:please |can you |could you |will you |would you |let'?s )?(?:play|put on)\s+(.+?)(?:\s+(?:for me|please|now))*$", caseSensitive: false).firstMatch(t.trim());
+  if (m == null) return null;
+  final q = m.group(1)!.trim();
+  if (RegExp(r'^(it|that|this|again|the (?:song|music|track))$|\b(game|games|with me|together|video|videos|reels?|movie|episode|anime|rock paper|quiz|truth or dare|tag|chess|ludo|cards?)\b', caseSensitive: false).hasMatch(q)) return null;
+  return q;
+}
+
 /// Plays a matching song saved on the phone. Returns its name, or null.
 Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async {
   if (!await phone.songsAllowed(ask: ask)) return null;

@@ -954,7 +954,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
     // Clear hearing: her Gemini brain listens to the recording itself
     // (with the phone's noise remover on). Needs internet and the Gemini key.
-    if (isAndroid && settings.clearHearing && (settings.key.isNotEmpty || settings.groqKey.isNotEmpty) && !offline) {
+    if (isAndroid && settings.clearHearing && (settings.groqKey.isNotEmpty || (settings.key.isNotEmpty && !geminiOut)) && !offline) {
       final audio = await ear.listen(
         onLevel: (l) {
           hearLevel = l;
@@ -1071,10 +1071,25 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (isAndroid && !inReels) {
       final mk = RegExp(r'^(?:please )?(pause|stop|resume|play|next|skip|previous|go back)(?: (?:the )?(?:music|song|track|it))?(?: please)?$').firstMatch(t);
       final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || await phone.musicPlaying();
-      if (mk != null && musicWord) {
+      final playSongs = mk != null && mk.group(1) == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t); // "play music" → her songs, below
+      if (mk != null && musicWord && !playSongs) {
         final kind = switch (mk.group(1)) { 'pause' || 'stop' => 'pause', 'resume' || 'play' => 'play', 'next' || 'skip' => 'next', _ => 'previous' };
         await phone.mediaKey(kind);
         return switch (kind) { 'pause' => 'Paused ⏸️', 'play' => 'Playing ▶️', 'next' => 'Next song ⏭️', _ => 'Previous song ⏮️' };
+      }
+    }
+    // "Play Coldplay" / "play some music": straight to the music, no brain needed
+    // (so it still works when her free brain messages are used up).
+    if (!inReels) {
+      final song = playRequest(t);
+      if (song != null) {
+        final ability = abilities.firstWhere((a) => a.id == 'music play');
+        final n = await ability.run(song, this);
+        if (n == null) return null;
+        if (n.text.isNotEmpty) chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
+        if (n.url != null && !n.soft) unawaited(launcher.openUrl(n.url!));
+        final name = anySong(song) ? 'some music' : song;
+        return n.url != null ? "I'll find $name on YouTube for you 🎵" : 'Playing $name 🎵';
       }
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.

@@ -113,6 +113,12 @@ DateTime _modelCacheAt = DateTime(2000);
 final Map<String, DateTime> _resting = {};
 final Set<String> _retired = {};
 
+/// When Gemini's free messages are all used up, until when. While they are,
+/// Hiro's voice is written down by the phone instead (so "play music",
+/// "open YouTube" and the other no-brain commands still work).
+DateTime geminiOutUntil = DateTime(2000);
+bool get geminiOut => DateTime.now().isBefore(geminiOutUntil);
+
 Future<List<String>> _models(String key) async {
   if (_modelCache == null || _modelCache!.isEmpty || DateTime.now().difference(_modelCacheAt).inHours >= 6) {
     final list = await listGeminiModels(key);
@@ -153,6 +159,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
       try {
         final reply = await _gemini(settings.key, m, system, history, audio: audio, search: search);
         _resting.remove(m);
+        geminiOutUntil = DateTime(2000);
         if (m != settings.model) {
           if (_retired.contains(settings.model)) {
             settings.model = m; // her old model is gone: this one becomes her usual
@@ -216,6 +223,8 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
   }
   final err = last ?? BrainError('busy', 'all models are resting');
   if (err.kind == 'quota') {
+    final wait = err.retryAfter;
+    geminiOutUntil = wait != null && wait < const Duration(minutes: 10) ? DateTime.now().add(wait) : _nextQuotaReset(DateTime.now());
     throw BrainError('quota', '${quotaNotes.join(' | ')} · sent today: ${usageToday.entries.map((e) => '${e.key} ${e.value}').join(', ')}', err.retryAfter);
   }
   if (err.kind == 'model') {
@@ -231,6 +240,7 @@ void resetBrainMemory() {
   _backup = null;
   _modelCache = null;
   _resting.clear();
+  geminiOutUntil = DateTime(2000);
   _retired.clear();
   _groqList = null;
   _groqResting.clear();

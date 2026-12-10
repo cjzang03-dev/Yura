@@ -60,6 +60,9 @@ void main() {
         () => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hi')]),
         () => MockClient((_) async => _json({'error': {'message': msg}}, code)));
     await expectLater(run(429, 'quota'), throwsA(isA<BrainError>().having((e) => e.kind, 'kind', 'quota')));
+    expect(geminiOut, isTrue); // the phone writes down his voice until Google refills
+    resetBrainMemory();
+    expect(geminiOut, isFalse);
     await expectLater(run(400, 'User location is not supported for the API use.'), throwsA(isA<BrainError>().having((e) => e.kind, 'kind', 'region')));
     await expectLater(run(400, 'API key not valid'), throwsA(isA<BrainError>().having((e) => e.kind, 'kind', 'badkey')));
   });
