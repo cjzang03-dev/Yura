@@ -1,7 +1,7 @@
 // Yura - Your Ultra Reliable Assistant 💜
 import 'package:material_ui/material_ui.dart';
 import 'dart:async';
-import 'dart:math' show max, pi, sin;
+import 'dart:math' show max;
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'app_state.dart';
@@ -199,7 +199,6 @@ class _HomeState extends State<Home> {
                 ),
                 if (s.settings.wordsOnScreen) Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
                 // Always clear what's happening: listening, what she heard, thinking, or didn't hear.
-                if (!s.settings.wordsOnScreen) Positioned(left: 16, right: 16, bottom: 0, child: SafeArea(top: false, child: _Status(s: s))),
               ]);
             }
 
@@ -360,112 +359,6 @@ class _RoundButton extends StatelessWidget {
 /// Caption and "listening" under Yura.
 /// A small bar at the bottom: 👂 listening (with a sound meter and the words
 /// as she hears them), ✓ what she heard, 💭 thinking, 🙉 didn't hear you.
-class _Status extends StatefulWidget {
-  final YuraState s;
-  const _Status({required this.s});
-  @override
-  State<_Status> createState() => _StatusState();
-}
-
-/// Wordless: a small sign at the bottom shows what she's doing.
-///   blue bouncing bars → listening (they jump with your voice)
-///   three purple dots  → thinking
-///   pink waves         → answering
-///   green tick         → heard you
-///   orange ear         → didn't hear you
-class _StatusState extends State<_Status> with SingleTickerProviderStateMixin {
-  Timer? _tick;
-  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
-
-  @override
-  void initState() {
-    super.initState();
-    // Re-check every half second so "heard" and "didn't hear" fade out by themselves.
-    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    _anim.dispose();
-    super.dispose();
-  }
-
-  Widget _bars(Color c, double level) => AnimatedBuilder(
-        animation: _anim,
-        builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < 5; i++)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              width: 4.5,
-              height: 6 + (8 + 10 * level) * (0.5 + 0.5 * sin(_anim.value * 2 * pi + i * 1.1)).abs(),
-              decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3)),
-            ),
-        ]),
-      );
-
-  Widget _dots(Color c) => AnimatedBuilder(
-        animation: _anim,
-        builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < 3; i++)
-            Transform.translate(
-              offset: Offset(0, -5 * max(0.0, sin(_anim.value * 2 * pi - i * 0.9))),
-              child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-            ),
-        ]),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.s;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final heardRecently = s.heardText.isNotEmpty && now - s.heardAt < 2500;
-    final missedRecently = s.missedAt > 0 && now - s.missedAt < 3000;
-    const blue = Color(0xFF5AA8FF), purple = Color(0xFFB48CFF), pink = Color(0xFFFF8FC8), green = Color(0xFF4CCB8A), orange = Color(0xFFFFA24C);
-    Widget? sign;
-    Color ring = YuraColors.line;
-    if (s.listening) {
-      sign = Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.hearing_rounded, color: blue, size: 20), const SizedBox(width: 8), _bars(blue, s.hearLevel)]);
-      ring = blue;
-    } else if (s.busy) {
-      sign = _dots(purple);
-      ring = purple;
-    } else if (missedRecently) {
-      sign = const Icon(Icons.hearing_disabled_rounded, color: orange, size: 22);
-      ring = orange;
-    } else if (s.speaking) {
-      sign = _bars(pink, 0.3);
-      ring = pink;
-    } else if (heardRecently) {
-      sign = const Icon(Icons.check_circle_rounded, color: green, size: 22);
-      ring = green;
-    }
-    return IgnorePointer(
-      child: AnimatedOpacity(
-        opacity: sign != null ? 1 : 0,
-        duration: const Duration(milliseconds: 250),
-        child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            margin: const EdgeInsets.only(bottom: 16),
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: YuraColors.glass2.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: ring, width: 1.6),
-              boxShadow: [BoxShadow(color: ring.withValues(alpha: 0.35), blurRadius: 14)],
-            ),
-            child: Center(widthFactor: 1, child: sign ?? const SizedBox(width: 22)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Talk extends StatelessWidget {
   final YuraState s;
   final double avatarX;

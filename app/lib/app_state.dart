@@ -125,6 +125,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     kira: wearsKira(settings.outfit, DateTime.now()),
     speaking: speaking,
     listening: listening,
+    thinking: busy && !listening,
+    missed: missedAt > 0 && DateTime.now().millisecondsSinceEpoch - missedAt < 3500,
     mode: mode,
     activity: activity,
   );
@@ -1042,6 +1044,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<void> _missed() async {
     missedAt = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
+    Future.delayed(const Duration(milliseconds: 3600), notifyListeners); // back to what she was doing
     const line = "Hm? I didn't hear you. Say my name and try again?";
     if (inBackground) {
       unawaited(mini.say('🙉'));

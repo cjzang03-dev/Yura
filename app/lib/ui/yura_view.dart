@@ -4,7 +4,7 @@
 //   rain / snow / petals / leaves (behind her, never over her face)
 //   Yura cut out of the picture
 //   her talking mouth (on the kitchen close-up, while she speaks)
-//   a soft glow at the bottom edge: blue = listening, purple = thinking
+//   (no signs: her pose shows listening, thinking and answering)
 import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
@@ -24,7 +24,6 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
   final _rng = Random();
   String? _mouth; // small | open | null (closed)
   Timer? _mouthTimer, _tick;
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat(reverse: true);
   late final AnimationController _breath = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200))..repeat(reverse: true);
 
   @override
@@ -39,7 +38,6 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
   void dispose() {
     _mouthTimer?.cancel();
     _tick?.cancel();
-    _pulse.dispose();
     _breath.dispose();
     super.dispose();
   }
@@ -166,39 +164,6 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
                 colors: [Color(0x66070A14), Colors.transparent, Colors.transparent, Color(0x55070A14)],
               ),
             ),
-          ),
-        ),
-        // 5. The edge glow: listening (blue), thinking (purple, pulsing).
-        IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _pulse,
-            builder: (_, _) {
-              final listening = s.listening, thinking = s.busy && !s.listening;
-              final on = listening || thinking;
-              final c = thinking ? const Color(0xFFC39BFF) : const Color(0xFF6EA8FF);
-              final a = thinking ? 0.45 + 0.4 * _pulse.value : 0.6 + 0.25 * (s.hearLevel);
-              return AnimatedOpacity(
-                opacity: on ? 1 : 0,
-                duration: const Duration(milliseconds: 350),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: FractionallySizedBox(
-                    heightFactor: 0.3,
-                    widthFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: Alignment.bottomCenter,
-                          radius: 1.15,
-                          colors: [c.withValues(alpha: a), c.withValues(alpha: a * 0.35), c.withValues(alpha: 0)],
-                          stops: const [0, 0.4, 0.75],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
           ),
         ),
       ]);

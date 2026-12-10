@@ -163,6 +163,11 @@ void main() {
     expect(scene(), 'home_tea');
     expect(scene(speaking: true), 'home_talk'); // turns to him on the sofa
     expect(scene(listening: true), 'home_listen');
+    String pose({bool listening = false, bool thinking = false, bool missed = false, bool speaking = false, Activity? a}) =>
+        chooseScene(now: morning, sleeping: false, pajamas: false, kira: false, speaking: speaking, listening: listening, thinking: thinking, missed: missed, mode: 'friend', activity: a ?? Activity());
+    expect(pose(thinking: true), 'work_thinking'); // pen to her lips
+    expect(pose(missed: true, speaking: true), 'home_listen'); // "hm?"
+    expect(pose(listening: true, speaking: true), 'home_listen');
     expect(scene(mode: 'business', speaking: true), 'work_typing'); // stays at her desk
     Activity act(String k, [int step = 0]) => Activity()
       ..kind = k
@@ -171,7 +176,8 @@ void main() {
     expect(scene(a: act('cooking', 1)), 'cook_chopping');
     expect(scene(a: act('cooking', 1), speaking: true), 'cook_talk'); // apron on, lips move
     expect(scene(a: act('music')), 'home_music');
-    expect(scene(a: act('music'), listening: true), 'home_music');
+    expect(pose(a: act('cooking', 2), thinking: true), 'cook_tasting');
+    expect(pose(a: act('cooking', 2), listening: true), 'cook_talk'); // apron stays on
     expect(scene(a: act('welcome')), 'home_door');
     expect(scene(a: act('news')), 'home_phone');
     for (final id in yuraPics.keys) {

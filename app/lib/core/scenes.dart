@@ -92,6 +92,8 @@ String chooseScene({
   required String mode,
   required Activity activity,
   bool listening = false,
+  bool thinking = false,
+  bool missed = false,
 }) {
   if (sleeping) return _dark(now) ? 'night_sleeping' : 'day_sleeping';
   if (pajamas) return _dark(now) ? 'night_waking' : 'day_waking';
@@ -117,15 +119,18 @@ String chooseScene({
     idle = dayScene(now);
   }
   final group = yuraPics[idle]!.group;
-  // Talking: she stays in what she was doing. At home she turns to you on the
-  // sofa; in the kitchen she leans in (apron on) and her lips move.
+  // No signs on the screen: her pose shows what she's doing.
+  //   didn't hear → "hm?" with a hand by her ear (kitchen: she looks up at you)
+  //   listening   → hand by her ear (kitchen: she looks up at you)
+  //   thinking    → pen to her lips (kitchen: tasting, eyes closed)
+  //   answering   → she talks to you from where she is
+  if (missed || listening) return group == 'cook' ? 'cook_talk' : 'home_listen';
+  if (thinking) return group == 'cook' ? 'cook_tasting' : 'work_thinking';
   if (speaking) {
     if (group == 'home') return 'home_talk';
     if (group == 'cook') return 'cook_talk';
     return idle;
   }
-  // Hearing her name at home: she leans in with a hand by her ear.
-  if (listening && group == 'home' && idle != 'home_music') return 'home_listen';
   return idle;
 }
 
