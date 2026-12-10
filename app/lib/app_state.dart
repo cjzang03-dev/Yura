@@ -943,7 +943,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     heardText = '';
     missedAt = 0;
     notifyListeners();
-    if (inBackground) unawaited(mini.say('👂 Listening…'));
+    if (inBackground) unawaited(mini.say('👂'));
     String? problem;
     void onPartial(String t) {
       partial = t;
@@ -1035,7 +1035,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     heardText = text.trim();
     heardAt = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
-    if (inBackground && heardText.isNotEmpty) unawaited(mini.say('👂 “${heardText.length > 60 ? '${heardText.substring(0, 58)}…' : heardText}”'));
+    if (inBackground && heardText.isNotEmpty) unawaited(mini.say('✓'));
   }
 
   /// She listened but heard nothing: say so out loud (not just in the chat).
@@ -1044,7 +1044,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     notifyListeners();
     const line = "Hm? I didn't hear you. Say my name and try again?";
     if (inBackground) {
-      unawaited(mini.say("🙉 I didn't hear you"));
+      unawaited(mini.say('🙉'));
     } else {
       await say(line, mood: 'gentle');
     }

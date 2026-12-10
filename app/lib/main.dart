@@ -1,7 +1,7 @@
 // Yura - Your Ultra Reliable Assistant 💜
 import 'package:material_ui/material_ui.dart';
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, pi, sin;
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'app_state.dart';
@@ -367,8 +367,15 @@ class _Status extends StatefulWidget {
   State<_Status> createState() => _StatusState();
 }
 
-class _StatusState extends State<_Status> {
+/// Wordless: a small sign at the bottom shows what she's doing.
+///   blue bouncing bars → listening (they jump with your voice)
+///   three purple dots  → thinking
+///   pink waves         → answering
+///   green tick         → heard you
+///   orange ear         → didn't hear you
+class _StatusState extends State<_Status> with SingleTickerProviderStateMixin {
   Timer? _tick;
+  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
 
   @override
   void initState() {
@@ -382,80 +389,76 @@ class _StatusState extends State<_Status> {
   @override
   void dispose() {
     _tick?.cancel();
+    _anim.dispose();
     super.dispose();
   }
+
+  Widget _bars(Color c, double level) => AnimatedBuilder(
+        animation: _anim,
+        builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < 5; i++)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              width: 4.5,
+              height: 6 + (8 + 10 * level) * (0.5 + 0.5 * sin(_anim.value * 2 * pi + i * 1.1)).abs(),
+              decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3)),
+            ),
+        ]),
+      );
+
+  Widget _dots(Color c) => AnimatedBuilder(
+        animation: _anim,
+        builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < 3; i++)
+            Transform.translate(
+              offset: Offset(0, -5 * max(0.0, sin(_anim.value * 2 * pi - i * 0.9))),
+              child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+            ),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final heardRecently = s.heardText.isNotEmpty && now - s.heardAt < 6000;
-    final missedRecently = s.missedAt > 0 && now - s.missedAt < 5000;
-    String? icon, title, sub;
+    final heardRecently = s.heardText.isNotEmpty && now - s.heardAt < 2500;
+    final missedRecently = s.missedAt > 0 && now - s.missedAt < 3000;
+    const blue = Color(0xFF5AA8FF), purple = Color(0xFFB48CFF), pink = Color(0xFFFF8FC8), green = Color(0xFF4CCB8A), orange = Color(0xFFFFA24C);
+    Widget? sign;
+    Color ring = YuraColors.line;
     if (s.listening) {
-      icon = '👂';
-      title = 'Listening… talk now';
-      final p = s.partial.trim();
-      if (p.isNotEmpty && !p.startsWith('🎤')) sub = p;
+      sign = Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.hearing_rounded, color: blue, size: 20), const SizedBox(width: 8), _bars(blue, s.hearLevel)]);
+      ring = blue;
     } else if (s.busy) {
-      icon = '💭';
-      title = 'Got it! Thinking…';
-      if (heardRecently && !s.heardText.startsWith('🎤')) sub = '“${s.heardText}”';
+      sign = _dots(purple);
+      ring = purple;
     } else if (missedRecently) {
-      icon = '🙉';
-      title = "Didn't hear you";
-      sub = 'Say “Yura” and try again';
-    } else if (heardRecently && !s.speaking) {
-      icon = '✓';
-      title = 'Heard you';
-      if (!s.heardText.startsWith('🎤')) sub = '“${s.heardText}”';
-    } else if (heardRecently && s.speaking && !s.heardText.startsWith('🎤')) {
-      icon = '🗣️';
-      title = 'Answering';
-      sub = '“${s.heardText}”';
+      sign = const Icon(Icons.hearing_disabled_rounded, color: orange, size: 22);
+      ring = orange;
+    } else if (s.speaking) {
+      sign = _bars(pink, 0.3);
+      ring = pink;
+    } else if (heardRecently) {
+      sign = const Icon(Icons.check_circle_rounded, color: green, size: 22);
+      ring = green;
     }
-    final show = icon != null;
     return IgnorePointer(
       child: AnimatedOpacity(
-        opacity: show ? 1 : 0,
+        opacity: sign != null ? 1 : 0,
         duration: const Duration(milliseconds: 250),
         child: Center(
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.fromLTRB(14, 9, 16, 10),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            margin: const EdgeInsets.only(bottom: 16),
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              color: YuraColors.glass2.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: s.listening ? const Color(0xFF5AA8FF) : YuraColors.line, width: s.listening ? 1.6 : 1),
-              boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14)],
+              color: YuraColors.glass2.withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: ring, width: 1.6),
+              boxShadow: [BoxShadow(color: ring.withValues(alpha: 0.35), blurRadius: 14)],
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(icon ?? '', style: const TextStyle(fontSize: 20)),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(title ?? '', style: TextStyle(color: YuraColors.text, fontWeight: FontWeight.w600, fontSize: 14.5)),
-                    if (s.listening) ...[
-                      const SizedBox(width: 10),
-                      for (var i = 0; i < 5; i++)
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 120),
-                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                          width: 4,
-                          height: 6 + (s.hearLevel * 5 > i ? 12.0 - i : 0),
-                          decoration: BoxDecoration(color: const Color(0xFF5AA8FF), borderRadius: BorderRadius.circular(2)),
-                        ),
-                    ],
-                  ]),
-                  if (sub != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: YuraColors.muted, fontSize: 13)),
-                    ),
-                ]),
-              ),
-            ]),
+            child: Center(widthFactor: 1, child: sign ?? const SizedBox(width: 22)),
           ),
         ),
       ),
