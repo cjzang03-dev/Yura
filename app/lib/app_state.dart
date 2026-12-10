@@ -105,6 +105,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   String caption = '';
   bool captionOn = false;
   String partial = '';
+  /// What she last heard Hiro say (shown for a few seconds so he knows it reached her).
+  String heardText = '';
+  int heardAt = 0;
+  /// When she listened but heard nothing.
+  int missedAt = 0;
   int tab = 0; // 0 chat, 1 today
   final ValueNotifier<int> word = ValueNotifier(0); // ticks on each spoken word
 
@@ -225,7 +230,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       voice: voice,
       lang: settings.listen,
       onWake: _called,
-      onCommand: (t) => send(t, fromVoice: true),
+      onCommand: (t) {
+        unawaited(_gotIt());
+        _heard(t);
+        send(t, fromVoice: true);
+      },
       busy: () => listening || busy || speaking || _saying || locked,
     );
     notifyListeners();
@@ -704,6 +713,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         // Show what she heard in the chat (and use it for the rest of this reply).
         final heard = (reply.heard ?? '').trim();
         mine.text = heard.isEmpty || heard == '?' ? "🎤 (she couldn't catch that)" : heard;
+        _heard(heard.isEmpty || heard == '?' ? '🎤 (couldn\'t catch that)' : heard);
         text = mine.text;
         _saveChat();
       }
@@ -893,7 +903,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     captionOn = false;
     listening = true;
     partial = '';
+    heardText = '';
+    missedAt = 0;
     notifyListeners();
+    if (inBackground) unawaited(mini.say('👂 Listening…'));
     String? problem;
     void onPartial(String t) {
       partial = t;
@@ -917,9 +930,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       partial = '';
       notifyListeners();
       if (audio != null) {
+        unawaited(_gotIt());
+        _heard('🎤 …');
         await send('', fromVoice: true, audio: audio);
       } else if (!continuing) {
         _addNote("I didn't hear anything. Tap me and talk a bit closer? 💜");
+        await _missed();
       }
       return;
     }
@@ -943,6 +959,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     partial = '';
     notifyListeners();
     if (heard.trim().isNotEmpty) {
+      unawaited(_gotIt());
+      _heard(heard);
       await send(heard, fromVoice: true);
     } else if (continuing) {
       return; // Hiro went quiet: the conversation ends softly.
@@ -952,6 +970,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
             ? "I can't hear on this device. Check that the microphone is allowed for Yura, or just type to me. 💜"
             : "I couldn't hear that. Try again?",
       );
+    } else if (!continuing) {
+      await _missed();
     }
   }
 
@@ -961,6 +981,36 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       _dingWav ??= (await rootBundle.load('assets/yura/ding.wav')).buffer.asUint8List();
       await voice.playWav(_dingWav!);
     } catch (_) {}
+  }
+
+  Uint8List? _gotWav;
+
+  /// A soft falling "got it" sound: your voice reached her.
+  Future<void> _gotIt() async {
+    try {
+      _gotWav ??= (await rootBundle.load('assets/yura/gotit.wav')).buffer.asUint8List();
+      await voice.playWav(_gotWav!);
+    } catch (_) {}
+  }
+
+  /// She heard Hiro: show it, and a sound so he knows.
+  void _heard(String text) {
+    heardText = text.trim();
+    heardAt = DateTime.now().millisecondsSinceEpoch;
+    notifyListeners();
+    if (inBackground && heardText.isNotEmpty) unawaited(mini.say('👂 “${heardText.length > 60 ? '${heardText.substring(0, 58)}…' : heardText}”'));
+  }
+
+  /// She listened but heard nothing: say so out loud (not just in the chat).
+  Future<void> _missed() async {
+    missedAt = DateTime.now().millisecondsSinceEpoch;
+    notifyListeners();
+    const line = "Hm? I didn't hear you. Say my name and try again?";
+    if (inBackground) {
+      unawaited(mini.say("🙉 I didn't hear you"));
+    } else {
+      await say(line, mood: 'gentle');
+    }
   }
 
   /* ---------- instant commands (no brain needed) ---------- */

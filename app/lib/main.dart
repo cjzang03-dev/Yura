@@ -198,6 +198,8 @@ class _HomeState extends State<Home> {
                   child: AnimatedOpacity(opacity: _controls ? 1 : 0, duration: const Duration(milliseconds: 350), child: Stack(fit: StackFit.expand, children: [topBar])),
                 ),
                 if (s.settings.wordsOnScreen) Positioned(left: 0, right: 0, top: 0, bottom: 24, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
+                // Always clear what's happening: listening, what she heard, thinking, or didn't hear.
+                if (!s.settings.wordsOnScreen) Positioned(left: 16, right: 16, bottom: 0, child: SafeArea(top: false, child: _Status(s: s))),
               ]);
             }
 
@@ -356,6 +358,111 @@ class _RoundButton extends StatelessWidget {
 }
 
 /// Caption and "listening" under Yura.
+/// A small bar at the bottom: 👂 listening (with a sound meter and the words
+/// as she hears them), ✓ what she heard, 💭 thinking, 🙉 didn't hear you.
+class _Status extends StatefulWidget {
+  final YuraState s;
+  const _Status({required this.s});
+  @override
+  State<_Status> createState() => _StatusState();
+}
+
+class _StatusState extends State<_Status> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-check every half second so "heard" and "didn't hear" fade out by themselves.
+    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final heardRecently = s.heardText.isNotEmpty && now - s.heardAt < 6000;
+    final missedRecently = s.missedAt > 0 && now - s.missedAt < 5000;
+    String? icon, title, sub;
+    if (s.listening) {
+      icon = '👂';
+      title = 'Listening… talk now';
+      final p = s.partial.trim();
+      if (p.isNotEmpty && !p.startsWith('🎤')) sub = p;
+    } else if (s.busy) {
+      icon = '💭';
+      title = 'Got it! Thinking…';
+      if (heardRecently && !s.heardText.startsWith('🎤')) sub = '“${s.heardText}”';
+    } else if (missedRecently) {
+      icon = '🙉';
+      title = "Didn't hear you";
+      sub = 'Say “Yura” and try again';
+    } else if (heardRecently && !s.speaking) {
+      icon = '✓';
+      title = 'Heard you';
+      if (!s.heardText.startsWith('🎤')) sub = '“${s.heardText}”';
+    } else if (heardRecently && s.speaking && !s.heardText.startsWith('🎤')) {
+      icon = '🗣️';
+      title = 'Answering';
+      sub = '“${s.heardText}”';
+    }
+    final show = icon != null;
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: show ? 1 : 0,
+        duration: const Duration(milliseconds: 250),
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.fromLTRB(14, 9, 16, 10),
+            decoration: BoxDecoration(
+              color: YuraColors.glass2.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: s.listening ? const Color(0xFF5AA8FF) : YuraColors.line, width: s.listening ? 1.6 : 1),
+              boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14)],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(icon ?? '', style: const TextStyle(fontSize: 20)),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(title ?? '', style: TextStyle(color: YuraColors.text, fontWeight: FontWeight.w600, fontSize: 14.5)),
+                    if (s.listening) ...[
+                      const SizedBox(width: 10),
+                      for (var i = 0; i < 5; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 120),
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                          width: 4,
+                          height: 6 + (s.hearLevel * 5 > i ? 12.0 - i : 0),
+                          decoration: BoxDecoration(color: const Color(0xFF5AA8FF), borderRadius: BorderRadius.circular(2)),
+                        ),
+                    ],
+                  ]),
+                  if (sub != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: YuraColors.muted, fontSize: 13)),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Talk extends StatelessWidget {
   final YuraState s;
   final double avatarX;
