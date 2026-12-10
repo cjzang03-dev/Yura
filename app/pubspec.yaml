@@ -56,6 +56,7 @@ dependencies:
   path_provider: ^2.1.6
   material_ui: ^1.11.1
   record: ^7.2.0
+  video_player: ^2.14.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -75,6 +76,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/yura/
+    - assets/yura/clips/
     - assets/tiny/
 
   # To add assets to your application, add an assets section, like this:

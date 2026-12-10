@@ -162,3 +162,19 @@ String tinyOutfit({required DateTime now, required bool kira, required String se
   if (now.hour >= 22 || now.hour < 7) return 'night';
   return season;
 }
+
+/// A short moving clip between two poses. The video was made from the two
+/// pictures cut to 9:16 (centred across, [cy] down), so its first and last
+/// frames sit exactly on those parts of the pictures.
+class YuraClip {
+  final String asset;
+  final double cx, cy;
+  const YuraClip(this.asset, {this.cx = 0.5, this.cy = 0.4});
+}
+
+/// Clips by "from>to". Sofa and sofa-talk are the same spot, so both lead
+/// into the listening clip.
+const yuraClips = {
+  'home_sofa>home_listen': YuraClip('assets/yura/clips/sofa_listen.mp4'),
+  'home_talk>home_listen': YuraClip('assets/yura/clips/sofa_listen.mp4'),
+};

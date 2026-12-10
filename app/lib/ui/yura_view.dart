@@ -5,9 +5,11 @@
 //   Yura cut out of the picture
 //   her talking mouth (on the kitchen close-up, while she speaks)
 //   (no signs: her pose shows listening, thinking and answering)
+//   a short moving clip on top, when one exists for the change of pose
 import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 import '../app_state.dart';
 import '../core/scenes.dart';
 import 'scene.dart';
@@ -26,6 +28,17 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
   Timer? _mouthTimer, _tick;
   late final AnimationController _breath = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200))..repeat(reverse: true);
 
+  // Moving clips between poses. The clip plays over the still pictures; when
+  // it ends (or the pose changes again) it fades away to the new still.
+  final _clips = <String, VideoPlayerController>{};
+  String? _lastId, _playing, _clipFrom, _clipTo;
+  YuraClip? _clip;
+  bool _clipShown = false;
+  Timer? _settleTimer;
+  // At the end the video slides onto the still picture's framing, so the fade
+  // away cannot be seen.
+  late final AnimationController _settle = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
+
   @override
   void initState() {
     super.initState();
@@ -34,8 +47,91 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
     });
   }
 
+  /// The clip for a change of pose, if there is one.
+  static YuraClip? clipFor(String from, String to) => yuraClips['$from>$to'];
+
+  Future<VideoPlayerController?> _load(String asset) async {
+    final have = _clips[asset];
+    if (have != null) return have;
+    final c = VideoPlayerController.asset(asset, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+    _clips[asset] = c;
+    try {
+      await c.initialize();
+      await c.setVolume(0);
+      c.addListener(() {
+        final v = c.value;
+        if (_playing == asset && v.isInitialized && !v.isPlaying && v.position >= v.duration - const Duration(milliseconds: 80)) _stopClip();
+      });
+      return c;
+    } catch (_) {
+      _clips.remove(asset); // no clip: the plain fade is used
+      c.dispose();
+      return null;
+    }
+  }
+
+  void _poseChanged(String from, String to) {
+    final clip = clipFor(from, to);
+    if (clip == null) {
+      _stopClip();
+      return;
+    }
+    final asset = clip.asset;
+    _load(asset).then((c) async {
+      if (c == null || !mounted || s.sceneNow != to) return;
+      await c.seekTo(Duration.zero);
+      await c.play();
+      if (!mounted) return;
+      _settle.value = 0;
+      _settleTimer?.cancel();
+      final left = c.value.duration - _settle.duration! - const Duration(milliseconds: 60);
+      _settleTimer = Timer(left.isNegative ? Duration.zero : left, () {
+        if (mounted && _playing == asset) _settle.forward();
+      });
+      setState(() {
+        _playing = asset;
+        _clip = clip;
+        _clipFrom = from;
+        _clipTo = to;
+        _clipShown = true;
+      });
+    });
+  }
+
+  /// Where a 9:16 cut of picture [p] lands on a screen of [size], when the
+  /// picture is placed like every other layer (cover, head kept in view).
+  static Rect _cutRect(YuraPic p, Size size, YuraClip c, double ratio) {
+    final k = max(size.width / p.w, size.height / p.h);
+    final ox = (size.width - p.w * k) / 2;
+    final oy = (size.height - p.h * k) * (1 - 0.35) / 2;
+    var cw = p.w, ch = p.h;
+    if (p.w / p.h > ratio) {
+      cw = p.h * ratio;
+    } else {
+      ch = p.w / ratio;
+    }
+    return Rect.fromLTWH(ox + (p.w - cw) * c.cx * k, oy + (p.h - ch) * c.cy * k, cw * k, ch * k);
+  }
+
+  void _stopClip() {
+    _settleTimer?.cancel();
+    if (!_clipShown || !mounted) return;
+    setState(() => _clipShown = false); // fade away, then stop
+    final was = _playing;
+    Future.delayed(const Duration(milliseconds: 350), () {
+      if (_clipShown || was == null) return;
+      _clips[was]?.pause();
+      if (mounted) setState(() => _playing = null);
+    });
+  }
+
   @override
   void dispose() {
+    for (final c in _clips.values) {
+      c.dispose();
+    }
+    _settleTimer?.cancel();
+    _settle.dispose();
     _mouthTimer?.cancel();
     _tick?.cancel();
     _breath.dispose();
@@ -96,6 +192,12 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
     final p = yuraPics[id]!;
     final talking = s.speaking && p.mouth;
     _syncMouth(talking);
+    if (_lastId != id) {
+      final from = _lastId;
+      _lastId = id;
+      if (from != null) WidgetsBinding.instance.addPostFrameCallback((_) => _poseChanged(from, id));
+    }
+    final clip = _playing == null ? null : _clips[_playing];
     final light0 = s.testTime == 'night' ? 'night' : s.testTime == 'day' ? 'noon' : lightOf(now);
     final light = p.ownLight ? 'noon' : light0; // night pictures are already drawn at night
     final weather = s.weatherKind;
@@ -153,6 +255,25 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
             ),
           ),
         ),
+        // 5. A moving clip between two poses (room and Yura are both in it)
+        if (clip != null && clip.value.isInitialized && _clip != null)
+          IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _clipShown ? 1 : 0,
+              duration: Duration(milliseconds: _clipShown ? 200 : 350),
+              child: AnimatedBuilder(
+                animation: _settle,
+                builder: (_, child) {
+                  final ratio = clip.value.aspectRatio;
+                  final a = yuraPics[_clipFrom], b = yuraPics[_clipTo];
+                  if (a == null || b == null) return const SizedBox();
+                  final r = Rect.lerp(_cutRect(a, size, _clip!, ratio), _cutRect(b, size, _clip!, ratio), Curves.easeInOut.transform(_settle.value))!;
+                  return ClipRect(child: Stack(children: [Positioned.fromRect(rect: r, child: child!)]));
+                },
+                child: _tinted(VideoPlayer(clip), _light(light0, weather, person: true)),
+              ),
+            ),
+          ),
         // A little darker at the very top and bottom, like a photo.
         const IgnorePointer(
           child: DecoratedBox(
