@@ -1,7 +1,9 @@
 // Big Yura: one full-screen picture of her day, with no words and no buttons on her.
 // Layers, back to front:
-//   her room (lit for the time of day and the weather)
-//   rain / snow / petals / leaves (behind her, never over her face)
+//   her room, lit for the time, the weather and the season (real sunrise and
+//   sunset), with the sky in its windows: night, sunset glow or grey
+//   rain / snow / petals / leaves, only outside the windows
+//   her lamp's warm glow at night, a sunbeam on clear days
 //   Yura cut out of the picture
 //   her talking mouth (on the kitchen close-up, while she speaks)
 //   (no signs: her pose shows listening, thinking and answering)
@@ -11,6 +13,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import '../app_state.dart';
+import '../core/room_light.dart';
 import '../core/scenes.dart';
 import 'scene.dart';
 
@@ -163,27 +166,31 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
         ),
       );
 
-  /// Light of the day, and grey weather, as a colour wash on the room (and a
-  /// lighter one on her, so she still looks lit).
-  ColorFilter? _light(String light, String weather, {bool person = false}) {
-    Color? c;
-    var mode = BlendMode.multiply;
-    switch (light) {
-      case 'morning':
-        c = const Color(0xFFFFF1DC);
-      case 'evening':
-        c = const Color(0xFFFFD2A8);
-      case 'night':
-        c = person ? const Color(0xFFB8C2E6) : const Color(0xFF7D8AC0);
-    }
-    if (const ['rain', 'storm', 'cloudy', 'fog'].contains(weather) && light != 'night') {
-      c = Color.lerp(c ?? Colors.white, const Color(0xFFB9C0D0), person ? 0.35 : 0.6);
-    }
-    if (c == null) return null;
-    return ColorFilter.mode(c, mode);
+  // Modulate keeps see-through parts see-through (multiply filled them with the
+  // colour: a pale sheet over her whole room).
+  Widget _tinted(Widget child, Color c) => c == const Color(0xFFFFFFFF) ? child : ColorFiltered(colorFilter: ColorFilter.mode(c, BlendMode.modulate), child: child);
+
+  /// The window shapes of picture [id], filled with one colour.
+  Widget _windowGlass(String id, Color c) =>
+      Positioned.fill(child: Image.asset('assets/yura/win_$id.png', fit: BoxFit.fill, color: c, colorBlendMode: BlendMode.srcIn, gaplessPlayback: true));
+
+  /// The windows of picture [p] on the screen (placed like every layer).
+  static List<Rect> _windowsOnScreen(String id, YuraPic p, Size size) {
+    final k = max(size.width / p.w, size.height / p.h);
+    final ox = (size.width - p.w * k) / 2;
+    final oy = (size.height - p.h * k) * (1 - 0.35) / 2;
+    return [
+      for (final r in yuraWindows[id] ?? const <List<double>>[]) Rect.fromLTRB(ox + r[0] * p.w * k, oy + r[1] * p.h * k, ox + r[2] * p.w * k, oy + r[3] * p.h * k),
+    ];
   }
 
-  Widget _tinted(Widget child, ColorFilter? f) => f == null ? child : ColorFiltered(colorFilter: f, child: child);
+  /// The sun comes in from the side the windows are on.
+  static Alignment _sunFrom(String id) {
+    final w = yuraWindows[id];
+    if (w == null || w.isEmpty) return Alignment.topCenter;
+    final x = w.map((r) => (r[0] + r[2]) / 2).reduce((a, b) => a + b) / w.length;
+    return Alignment(x > 0.6 ? 1 : x < 0.4 ? -1 : 0, -1);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -198,46 +205,98 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
       if (from != null) WidgetsBinding.instance.addPostFrameCallback((_) => _poseChanged(from, id));
     }
     final clip = _playing == null ? null : _clips[_playing];
-    final light0 = s.testTime == 'night' ? 'night' : s.testTime == 'day' ? 'noon' : lightOf(now);
-    final light = p.ownLight ? 'noon' : light0; // night pictures are already drawn at night
+    final when = s.testTime == 'night'
+        ? DateTime(now.year, now.month, now.day, 22)
+        : s.testTime == 'day'
+        ? DateTime(now.year, now.month, now.day, 12)
+        : now;
     final weather = s.weatherKind;
+    final rl = roomLight(when, weather: weather, season: s.season, ownLight: p.ownLight, lightsOff: s.sleeping);
+    final hasWindows = yuraWindows.containsKey(id);
     return LayoutBuilder(builder: (context, box) {
       final size = Size(box.maxWidth, box.maxHeight);
       return Stack(fit: StackFit.expand, children: [
         const ColoredBox(color: Color(0xFF0B1020)),
-        // 1. Her room
+        // 1. Her room, and the sky in its windows
         AnimatedSwitcher(
           layoutBuilder: _fill,
           duration: const Duration(milliseconds: 900),
           child: KeyedSubtree(
-            key: ValueKey('bg$id$light$weather'),
-            child: _fit(p, _tinted(Image.asset(p.asset, fit: BoxFit.fill, gaplessPlayback: true), _light(light, weather))),
+            key: ValueKey('bg$id'),
+            child: _fit(
+              p,
+              Stack(children: [
+                Positioned.fill(child: _tinted(Image.asset(p.asset, fit: BoxFit.fill, gaplessPlayback: true), rl.room)),
+                if (hasWindows) ...[
+                  if (!p.ownLight && rl.night > 0.02) _windowGlass(id, const Color(0xFF0A1433).withValues(alpha: 0.82 * rl.night)),
+                  if (rl.golden > 0.02) _windowGlass(id, const Color(0xFFFF9A5A).withValues(alpha: 0.4 * rl.golden)),
+                  if (rl.grey > 0.02) _windowGlass(id, const Color(0xFF7D8799).withValues(alpha: 0.5 * rl.grey)),
+                ],
+              ]),
+            ),
           ),
         ),
-        // 2. Weather and season, behind her
-        if (s.settings.fx != 'off')
+        // 2. Weather and season, only outside the windows
+        if (s.settings.fx != 'off' && hasWindows)
           WeatherFx(
-            key: ValueKey('fx$weather${s.season}$light${s.settings.fx}${size.width.round()}'),
+            key: ValueKey('fx$id$weather${s.season}${rl.night > 0.5}${s.settings.fx}${size.width.round()}x${size.height.round()}'),
             kind: weather,
             season: s.season,
-            night: light0 == 'night',
-            window: null,
+            night: rl.night > 0.5,
+            windows: _windowsOnScreen(id, p, size),
             light: s.settings.fx == 'light',
             size: size,
           ),
+        // Her lamp at night (and on grey days), a sunbeam on clear days, darker corners at night.
+        IgnorePointer(
+          child: Stack(fit: StackFit.expand, children: [
+            if (rl.lamp > 0.02)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.15),
+                    radius: 0.95,
+                    colors: [const Color(0xFFFFB870).withValues(alpha: 0.24 * rl.lamp), const Color(0x00FFB870)],
+                  ),
+                ),
+              ),
+            if (rl.sun > 0.05)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: _sunFrom(id),
+                    end: -_sunFrom(id),
+                    stops: const [0, 0.55],
+                    colors: [const Color(0xFFFFF1D0).withValues(alpha: (hasWindows ? 0.26 : 0.14) * rl.sun), const Color(0x00FFF1D0)],
+                  ),
+                ),
+              ),
+            if (rl.night > 0.05)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.2),
+                    radius: 1.15,
+                    stops: const [0.45, 1],
+                    colors: [const Color(0x0005070F), const Color(0xFF05070F).withValues(alpha: 0.5 * rl.night)],
+                  ),
+                ),
+              ),
+          ]),
+        ),
         // 3. Yura herself (breathing very softly), and 4. her talking mouth
         AnimatedSwitcher(
           layoutBuilder: _fill,
           duration: const Duration(milliseconds: 900),
           child: KeyedSubtree(
-            key: ValueKey('me$id$light$weather'),
+            key: ValueKey('me$id'),
             child: AnimatedBuilder(
               animation: _breath,
               builder: (_, child) => Transform.scale(scale: 1 + 0.004 * Curves.easeInOut.transform(_breath.value), alignment: Alignment.bottomCenter, child: child),
               child: _fit(
                 p,
                 Stack(children: [
-                  Positioned.fill(child: _tinted(Image.asset(p.cut, fit: BoxFit.fill, gaplessPlayback: true), _light(light, weather, person: true))),
+                  Positioned.fill(child: _tinted(Image.asset(p.cut, fit: BoxFit.fill, gaplessPlayback: true), rl.person)),
                   if (p.mouth)
                     for (final m in const ['small', 'open'])
                       Positioned(
@@ -247,7 +306,7 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
                         height: mouthBox.h,
                         child: Opacity(
                           opacity: talking && _mouth == m ? 1 : 0,
-                          child: _tinted(Image.asset('assets/yura/mouth_$m.webp', fit: BoxFit.fill, gaplessPlayback: true), _light(light, weather, person: true)),
+                          child: _tinted(Image.asset('assets/yura/mouth_$m.webp', fit: BoxFit.fill, gaplessPlayback: true), rl.person),
                         ),
                       ),
                 ]),
@@ -270,7 +329,7 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
                   final r = Rect.lerp(_cutRect(a, size, _clip!, ratio), _cutRect(b, size, _clip!, ratio), Curves.easeInOut.transform(_settle.value))!;
                   return ClipRect(child: Stack(children: [Positioned.fromRect(rect: r, child: child!)]));
                 },
-                child: _tinted(VideoPlayer(clip), _light(light0, weather, person: true)),
+                child: _tinted(VideoPlayer(clip), rl.person),
               ),
             ),
           ),

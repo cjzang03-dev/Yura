@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 class WeatherFx extends StatefulWidget {
   final String kind, season;
   final bool night, light;
-  final ({double x, double y, double w, double h})? window;
+  /// The windows on the screen. Rain, snow, petals and leaves fall only there
+  /// (outside); none means the whole screen (outdoors).
+  final List<Rect>? windows;
   final Size size;
-  const WeatherFx({super.key, required this.kind, required this.season, required this.night, required this.window, required this.light, required this.size});
+  const WeatherFx({super.key, required this.kind, required this.season, required this.night, required this.windows, required this.light, required this.size});
   @override
   State<WeatherFx> createState() => _WeatherFxState();
 }
@@ -33,13 +35,9 @@ class _WeatherFxState extends State<WeatherFx> with SingleTickerProviderStateMix
   double _r(double a, double b) => a + _rng.nextDouble() * (b - a);
 
   Rect _windowRect() {
-    final W = widget.size.width, H = widget.size.height;
-    final w = widget.window;
-    if (w == null) return Offset.zero & widget.size;
-    const iw = 1600.0, ih = 900.0;
-    final sc = max(W / iw, H / ih);
-    final dw = iw * sc, dh = ih * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
-    return Rect.fromLTWH(ox + w.x * dw, oy + w.y * dh, w.w * dw, w.h * dh);
+    final w = widget.windows;
+    if (w == null || w.isEmpty) return Offset.zero & widget.size;
+    return w.reduce((a, b) => a.expandToInclude(b));
   }
 
   @override
@@ -155,7 +153,7 @@ class _WeatherFxState extends State<WeatherFx> with SingleTickerProviderStateMix
   Widget build(BuildContext context) => IgnorePointer(
         child: CustomPaint(
           size: widget.size,
-          painter: _FxPainter(_parts, _rect, widget.kind, widget.season, widget.window == null, _flash),
+          painter: _FxPainter(_parts, _rect, widget.windows, widget.kind, widget.season, widget.windows == null, _flash),
         ),
       );
 }
@@ -163,16 +161,26 @@ class _WeatherFxState extends State<WeatherFx> with SingleTickerProviderStateMix
 class _FxPainter extends CustomPainter {
   final List<_P> parts;
   final Rect r;
+  final List<Rect>? windows;
   final String kind, season;
   final bool outdoor;
   final double flash;
-  _FxPainter(this.parts, this.r, this.kind, this.season, this.outdoor, this.flash);
+  _FxPainter(this.parts, this.r, this.windows, this.kind, this.season, this.outdoor, this.flash);
 
   @override
   void paint(Canvas canvas, Size size) {
     if (flash > 0) canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFDFE6FF).withValues(alpha: 0.45 * flash));
     canvas.save();
-    canvas.clipRect(r);
+    final w = windows;
+    if (w == null || w.isEmpty) {
+      canvas.clipRect(r);
+    } else {
+      final path = Path();
+      for (final x in w) {
+        path.addRect(x);
+      }
+      canvas.clipPath(path);
+    }
     final wash = const {'rain': Color(0x47192340), 'storm': Color(0x610F162D), 'cloudy': Color(0x335A5F78), 'fog': Color(0x4DD7D7E4)}[kind];
     if (wash != null) {
       canvas.drawRect(r.deflate(6), Paint()

@@ -407,11 +407,17 @@ final List<Ability> abilities = [
       return Note('🎵 Playing', soft: true);
     }
     final app = ctx.settings.musicApp;
-    // 1. Songs saved on the phone, in the phone's own Music app.
-    if (app == '' || app == 'phone') {
-      final local = await playFromPhone(ctx.phone, q, ask: app == 'phone' || !await ctx.phone.songsAllowed());
+    // 1. Songs saved on the phone, in the phone's own Music app. Unless he
+    // chose Spotify / YouTube Music / YouTube, she never opens those by herself.
+    if (isAndroid && (app == '' || app == 'phone')) {
+      final allowed = await ctx.phone.songsAllowed(ask: true);
+      if (!allowed) return Note('🎵 Let me see the songs on your phone first: tap Allow when Android asks (Settings → Apps → Yura → Permissions → Music and audio).');
+      final local = await playFromPhone(ctx.phone, q);
       if (local != null) return Note('🎵 Playing: $local', soft: true);
-      if (app == 'phone') return Note("🎵 I couldn't find \"$q\" in the songs on your phone.", soft: true);
+      final yt = 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}';
+      return anySong(q)
+          ? Note("🎵 I couldn't find any songs saved on your phone.")
+          : Note("🎵 I couldn't find \"$q\" in the songs on your phone.", url: yt, buttonLabel: '▶ YouTube: $q', soft: true);
     }
     if (app != 'youtube') {
       final pkg = switch (app) { 'spotify' => 'com.spotify.music', 'ytmusic' => 'com.google.android.apps.youtube.music', _ => '' };

@@ -1089,7 +1089,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         if (n.text.isNotEmpty) chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
         if (n.url != null && !n.soft) unawaited(launcher.openUrl(n.url!));
         final name = anySong(song) ? 'some music' : song;
-        return n.url != null ? "I'll find $name on YouTube for you 🎵" : 'Playing $name 🎵';
+        if (!n.text.startsWith('🎵 Playing')) return n.url != null && !n.soft ? "I'll find $name on YouTube for you 🎵" : '';
+        return 'Playing $name 🎵';
       }
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
