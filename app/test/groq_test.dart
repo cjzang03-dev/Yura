@@ -152,4 +152,14 @@ void main() {
     expect(calls, parts.length);
     expect(readWav(wav!)!.pcm.length, 100 * parts.length);
   });
+
+  test('her sounds become real sounds only when Hiro picked them', () {
+    const picked = {'laugh': '[laugh]', 'humph': '[scoff]', 'yawn': '<yawn>'};
+    expect(withSounds('Haha, you wish! Humph. Hwaaah… so sleepy.', picked), '[laugh] , you wish! [scoff] <yawn> so sleepy.');
+    expect(withSounds('Hehe, ugh.', picked), 'Hehe, ugh.'); // not picked: she says the word
+    expect(withSounds('Haha', {}), 'Haha');
+    expect(withSounds('That hat is ahead of me.', groqSoundList.map((k, v) => MapEntry(k, v.tags.first))), 'That hat is ahead of me.');
+    final st = Settings()..groqSounds = {'sigh': '[sigh]'};
+    expect((Settings()..fromJson(st.toJson())).groqSounds, {'sigh': '[sigh]'});
+  });
 }

@@ -34,6 +34,8 @@ class Settings {
   String realVoiceName = 'Leda';
   String ttsModel = ''; // chosen automatically
   String groqVoice = 'hannah'; // Groq's natural voice (used when Gemini's voice is resting)
+  /// Her sounds that Groq's voice makes for real (sound → tag), picked by Hiro in "Test her sounds".
+  Map<String, String> groqSounds = {};
   // personality
   String roast = 'medium';
   String glow = 'purple';
@@ -69,7 +71,7 @@ class Settings {
   Map<String, dynamic> toJson() => {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree,
-        'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel, 'groqVoice': groqVoice,
+        'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel, 'groqVoice': groqVoice, 'groqSounds': groqSounds,
         'roast': roast, 'glow': glow, 'outfit': outfit,
         'theme': theme, 'wordsOnScreen': wordsOnScreen, 'phoneToo': phoneToo, 'nightWrap': nightWrap, 'musicApp': musicApp, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
@@ -94,6 +96,7 @@ class Settings {
     realVoiceName = j['realVoiceName'] ?? realVoiceName;
     ttsModel = j['ttsModel'] ?? ttsModel;
     groqVoice = j['groqVoice'] ?? groqVoice;
+    groqSounds = Map<String, String>.from(j['groqSounds'] ?? groqSounds);
     roast = j['roast'] ?? roast;
     glow = j['glow'] ?? glow;
     theme = j['theme'] ?? theme;

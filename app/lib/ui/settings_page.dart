@@ -66,6 +66,74 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// Laugh, giggle, humph, sigh…: Hiro listens to each way Groq's voice can make
+  /// the sound and taps the one that sounds real. "Word" = she just says it.
+  Future<void> _testSounds() async {
+    String? playing;
+    var note = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        Future<void> play(String key, String option) async {
+          final snd = groqSoundList[key]!;
+          set(() {
+            playing = '$key$option';
+            note = '';
+          });
+          try {
+            final text = option.isEmpty ? '${snd.writes} ${snd.line}' : '$option ${snd.line}';
+            final wav = await s.groqVoice.make(st, text, '', trial: true);
+            if (wav == null || !await s.voice.playWav(wav)) {
+              note = s.groqVoice.resting ? 'Groq voice is resting right now, try later.' : "Groq didn't accept that one, so it can't be used.";
+              return;
+            }
+          } finally {
+            if (ctx.mounted) set(() => playing = null);
+          }
+          if (option.isEmpty) {
+            st.groqSounds.remove(key);
+          } else {
+            st.groqSounds[key] = option;
+          }
+          await _save();
+          if (ctx.mounted) set(() {});
+        }
+
+        return SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.75,
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+              const Text('Her sounds', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              const Text('Tap each one to hear it. The one you tap last is what she uses. '
+                  '"Word" means she just says it (like "Haha"). Pick Sound 1 or 2 only if it sounds like a real laugh, sigh…'),
+              if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note, style: const TextStyle(color: Colors.redAccent))),
+              const SizedBox(height: 8),
+              for (final e in groqSoundList.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${e.value.name}  ·  "${e.value.writes}"', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Wrap(spacing: 8, children: [
+                      for (final (i, option) in ['', ...e.value.tags].indexed)
+                        ChoiceChip(
+                          label: Text(playing == '${e.key}$option' ? '▶ …' : i == 0 ? 'Word' : 'Sound $i'),
+                          selected: (st.groqSounds[e.key] ?? '') == option,
+                          onSelected: playing != null ? null : (_) => play(e.key, option),
+                        ),
+                    ]),
+                  ]),
+                ),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -297,6 +365,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: const Icon(Icons.record_voice_over_outlined, size: 18),
                 label: const Text('Hear all her voices'),
               ),
+              if (st.groqKey.isNotEmpty)
+                TextButton.icon(
+                  onPressed: _trying ? null : _testSounds,
+                  icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+                  label: Text('Test her sounds${st.groqSounds.isEmpty ? '' : ' (${st.groqSounds.length} on)'}'),
+                ),
               if (_tryMsg.isNotEmpty) Text(_tryMsg, style: const TextStyle(fontSize: 13)),
             ]),
             Row(

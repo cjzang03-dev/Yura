@@ -24,6 +24,43 @@ const groqSearchModels = ['groq/compound', 'groq/compound-mini'];
 /// Female Orpheus voices.
 const groqVoices = {'hannah': 'Hannah · warm', 'autumn': 'Autumn · bright', 'diana': 'Diana · calm'};
 
+/// Her sounds: what she writes, the tags Groq's voice may turn into a real sound,
+/// and a line to try each one with. Hiro picks the ones that sound real.
+typedef GroqSound = ({String name, String writes, List<String> tags, String line});
+const groqSoundList = <String, GroqSound>{
+  'laugh': (name: 'Laugh', writes: 'Haha', tags: ['[laugh]', '<laugh>'], line: 'Okay, that was actually funny.'),
+  'giggle': (name: 'Giggle', writes: 'Hehe', tags: ['[giggle]', '<chuckle>'], line: "You're so silly, Hiro."),
+  'humph': (name: 'Humph', writes: 'Humph', tags: ['[scoff]', '[huff]'], line: "It's not like I care or anything."),
+  'sigh': (name: 'Sigh', writes: 'Haah…', tags: ['[sigh]', '<sigh>'], line: "Fine, I'll do it."),
+  'yawn': (name: 'Yawn', writes: 'Hwaaah…', tags: ['[yawn]', '<yawn>'], line: "I'm getting so sleepy."),
+  'gasp': (name: 'Gasp', writes: 'Eh?!', tags: ['[gasp]', '<gasp>'], line: 'No way, really?'),
+  'groan': (name: 'Groan', writes: 'Ugh', tags: ['[groan]', '<groan>'], line: 'Not this again.'),
+  'sniff': (name: 'Sniffle', writes: 'Sniff…', tags: ['[sniffle]', '<sniffle>'], line: "That's so sad."),
+  'cough': (name: 'Ahem', writes: 'Ahem', tags: ['[cough]', '<cough>'], line: 'Excuse me, Hiro.'),
+};
+final _soundWords = <String, RegExp>{
+  'laugh': RegExp(r'\b(?:a?ha(?:ha)+|lol)\b[!.~]*', caseSensitive: false),
+  'giggle': RegExp(r'\b(?:he(?:he)+|fufu|ufufu)\b[!.~]*', caseSensitive: false),
+  'humph': RegExp(r'\b(?:humph|hmph|hmpf)\b[!.~]*', caseSensitive: false),
+  'sigh': RegExp(r'\bhaa+h?\b[….~]*', caseSensitive: false),
+  'yawn': RegExp(r'\bhwaa+h?\b[….~]*', caseSensitive: false),
+  'gasp': RegExp(r'\beh\?!', caseSensitive: false),
+  'groan': RegExp(r'\bu+g+h+\b[!.~]*', caseSensitive: false),
+  'sniff': RegExp(r'\bsniff\b[….~]*', caseSensitive: false),
+  'cough': RegExp(r'\bahem\b[!.~]*', caseSensitive: false),
+};
+
+/// Swap the sounds she wrote for the tags Hiro picked, so Groq's voice laughs,
+/// sighs or huffs for real instead of reading the word.
+String withSounds(String text, Map<String, String> chosen) {
+  var t = text;
+  chosen.forEach((sound, tag) {
+    final re = _soundWords[sound];
+    if (re != null && tag.isNotEmpty) t = t.replaceAll(re, '$tag ');
+  });
+  return t.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 List<String>? _groqList;
 DateTime _groqListAt = DateTime(2000);
 final Map<String, DateTime> _groqResting = {};
@@ -192,11 +229,12 @@ class GroqVoice {
     return out;
   }
 
-  Future<Uint8List?> make(Settings s, String text, String mood, {String? voice}) async {
+  /// `trial`: just trying a sound in Settings; a refused tag doesn't make the voice rest.
+  Future<Uint8List?> make(Settings s, String text, String mood, {String? voice, bool trial = false}) async {
     if (s.groqKey.isEmpty || resting || text.trim().isEmpty) return null;
     final pcm = <int>[];
     var rate = 24000;
-    for (final p in pieces(text)) {
+    for (final p in pieces(trial ? text : withSounds(text, s.groqSounds))) {
       final direction = const {'happy': '[cheerful] ', 'laugh': '[cheerful] ', 'tease': '[cheerful] '}[mood] ?? '';
       try {
         final res = await _client
@@ -209,6 +247,7 @@ class GroqVoice {
         if (res.statusCode != 200) {
           lastProblem = 'Groq voice: HTTP ${res.statusCode} ${res.body.length > 160 ? res.body.substring(0, 160) : res.body}';
           // Used up for today, or the voice's terms still need accepting in the Groq console.
+          if (trial && res.statusCode != 429) return null;
           _restUntil = DateTime.now().add(res.statusCode == 429 ? (_groqWait(res, res.body) ?? const Duration(hours: 1)) : const Duration(minutes: 30));
           return null;
         }
