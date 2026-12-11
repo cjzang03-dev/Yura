@@ -158,3 +158,27 @@ String afterName(String heard) {
       .firstMatch(heard);
   return m == null ? '' : heard.substring(m.end).replaceAll(RegExp(r'[.!?]+$'), '').trim();
 }
+
+
+/// A spoken message, cleaned for the quick commands: lower case, her name and
+/// "hey" taken off the front, and the dots and commas speech-to-text adds
+/// ("Hey, Yura. Next song." → "next song").
+String quickText(String text) {
+  var t = text.toLowerCase().trim().replaceAll(RegExp(r'[“”"]'), '');
+  t = t.replaceFirst(RegExp(r"^(?:(?:hey|hi|ok|okay|oi)[\s,.!]+)?(?:yura|eura|ura)\b[\s,.!?]*"), '');
+  t = t.replaceAll(RegExp(r'[.!?,]+\s*$'), '').replaceAll(RegExp(r'\s*[,.!?]+\s*'), ' ').trim();
+  return t.replaceFirst(RegExp(r'\s+(?:please|thanks|thank you)$'), '').trim();
+}
+
+/// Music controls said in everyday words → pause | play | next | previous.
+String? musicCommand(String t) {
+  if (RegExp(r"^(?:please |can you |could you )?(?:pause|stop|hold on|be quiet|quiet|shush)(?: (?:the |this )?(?:music|song|track|it|playing))?$").hasMatch(t)) return 'pause';
+  if (RegExp(r"^(?:please |can you |could you )?(?:resume|continue|unpause|play|keep playing|carry on)(?: (?:the |this )?(?:music|song|track|it|again))?$").hasMatch(t)) return 'play';
+  if (RegExp(r"^(?:please |can you |could you )?(?:next|skip|change|switch|another|a different|different)(?: (?:the |this |it|to the next |one))?(?: ?(?:song|music|track|one))?(?: please)?$").hasMatch(t) ||
+      RegExp(r"^(?:play |put on )?(?:another|a different|the next|next) (?:song|one|track|music)$").hasMatch(t) ||
+      RegExp(r"^(?:i )?don'?t like (?:this|it|that)(?: song| one)?$").hasMatch(t)) {
+    return 'next';
+  }
+  if (RegExp(r"^(?:please )?(?:previous|go back|back|last|play the last|play the previous)(?: (?:one|song|track|music))?$").hasMatch(t)) return 'previous';
+  return null;
+}

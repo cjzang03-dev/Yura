@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/abilities.dart';
 import 'package:yura/core/song_player.dart';
+import 'package:yura/core/util.dart';
 
 void main() {
   test('play requests go straight to music, without the brain', () {
@@ -52,5 +53,32 @@ void main() {
     expect(sameName(m).map(singerOf), ['Simple Plan']);
     expect(matchSongs(all, 'perfect by simple plan').first.id, 2);
     expect(sameName(matchSongs(all, 'yellow')), isEmpty);
+  });
+
+  test('music commands in everyday words, with the dots speech-to-text adds', () {
+    expect(quickText('Hey, Yura. Next song.'), 'next song');
+    expect(quickText('Yura, change the song please.'), 'change the song');
+    for (final t in ['next song', 'next', 'skip', 'skip this song', 'change the song', 'change song', 'change the music', 'another song', 'play another song', 'different song', 'play the next song', "i don't like this song"]) {
+      expect(musicCommand(t), 'next', reason: t);
+    }
+    for (final t in ['pause', 'stop the music', 'stop', 'pause it']) {
+      expect(musicCommand(t), 'pause', reason: t);
+    }
+    for (final t in ['previous song', 'go back', 'play the last song']) {
+      expect(musicCommand(t), 'previous', reason: t);
+    }
+    expect(musicCommand('play perfect'), isNull);
+    expect(musicCommand('switch to dark mode'), isNull);
+    expect(playRequest(quickText('Play me a song. Play me a music please.')), 'music');
+  });
+
+  test('songs are found even said a bit differently', () {
+    Song s(int id, String t, String a) => (id: id, title: t, artist: a, path: '/m/$id.mp3');
+    final all = [s(1, 'Kuzuzangpo La', 'Ugyen'), s(2, 'Perfect', 'Ed Sheeran'), s(3, 'Tashi Delek Remix', '<unknown>')];
+    expect(matchSongs(all, 'that song perfect').first.id, 2);
+    expect(matchSongs(all, 'kuzu zangpo').first.id, 1);
+    expect(matchSongs(all, 'tashi delek').first.id, 3);
+    expect(closestSong(all, 'tashi delik song')?.id, 3);
+    expect(closestSong(all, 'despacito'), isNull);
   });
 }

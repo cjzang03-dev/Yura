@@ -134,7 +134,9 @@ class MainActivity : FlutterActivity() {
                         val out = ArrayList<Map<String, Any>>()
                         @Suppress("DEPRECATION")
                         val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DATA)
-                        var sel = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                        // Songs the phone marks as music, and any other sound longer than a minute
+                        // (downloaded or copied songs are often not marked).
+                        var sel = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DURATION} > 60000)"
                         var args: Array<String>? = null
                         if (q.isNotEmpty()) {
                             sel += " AND (${MediaStore.Audio.Media.TITLE} LIKE ? OR ${MediaStore.Audio.Media.ARTIST} LIKE ? OR ${MediaStore.Audio.Media.ALBUM} LIKE ?)"

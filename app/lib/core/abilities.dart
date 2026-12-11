@@ -65,7 +65,9 @@ String? playRequest(String t) {
       .toLowerCase()
       .split(RegExp(r'[.!?;]+|\b(?:hey|hi|ok|okay)\s+(?:yura|eura|ura)\b[,]?|^\s*(?:yura|eura)\b[,]?|\bthank(?:s| you)\b'))
       .map((x) => x.trim().replaceAll(RegExp(r'^(?:yura|eura|ura)\b[, ]*'), '').trim())
-      .where((x) => x.isNotEmpty);
+      .where((x) => x.isNotEmpty)
+      // "play me a song play me a music": a request said twice in one breath.
+      .expand((x) => _playOne(x) != null ? x.split(RegExp(r'\s+(?=play\s)')) : [x]);
   for (final part in parts.toList().reversed) {
     final q = _playOne(part);
     if (q != null) return q;
@@ -447,9 +449,9 @@ final List<Ability> abilities = [
       final local = await playFromPhone(ctx.phone, q);
       if (local != null) return Note('🎵 Playing: $local', soft: true);
       final yt = 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}';
-      return anySong(q)
-          ? Note("🎵 There are no songs saved on your phone yet.")
-          : Note('🎵 "$q" isn\'t in your songs.', url: yt, buttonLabel: '▶ YouTube: $q', soft: true);
+      if (anySong(q)) return Note("🎵 There are no songs saved on your phone yet.");
+      final near = closestSong(await ctx.phone.findSongs(''), q);
+      return Note('🎵 "$q" isn\'t in your songs.${near == null ? '' : ' Did you mean "${near.title}"? Say "play ${near.title}".'}', url: yt, buttonLabel: '▶ YouTube: $q', soft: true);
     }
     if (app != 'youtube') {
       final pkg = switch (app) { 'spotify' => 'com.spotify.music', 'ytmusic' => 'com.google.android.apps.youtube.music', _ => '' };

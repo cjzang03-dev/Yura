@@ -126,7 +126,10 @@ class SongPlayer {
 final songPlayer = SongPlayer();
 
 /// Words that don't name a song ("play THE song perfect BY ed sheeran").
-const _filler = {'the', 'a', 'an', 'song', 'songs', 'music', 'track', 'by', 'from', 'of', 'please', 'me', 'my', 'called', 'named', 'some'};
+const _filler = {
+  'the', 'a', 'an', 'song', 'songs', 'music', 'track', 'by', 'from', 'of', 'please', 'me', 'my', 'called', 'named', 'some', //
+  'that', 'this', 'for', 'again', 'one', 'now', 'yura', 'hey', 'can', 'you', 'us', 'play', 'name', 'titled', 'singer', 'sung',
+};
 
 String _plain(String s) => s
     .toLowerCase()
@@ -136,8 +139,8 @@ String _plain(String s) => s
     .trim();
 
 bool _close(String a, String b) {
-  if (a == b || b.startsWith(a)) return true;
-  if (a.length < 5 || (a.length - b.length).abs() > 1) return false;
+  if (a == b || (a.length >= 3 && b.startsWith(a))) return true;
+  if (a.length < 4 || (a.length - b.length).abs() > 1) return false;
   // One letter wrong, missing or extra.
   var i = 0, j = 0, diff = 0;
   while (i < a.length && j < b.length) {
@@ -176,9 +179,12 @@ List<Song> matchSongs(List<Song> all, String query) {
         inArtist++;
       }
     }
-    if (inTitle + inArtist < words.length) continue; // every word must be there
-    final exact = _plain(s.title) == words.join(' ') ? 100 : 0;
-    scored.add((s, exact + inTitle * 10 + inArtist));
+    // Written together or apart ("kuzu zangpo" = "kuzuzangpo").
+    final joined = words.join();
+    final together = joined.length >= 4 && (_plain(s.title).replaceAll(' ', '').contains(joined) || _plain(s.artist).replaceAll(' ', '').contains(joined));
+    if (inTitle + inArtist < words.length && !together) continue; // every word must be there
+    final exact = _plain(s.title) == words.join(' ') || _plain(s.title).replaceAll(' ', '') == joined ? 100 : 0;
+    scored.add((s, exact + (together ? 15 : 0) + inTitle * 10 + inArtist));
   }
   scored.sort((a, b) => b.$2.compareTo(a.$2));
   // The same song saved twice (same name and singer) counts once.
@@ -198,3 +204,22 @@ List<Song> sameName(List<Song> matches) {
 }
 
 String singerOf(Song s) => s.artist.isNotEmpty && s.artist != '<unknown>' ? s.artist : 'another singer';
+
+/// The song name closest to what he asked for, when nothing matched
+/// ("Did you mean ...?"). Null if nothing is close.
+Song? closestSong(List<Song> all, String query) {
+  final words = _plain(query).split(' ').where((w) => w.isNotEmpty && !_filler.contains(w)).toList();
+  if (words.isEmpty) return null;
+  Song? best;
+  var bestScore = 0.0;
+  for (final s in all) {
+    final title = _plain(s.title).split(' ');
+    final hit = words.where((w) => title.any((t) => _close(w, t) || (w.length >= 4 && t.length >= 4 && (t.contains(w) || w.contains(t))))).length;
+    final score = hit / words.length;
+    if (score > bestScore) {
+      bestScore = score;
+      best = s;
+    }
+  }
+  return bestScore >= 0.5 ? best : null;
+}

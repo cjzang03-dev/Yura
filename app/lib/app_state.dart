@@ -1086,7 +1086,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /* ---------- instant commands (no brain needed) ---------- */
   /// Returns what to say (or '' to say nothing), or null if it isn't one.
   Future<String?> _quick(String text) async {
-    final t = text.toLowerCase().replaceAll(RegExp(r"^(hey |ok |okay )?yura[,! ]*"), '').replaceAll(RegExp(r'[.!?]+$'), '').trim();
+    final t = quickText(text);
     final inReels = inBackground && const ['video', 'social'].contains(_appKind);
     if (inReels || _autoScroll != null) {
       final every = RegExp(r'keep (?:on )?scrolling(?: every (\d+) ?(?:s|sec|secs|seconds)?)?').firstMatch(t);
@@ -1099,11 +1099,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     // Music controls, instantly (any app that's playing).
     if (isAndroid && !inReels) {
-      final mk = RegExp(r'^(?:please )?(pause|stop|resume|play|next|skip|previous|go back)(?: (?:the )?(?:music|song|track|it))?(?: please)?$').firstMatch(t);
+      final mk = musicCommand(t);
       final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || songPlayer.active || await phone.musicPlaying();
-      final playSongs = mk != null && mk.group(1) == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t); // "play music" → her songs, below
-      if (mk != null && musicWord && !playSongs) {
-        final kind = switch (mk.group(1)) { 'pause' || 'stop' => 'pause', 'resume' || 'play' => 'play', 'next' || 'skip' => 'next', _ => 'previous' };
+      final playSongs = mk == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t) && !songPlayer.active; // "play music" → her songs, below
+      if (mk != null && (musicWord || mk == 'next' || mk == 'previous') && !playSongs) {
+        final kind = mk;
         await musicKey(phone, kind);
         return switch (kind) { 'pause' => 'Paused ⏸️', 'play' => 'Playing ▶️', 'next' => 'Next song ⏭️', _ => 'Previous song ⏮️' };
       }
@@ -1119,7 +1119,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         if (n.text.isNotEmpty) chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
         if (n.url != null && !n.soft) unawaited(launcher.openUrl(n.url!));
         final name = anySong(song) ? 'some music' : song;
-        if (n.text.contains("isn't in your songs")) return 'Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.';
+        if (n.text.contains("isn't in your songs")) {
+          final near = RegExp(r'Did you mean "(.+?)"\?').firstMatch(n.text);
+          return near != null
+              ? 'Hmm, I can\'t find "$song" in your songs. Did you mean "${near[1]}"? Say "play ${near[1]}".'
+              : 'Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.';
+        }
         if (n.text.contains('no songs saved')) return "Hmm, I can't find any songs saved on your phone, Hiro.";
         if (!n.text.startsWith('🎵 Playing')) return n.url != null && !n.soft ? "I'll find $name on YouTube for you 🎵" : '';
         final also = RegExp(r'\(also one by (.+): say "next" for it\)').firstMatch(n.text);
