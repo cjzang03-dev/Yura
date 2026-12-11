@@ -130,6 +130,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     missed: missedAt > 0 && DateTime.now().millisecondsSinceEpoch - missedAt < 3500,
     chatting: DateTime.now().millisecondsSinceEpoch - _chatAt < chatLinger.inMilliseconds,
     atDesk: _atDesk,
+    hoodie: hoodieTime(DateTime.now()),
     mode: mode,
     activity: activity,
   );

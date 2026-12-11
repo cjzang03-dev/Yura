@@ -243,6 +243,25 @@ void main() {
     learnedDays.clear();
   });
 
+  test('hoodie at home time, the whole talk on the sofa', () {
+    expect(hoodieTime(DateTime(2026, 12, 8, 18)), isTrue); // Tuesday evening
+    expect(hoodieTime(DateTime(2026, 12, 8, 11)), isFalse); // Tuesday, work time
+    expect(hoodieTime(DateTime(2026, 12, 12, 11)), isTrue); // Saturday
+    expect(hoodieTime(DateTime(2026, 12, 8, 23)), isFalse); // in bed
+    String at(DateTime t, {bool l = false, bool th = false, bool sp = false, bool desk = false, String mode = 'friend', Activity? a}) => chooseScene(
+        now: t, sleeping: false, pajamas: false, kira: false, speaking: sp, listening: l, thinking: th, atDesk: desk, hoodie: hoodieTime(t), mode: mode, activity: a ?? Activity());
+    final eve = DateTime(2026, 12, 8, 17, 40), sat = DateTime(2026, 12, 12, 10);
+    expect(yuraPics[at(eve)]!.id, startsWith('hoodie_'));
+    expect([at(eve, l: true), at(eve, th: true), at(eve, sp: true, desk: true), at(eve, l: true, desk: true)], ['hoodie_listen', 'hoodie_think', 'hoodie_talk', 'hoodie_listen']);
+    expect(at(sat), startsWith('hoodie_'));
+    expect(at(DateTime(2026, 12, 8, 19, 30)), startsWith('cook_')); // apron in the kitchen
+    expect(at(eve, mode: 'business'), 'work_typing'); // working: sweater at her desk
+    expect(at(DateTime(2026, 12, 8, 11), l: true), 'home_listen'); // work time: sweater
+    for (final id in yuraPics.keys.where((k) => k.startsWith('hoodie_'))) {
+      expect(outfitText(id), contains('hoodie'));
+    }
+  });
+
   test('bedtime is 10:30 pm to 7 am', () {
     expect(bedtimeAt(DateTime(2026, 12, 8, 22, 29)), isFalse);
     expect(bedtimeAt(DateTime(2026, 12, 8, 22, 30)), isTrue);
