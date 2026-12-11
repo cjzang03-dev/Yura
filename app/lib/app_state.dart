@@ -881,9 +881,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         // ready, and the next one is made while she says the one before.
         final parts = splitForSpeech(spoken);
         final model = settings.ttsModel;
-        // Google's natural voice first, Groq's natural voice when it rests, the phone voice last.
+        // Groq's natural voice first (it answers in about a second), Google's
+        // when it rests (slower, a few seconds), the phone voice last.
         Future<Uint8List?> make(int i) async =>
-            await realVoice.make(settings, pronounce(parts[i]), mood) ?? await groqVoice.make(settings, pronounce(parts[i]), mood);
+            await groqVoice.make(settings, pronounce(parts[i]), mood) ?? await realVoice.make(settings, pronounce(parts[i]), mood);
         var next = make(0);
         var i = 0;
         for (; i < parts.length; i++) {
@@ -901,7 +902,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         }
         if ((realVoice.resting || settings.key.isEmpty) && (groqVoice.resting || settings.groqKey.isEmpty) && !_toldVoiceRest) {
           _toldVoiceRest = true;
-          chat.add(ChatItem('note', 'Real voice is resting (free daily limit). Using the phone voice for now.', soft: true));
+          final g = groqVoice.lastProblem.toLowerCase();
+          chat.add(g.contains('terms')
+              ? ChatItem('note', "My Groq voice needs one tap from you first: open the Groq page below, sign in and accept the voice's terms. Using the phone voice for now.",
+                  url: 'https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english', button: 'Accept Groq voice terms ↗', soft: true)
+              : ChatItem('note', 'My natural voices are resting (free daily limit). Using the phone voice for now.${g.isEmpty ? '' : ' (Groq: ${groqVoice.lastProblem.length > 120 ? groqVoice.lastProblem.substring(0, 120) : groqVoice.lastProblem})'}', soft: true));
           notifyListeners();
         }
         spoken = parts.skip(i).join(' '); // the phone voice says what's left

@@ -58,12 +58,29 @@ bool _on(String v) => RegExp(r'^(on|yes|true)$', caseSensitive: false).hasMatch(
 bool anySong(String q) => RegExp(r'^(?:play )?(?:some|any|my|a|random)?\s*(?:music|songs?|tracks?|something|anything)?(?: please)?$', caseSensitive: false).hasMatch(q.trim());
 
 /// "play coldplay", "can you play some lofi for me" → "coldplay", "some lofi".
-/// "play music" → "music" (any song). Not games, videos or "play with me".
+/// "play music", "play me a song" → "music" (any song). Not games, videos or
+/// "play with me". Works on a longer message too ("Play me a song. Hey Yura,
+/// play me a music. Thank you.").
 String? playRequest(String t) {
-  final m = RegExp(r"^(?:please |can you |could you |will you |would you |let'?s )?(?:play|put on)\s+(.+?)(?:\s+(?:for me|please|now))*$", caseSensitive: false).firstMatch(t.trim());
+  final parts = t
+      .toLowerCase()
+      .split(RegExp(r'[.!?;]+|\b(?:hey|hi|ok|okay)\s+(?:yura|eura|ura)\b[,]?|^\s*(?:yura|eura)\b[,]?|\bthank(?:s| you)\b'))
+      .map((x) => x.trim().replaceAll(RegExp(r'^(?:yura|eura|ura)\b[, ]*'), '').trim())
+      .where((x) => x.isNotEmpty);
+  for (final part in parts.toList().reversed) {
+    final q = _playOne(part);
+    if (q != null) return q;
+  }
+  return null;
+}
+
+String? _playOne(String t) {
+  final m = RegExp(r"^(?:please |can you |could you |will you |would you |let'?s )?(?:play|put on)\s+(.+?)(?:\s+(?:for me|please|now|for us))*$", caseSensitive: false).firstMatch(t.trim());
   if (m == null) return null;
-  final q = m.group(1)!.trim();
+  var q = m.group(1)!.trim().replaceFirst(RegExp(r'^(?:me|us)\s+'), '').trim();
   if (RegExp(r'^(it|that|this|again|the (?:song|music|track))$|\b(game|games|with me|together|video|videos|reels?|movie|episode|anime|rock paper|quiz|truth or dare|tag|chess|ludo|cards?)\b', caseSensitive: false).hasMatch(q)) return null;
+  // "a music", "a song", "any song", "some songs" → any song.
+  if (RegExp(r'^(?:a|an|any|some|my|random|nice|good)?\s*(?:music|songs?|tracks?|something|anything)$').hasMatch(q)) return 'music';
   return q;
 }
 
