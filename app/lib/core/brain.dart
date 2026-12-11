@@ -370,7 +370,6 @@ Future<String> _gemini(String key, String model, ({String stable, String context
   final body = geminiBody(model, system, history, audio: audio, search: search);
   final url = '$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent';
 
-  await _countUse(model);
   var (status, data) = await _post(url, {'x-goog-api-key': key}, body);
   // Some models don't take a setting: drop it and ask again.
   for (var i = 0; i < 2 && status == 400; i++) {
@@ -397,6 +396,7 @@ Future<String> _gemini(String key, String model, ({String stable, String context
     final (s2, d2) = await _post(url, {'x-goog-api-key': key}, body);
     if (s2 == 200 || s2 == 429 || s2 >= 500) (status, data) = (s2, d2);
   }
+  unawaited(_countUse(model, answered: status == 200));
   if (status != 200) {
     final msg = '${data['error']?['message'] ?? 'HTTP $status'}';
     if (status == 429) throw BrainError('quota', '$model: ${_quotaInfo(data)}', _retryDelay(data));
@@ -441,13 +441,16 @@ String _quotaInfo(Map<String, dynamic> data) {
       : '${parts.toSet().join(' + ')}${retry != null ? ', retry in ${retry.inSeconds}s' : ''}';
 }
 
-/// Brain messages sent today, per model (to see what uses up the free limit).
+/// Brain messages answered today, per model (to see what uses up the free limit).
 final Map<String, int> usageToday = {};
+/// Tries Google said no to today (limit used up, model gone…): she then tries
+/// the next model, so one message can make several of these.
+int refusedToday = 0;
 String _usageDay = '';
 
 bool _usageLoaded = false;
 
-Future<void> _countUse(String model) async {
+Future<void> _countUse(String model, {bool answered = true}) async {
   final now = DateTime.now().toUtc().subtract(const Duration(hours: 8)); // Google's day starts at midnight Pacific
   final day = '${now.year}-${now.month}-${now.day}';
   if (!_usageLoaded) {
@@ -457,16 +460,22 @@ Future<void> _countUse(String model) async {
       if (j['day'] == day) {
         _usageDay = day;
         usageToday.addAll((j['m'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())));
+        refusedToday = (j['x'] as num?)?.toInt() ?? 0;
       }
     } catch (_) {}
   }
   if (day != _usageDay) {
     _usageDay = day;
     usageToday.clear();
+    refusedToday = 0;
   }
-  usageToday[model] = (usageToday[model] ?? 0) + 1;
+  if (answered) {
+    usageToday[model] = (usageToday[model] ?? 0) + 1;
+  } else {
+    refusedToday++;
+  }
   try {
-    await Store.setString('brainUsage', jsonEncode({'day': day, 'm': usageToday}));
+    await Store.setString('brainUsage', jsonEncode({'day': day, 'm': usageToday, 'x': refusedToday}));
   } catch (_) {}
 }
 

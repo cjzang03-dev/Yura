@@ -51,6 +51,10 @@ void main() {
         () => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'yura', text: 'Hello!'), (role: 'hiro', text: 'hi')]), () => client);
     expect(reply, contains('Hi Hiro!'));
     expect(s.model, 'gemini-3-flash-preview');
+    await Future.delayed(const Duration(milliseconds: 50)); // counting is saved in the background
+    expect(refusedToday, greaterThanOrEqualTo(1)); // the gone model was a refused try
+    expect(usageToday['gemini-3-flash-preview'], 1); // only real answers count as messages
+    expect(usageToday.containsKey('gemini-2.5-pro'), isFalse);
     expect(asked.last, contains('gemini-3-flash-preview'));
   });
 
