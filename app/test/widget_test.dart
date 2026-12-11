@@ -183,9 +183,10 @@ void main() {
     String at(DateTime t, {bool l = false, bool th = false, bool sp = false, bool ch = false, bool desk = false, Activity? a}) => chooseScene(
         now: t, sleeping: false, pajamas: false, kira: false, speaking: sp, listening: l, thinking: th, chatting: ch, atDesk: desk, mode: 'friend', activity: a ?? Activity());
     expect(at(noon), 'home_noodles');
-    expect([at(noon, l: true), at(noon, th: true), at(noon, sp: true, desk: true), at(noon, ch: true, desk: true)], ['home_listen', 'work_thinking', 'work_thinking', 'work_thinking']);
+    expect([at(noon, l: true), at(noon, th: true), at(noon, sp: true, desk: true), at(noon, ch: true, desk: true)], ['home_listen', 'work_thinking', 'work_talk', 'work_talk']);
     expect([at(noon, sp: true), at(noon, ch: true)], ['home_talk', 'home_talk']); // quick answers from the sofa
     expect(yuraClips['home_listen>work_thinking'], isNotNull);
+    expect(yuraClips['work_thinking>work_talk'], isNotNull);
     final dinner = DateTime(2026, 12, 8, 19, 10); // cooking
     expect({at(dinner, l: true), at(dinner, sp: true), at(dinner, ch: true)}, {'cook_talk'});
     expect(at(dinner, th: true), 'cook_tasting');

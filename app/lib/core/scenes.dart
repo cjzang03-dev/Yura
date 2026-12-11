@@ -40,6 +40,7 @@ const yuraPics = <String, YuraPic>{
   'work_typing': YuraPic('work_typing', 941, 1672, 'work'),
   'work_writing': YuraPic('work_writing', 941, 1672, 'work'),
   'work_thinking': YuraPic('work_thinking', 941, 1671, 'work'),
+  'work_talk': YuraPic('work_talk', 928, 1671, 'work'),
   'work_tired': YuraPic('work_tired', 941, 1671, 'work', ownLight: true),
   'work_cheer': YuraPic('work_cheer', 941, 1672, 'work'),
   'night_sleeping': YuraPic('night_sleeping', 652, 1199, 'night', ownLight: true),
@@ -126,7 +127,8 @@ String chooseScene({
   //   kitchen → she stays at the stove: looks up at you, tastes while she thinks
   //   anywhere else → she puts it down and comes to the sofa to listen
   //     (hand by her ear), then walks to her desk to think (pen to her lips,
-  //     a moving clip joins the two) and answers from there.
+  //     a moving clip joins the two) and answers from there, explaining
+  //     with her hands (another clip).
   //     Quick answers that need no thinking: from the sofa, turned to you.
   // She goes back to what she was doing a little after the talk ends.
   // Welcoming him at the door: she says hello from the door.
@@ -139,7 +141,7 @@ String chooseScene({
   if (missed || listening) return 'home_listen';
   if (thinking) return 'work_thinking';
   if (idle == 'home_door') return idle;
-  if (speaking || chatting) return atDesk ? 'work_thinking' : 'home_talk';
+  if (speaking || chatting) return atDesk ? 'work_talk' : 'home_talk';
   return idle;
 }
 
@@ -187,6 +189,7 @@ const yuraClips = {
   'home_sofa>home_listen': YuraClip('assets/yura/clips/sofa_listen.mp4'),
   'home_talk>home_listen': YuraClip('assets/yura/clips/sofa_listen.mp4'),
   'home_listen>work_thinking': YuraClip('assets/yura/clips/listen_think.mp4'),
+  'work_thinking>work_talk': YuraClip('assets/yura/clips/think_talk.mp4'),
 };
 
 /// Where the windows are in each picture (left, top, right, bottom, as parts
@@ -206,6 +209,7 @@ const yuraWindows = <String, List<List<double>>>{
   'night_waking': [[0.0, 0.0, 0.661, 0.474], [0.72, 0.0, 1.0, 0.163], [0.889, 0.161, 1.0, 0.393]],
   'special_kira': [[0.319, 0.0, 1.0, 0.275], [0.81, 0.316, 0.981, 0.361]],
   'work_cheer': [[0.757, 0.0, 0.877, 0.065], [0.904, 0.051, 1.0, 0.218], [0.757, 0.068, 0.877, 0.228], [0.905, 0.227, 1.0, 0.357], [0.808, 0.237, 0.878, 0.341]],
+  'work_talk': [[0.70, 0.02, 1.0, 0.17], [0.81, 0.17, 1.0, 0.44]],
   'work_thinking': [[0.202, 0.0, 0.313, 0.065], [0.488, 0.0, 0.597, 0.059], [0.753, 0.0, 0.858, 0.056], [0.884, 0.034, 1.0, 0.163], [0.756, 0.056, 0.861, 0.175], [0.886, 0.164, 1.0, 0.348], [0.799, 0.18, 0.863, 0.314]],
   'work_tired': [[0.751, 0.0, 0.871, 0.053], [0.895, 0.047, 1.0, 0.178], [0.751, 0.06, 0.872, 0.187], [0.896, 0.185, 1.0, 0.256], [0.794, 0.194, 0.872, 0.33], [0.896, 0.259, 1.0, 0.357]],
   'work_typing': [[0.721, 0.0, 0.833, 0.042], [0.868, 0.036, 1.0, 0.218], [0.721, 0.055, 0.833, 0.224], [0.868, 0.227, 1.0, 0.361]],
