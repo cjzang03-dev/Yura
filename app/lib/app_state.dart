@@ -1122,6 +1122,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         if (n.text.contains("isn't in your songs")) return 'Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.';
         if (n.text.contains('no songs saved')) return "Hmm, I can't find any songs saved on your phone, Hiro.";
         if (!n.text.startsWith('🎵 Playing')) return n.url != null && !n.soft ? "I'll find $name on YouTube for you 🎵" : '';
+        final also = RegExp(r'\(also one by (.+): say "next" for it\)').firstMatch(n.text);
+        if (also != null) {
+          final playing = n.text.replaceFirst('🎵 Playing: ', '').replaceFirst(also[0]!, '').replaceAll(' · ', ' by ').trim();
+          return 'Playing $playing 🎵 There\'s also one by ${also[1]}. Say "next" if you wanted that one.';
+        }
         return 'Playing $name 🎵';
       }
     }

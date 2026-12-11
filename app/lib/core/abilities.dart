@@ -92,8 +92,14 @@ Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async 
   if (all.isEmpty) return null;
   final picked = anySong(q) ? all : matchSongs(all, q);
   if (picked.isEmpty) return null;
-  final ok = anySong(q) ? await songPlayer.play(all) : await songPlayer.play(picked, shuffle: false, then: all);
-  if (ok) return songName(songPlayer.current!);
+  // Same-name songs by other singers come right after, so "next" plays them.
+  final twins = anySong(q) ? <Song>[] : sameName(picked);
+  final order = [picked.first, ...twins, ...picked.skip(1).where((x) => !twins.contains(x))];
+  final ok = anySong(q) ? await songPlayer.play(all) : await songPlayer.play(order, shuffle: false, then: all);
+  if (ok) {
+    final also = twins.isEmpty ? '' : ' (also one by ${twins.map(singerOf).join(' and by ')}: say "next" for it)';
+    return '${songName(songPlayer.current!)}$also';
+  }
   // Couldn't open the files here: the phone's own music player plays it.
   final s = picked.first;
   if (!await phone.playSong(s.id)) return null;

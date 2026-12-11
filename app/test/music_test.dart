@@ -43,4 +43,14 @@ void main() {
     expect(matchSongs(all, 'kuzuzangpo la').first.id, 6);
     expect(matchSongs(all, 'despacito'), isEmpty); // not in his songs
   });
+
+  test('songs with the same name', () {
+    Song s(int id, String t, String a) => (id: id, title: t, artist: a, path: '/m/$id.mp3');
+    final all = [s(1, 'Perfect', 'Ed Sheeran'), s(2, 'Perfect', 'Simple Plan'), s(3, 'Perfect', 'Ed Sheeran'), s(4, 'Yellow', 'Coldplay')];
+    final m = matchSongs(all, 'perfect');
+    expect(m.length, 2); // the saved-twice copy counts once
+    expect(sameName(m).map(singerOf), ['Simple Plan']);
+    expect(matchSongs(all, 'perfect by simple plan').first.id, 2);
+    expect(sameName(matchSongs(all, 'yellow')), isEmpty);
+  });
 }

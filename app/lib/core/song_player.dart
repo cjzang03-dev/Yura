@@ -181,5 +181,20 @@ List<Song> matchSongs(List<Song> all, String query) {
     scored.add((s, exact + inTitle * 10 + inArtist));
   }
   scored.sort((a, b) => b.$2.compareTo(a.$2));
-  return [for (final x in scored) x.$1];
+  // The same song saved twice (same name and singer) counts once.
+  final seen = <String>{};
+  return [
+    for (final x in scored)
+      if (seen.add('${_plain(x.$1.title)}|${_plain(x.$1.artist)}')) x.$1,
+  ];
 }
+
+/// Other singers' songs with the same name as the first match
+/// ("Perfect" by Ed Sheeran and "Perfect" by Simple Plan).
+List<Song> sameName(List<Song> matches) {
+  if (matches.length < 2) return [];
+  final t = _plain(matches.first.title);
+  return [for (final s in matches.skip(1)) if (_plain(s.title) == t) s];
+}
+
+String singerOf(Song s) => s.artist.isNotEmpty && s.artist != '<unknown>' ? s.artist : 'another singer';
