@@ -36,6 +36,14 @@ void main() {
   test('sounds are said properly and markdown is not read aloud', () {
     expect(pronounce(speakable('Hmph, **fine**. Hir0~')), 'humph, fine. Hiro');
     expect(speakable('- one\n- two'), 'one two');
+    // Actions are made as sounds, never read out as words.
+    expect(speakable('*yawns* Morning, Hiro.'), 'Hwaaah… Morning, Hiro.');
+    expect(speakable('Fine. *crosses arms* I will help.'), 'Fine. Humph. I will help.');
+    expect(speakable('(giggles) You are silly.'), 'Hehe. You are silly.');
+    expect(speakable('*smiles softly* Welcome back.'), 'Welcome back.');
+    expect(speakable('[sighs] Okay.'), 'Haah… Okay.');
+    expect(speakable('That was *really* good (about 5 km away).'), 'That was really good (about 5 km away).');
+    expect(speakable('**Note**: done'), 'Note: done');
   });
 
   test('demo brain answers a few things', () {
@@ -165,17 +173,19 @@ void main() {
     expect(scene(listening: true), 'home_listen');
     String pose({bool listening = false, bool thinking = false, bool missed = false, bool speaking = false, Activity? a}) =>
         chooseScene(now: morning, sleeping: false, pajamas: false, kira: false, speaking: speaking, listening: listening, thinking: thinking, missed: missed, mode: 'friend', activity: a ?? Activity());
-    expect(pose(thinking: true), 'home_listen'); // on the sofa (no thinking picture yet)
+    expect(pose(thinking: true), 'work_thinking'); // walks to her desk, pen to her lips
     expect(pose(missed: true, speaking: true), 'home_listen'); // "hm?"
     expect(pose(listening: true, speaking: true), 'home_listen');
     expect(scene(mode: 'business', speaking: true), 'home_talk'); // talks with him on the sofa
     expect(scene(mode: 'business'), 'work_typing'); // then back to her desk
     // One place for the whole talk: never the desk or the table in the middle.
     final noon = DateTime(2026, 12, 8, 13); // eating noodles
-    String at(DateTime t, {bool l = false, bool th = false, bool sp = false, bool ch = false, Activity? a}) => chooseScene(
-        now: t, sleeping: false, pajamas: false, kira: false, speaking: sp, listening: l, thinking: th, chatting: ch, mode: 'friend', activity: a ?? Activity());
+    String at(DateTime t, {bool l = false, bool th = false, bool sp = false, bool ch = false, bool desk = false, Activity? a}) => chooseScene(
+        now: t, sleeping: false, pajamas: false, kira: false, speaking: sp, listening: l, thinking: th, chatting: ch, atDesk: desk, mode: 'friend', activity: a ?? Activity());
     expect(at(noon), 'home_noodles');
-    expect([at(noon, l: true), at(noon, th: true), at(noon, sp: true), at(noon, ch: true)], ['home_listen', 'home_listen', 'home_talk', 'home_talk']);
+    expect([at(noon, l: true), at(noon, th: true), at(noon, sp: true, desk: true), at(noon, ch: true, desk: true)], ['home_listen', 'work_thinking', 'work_thinking', 'work_thinking']);
+    expect([at(noon, sp: true), at(noon, ch: true)], ['home_talk', 'home_talk']); // quick answers from the sofa
+    expect(yuraClips['home_listen>work_thinking'], isNotNull);
     final dinner = DateTime(2026, 12, 8, 19, 10); // cooking
     expect({at(dinner, l: true), at(dinner, sp: true), at(dinner, ch: true)}, {'cook_talk'});
     expect(at(dinner, th: true), 'cook_tasting');

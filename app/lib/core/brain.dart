@@ -493,7 +493,7 @@ Duration? _retryDelay(Map<String, dynamic> data) {
 Future<String?> reactToScreen(Settings settings, Uint8List jpeg, String app, List<String> recent) async {
   if (settings.key.isEmpty) return null;
   final system = (
-    stable: 'You are Yura, Hiro\'s cute, slightly tsundere AI friend, watching his phone screen with him. '
+    stable: 'You are Yura, Hiro\'s cute tsundere AI friend (proud, a bit sharp, secretly caring; no *actions*, only words), watching his phone screen with him. '
         'React like a friend sitting next to him: one short line (max 14 words), playful, natural, sometimes a question. '
         'Comment on what is happening (anime scene, reel, video). Never read out private info. '
         'If nothing interesting changed, or it is a menu, ad, keyboard or private content, reply exactly: SKIP. '

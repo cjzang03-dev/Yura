@@ -95,6 +95,7 @@ String chooseScene({
   bool thinking = false,
   bool missed = false,
   bool chatting = false,
+  bool atDesk = false,
 }) {
   if (sleeping) return _dark(now) ? 'night_sleeping' : 'day_sleeping';
   if (pajamas) return _dark(now) ? 'night_waking' : 'day_waking';
@@ -121,12 +122,12 @@ String chooseScene({
   }
   final group = yuraPics[idle]!.group;
   // No signs on the screen: her pose shows what she's doing.
-  // A talk with Hiro happens in ONE place, so she doesn't jump between rooms:
+  // A talk with Hiro, without jumping around the house:
   //   kitchen → she stays at the stove: looks up at you, tastes while she thinks
-  //   anywhere else → she puts it down and sits on the sofa with you:
-  //     listening / "hm?" → hand by her ear
-  //     thinking          → her thinking pose (or still listening, until that picture exists)
-  //     answering / between messages → turned to you
+  //   anywhere else → she puts it down and comes to the sofa to listen
+  //     (hand by her ear), then walks to her desk to think (pen to her lips,
+  //     a moving clip joins the two) and answers from there.
+  //     Quick answers that need no thinking: from the sofa, turned to you.
   // She goes back to what she was doing a little after the talk ends.
   // Welcoming him at the door: she says hello from the door.
   if (group == 'cook') {
@@ -136,9 +137,9 @@ String chooseScene({
     return idle;
   }
   if (missed || listening) return 'home_listen';
-  if (thinking) return yuraPics.containsKey('home_thinking') ? 'home_thinking' : 'home_listen';
-  if (idle == 'home_door' && !listening) return idle;
-  if (speaking || chatting) return 'home_talk';
+  if (thinking) return 'work_thinking';
+  if (idle == 'home_door') return idle;
+  if (speaking || chatting) return atDesk ? 'work_thinking' : 'home_talk';
   return idle;
 }
 
@@ -185,6 +186,7 @@ class YuraClip {
 const yuraClips = {
   'home_sofa>home_listen': YuraClip('assets/yura/clips/sofa_listen.mp4'),
   'home_talk>home_listen': YuraClip('assets/yura/clips/sofa_listen.mp4'),
+  'home_listen>work_thinking': YuraClip('assets/yura/clips/listen_think.mp4'),
 };
 
 /// Where the windows are in each picture (left, top, right, bottom, as parts

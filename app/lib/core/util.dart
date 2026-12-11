@@ -78,10 +78,37 @@ final _sayAs = <RegExp, String>{
   RegExp(r'[~→←•]'): ' ',
 };
 
+// Actions she writes like *yawns* or (giggles): said as the sound, never as the word.
+const _actionWords = r'yawn|stretch|laugh|giggl|chuckl|snicker|sigh|smil|grin|blush|pout|huff|hmph|humph|gasp|wink|nod|shrug|tilt|lean|look|glanc|cross|turn|hug|clap|hum|sniff|cough|groan|whisper|pat|wav|roll|teas|smirk|sneez|cheer|jump|bounc|puff|frown|sulk|mumbl|mutter|grumbl|scoff|snort|star|blink|beam|squeal|cri|cry|sob|tap|sip|munch|chew|eat|stomp|fold|pok|nudg|spin|twirl|hid|peek|rub|scratch|clear|bow|salut|yell|shout|sing|whistl|facepalm|eye|head|pause|thinks?|in a ';
+final _action = RegExp(
+    r'(?<!\*)\*(?!\*)\s*((?:' + _actionWords + r')[^*\n]{0,50}?)\s*\*(?!\*)|\(\s*((?:' + _actionWords + r')[^)\n]{0,50}?)\s*\)|\[(?!\[)\s*((?:' + _actionWords + r')[^\]\n]{0,50}?)\s*\](?!\])',
+    caseSensitive: false);
+final _sounds = <RegExp, String>{
+  RegExp(r'yawn', caseSensitive: false): 'Hwaaah… ',
+  RegExp(r'laugh|giggl|chuckl|snicker', caseSensitive: false): 'Hehe. ',
+  RegExp(r'sigh', caseSensitive: false): 'Haah… ',
+  RegExp(r'gasp', caseSensitive: false): 'Eh?! ',
+  RegExp(r'huff|hmph|humph|pout|scoff|snort|cross|sulk|stomp|fold', caseSensitive: false): 'Humph. ',
+  RegExp(r'sneez', caseSensitive: false): 'Achoo! ',
+  RegExp(r'cough|clear', caseSensitive: false): 'Ahem. ',
+  RegExp(r'groan|grumbl', caseSensitive: false): 'Ugh. ',
+  RegExp(r'sniff|sob|cri|cry', caseSensitive: false): 'Sniff… ',
+  RegExp(r'^hum', caseSensitive: false): 'Hmm hmm. ',
+};
+
+/// Turn written actions into the sound she makes (or nothing).
+String actionsToSounds(String text) => text.replaceAllMapped(_action, (m) {
+      final a = (m.group(1) ?? m.group(2) ?? m.group(3) ?? '').trim();
+      for (final e in _sounds.entries) {
+        if (e.key.hasMatch(a)) return e.value;
+      }
+      return ' ';
+    });
+
 /// Clean a reply for speaking and captions: no markdown, emoji or Dzongkha script
-/// (no free voice can read it yet).
+/// (no free voice can read it yet), and actions become sounds.
 String speakable(String text) {
-  var t = text
+  var t = actionsToSounds(text)
       .replaceAll(RegExp(r'^\s*(?:[-•*]|\d+[.)])\s+', multiLine: true), '')
       .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
       .replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m.group(1)!)

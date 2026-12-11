@@ -129,6 +129,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     thinking: busy && !listening,
     missed: missedAt > 0 && DateTime.now().millisecondsSinceEpoch - missedAt < 3500,
     chatting: DateTime.now().millisecondsSinceEpoch - _chatAt < chatLinger.inMilliseconds,
+    atDesk: _atDesk,
     mode: mode,
     activity: activity,
   );
@@ -292,6 +293,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     Future.delayed(const Duration(seconds: 8), notifyListeners);
   }
 
+  /// Her little tsundere side in quick replies: now and then a jab instead of the plain line.
+  final _rand = Random();
+  String _sass(String plain, List<String> sharp) => _rand.nextInt(3) == 0 ? sharp[_rand.nextInt(sharp.length)] : plain;
+
   /// True after "Yura, hide": tiny Yura stays away until "Yura, come back".
   bool tinyHidden = false;
 
@@ -428,9 +433,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   static const chatLinger = Duration(seconds: 20);
   int _chatAt = 0;
   Timer? _chatTimer;
+  /// She went to her desk to think, so she answers from there.
+  bool _atDesk = false;
 
   @override
   void notifyListeners() {
+    if (listening) _atDesk = false;
+    if (busy && !listening) _atDesk = true;
+    if (!listening && !busy && !speaking && DateTime.now().millisecondsSinceEpoch - _chatAt >= chatLinger.inMilliseconds) _atDesk = false;
     if (listening || busy || speaking) {
       _chatAt = DateTime.now().millisecondsSinceEpoch;
       _chatTimer?.cancel();
@@ -1116,7 +1126,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (mk != null && (musicWord || mk == 'next' || mk == 'previous') && !playSongs) {
         final kind = mk;
         await musicKey(phone, kind);
-        return switch (kind) { 'pause' => 'Paused ⏸️', 'play' => 'Playing ▶️', 'next' => 'Next song ⏭️', _ => 'Previous song ⏮️' };
+        return switch (kind) {
+          'pause' => _sass('Paused ⏸️', ['Paused. Finally, some quiet ⏸️', 'Humph, paused ⏸️']),
+          'play' => _sass('Playing ▶️', ['Fine, back on ▶️', 'Humph, playing ▶️']),
+          'next' => _sass('Next song ⏭️', ['Picky, aren\'t you? Next ⏭️', 'Humph. Next one ⏭️', 'Again? Fine, next ⏭️']),
+          _ => _sass('Previous song ⏮️', ['Make up your mind… going back ⏮️', 'Humph. Back one ⏮️']),
+        };
       }
     }
     // "Play Coldplay" / "play some music": straight to the music, no brain needed
@@ -1134,7 +1149,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           final near = RegExp(r'Did you mean "(.+?)"\?').firstMatch(n.text);
           return near != null
               ? 'Hmm, I can\'t find "$song" in your songs. Did you mean "${near[1]}"? Say "play ${near[1]}".'
-              : 'Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.';
+              : _sass('Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.',
+                  ['Humph. "$song" isn\'t in your songs, you know. Want it from YouTube? The button\'s in the chat.']);
         }
         if (n.text.contains('no songs saved')) return "Hmm, I can't find any songs saved on your phone, Hiro.";
         if (!n.text.startsWith('🎵 Playing')) return n.url != null && !n.soft ? "I'll find $name on YouTube for you 🎵" : '';
@@ -1143,7 +1159,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           final playing = n.text.replaceFirst('🎵 Playing: ', '').replaceFirst(also[0]!, '').replaceAll(' · ', ' by ').trim();
           return 'Playing $playing 🎵 There\'s also one by ${also[1]}. Say "next" if you wanted that one.';
         }
-        return 'Playing $name 🎵';
+        return _sass('Playing $name 🎵', ['Humph, fine. Playing $name 🎵', 'Playing $name 🎵 …Not bad taste, I guess.', 'Playing $name 🎵 Don\'t say I never do anything for you.']);
       }
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
