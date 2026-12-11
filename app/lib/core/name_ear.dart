@@ -1,0 +1,188 @@
+// "Hey Yura" without beeps: the microphone stays open quietly, and each short
+// thing Hiro says (a pause before and after, a few seconds long) is checked
+// for her name by Groq's ears (Whisper). Long talking (TV, people chatting)
+// is ignored, so the free limit isn't wasted.
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:record/record.dart';
+import 'real_voice.dart' show pcmToWav;
+
+/// Finds short bursts of speech in a stream of sound (16 kHz, 16-bit mono).
+class BurstDetector {
+  static const rate = 16000;
+  static const frameMs = 50;
+  static const frameBytes = rate * 2 * frameMs ~/ 1000; // 1600
+  final Duration minLen, maxLen, endPause;
+  BurstDetector({this.minLen = const Duration(milliseconds: 350), this.maxLen = const Duration(seconds: 5), this.endPause = const Duration(milliseconds: 650)});
+
+  final _pending = BytesBuilder(copy: false);
+  final List<Uint8List> _pre = []; // a little sound from just before he spoke
+  BytesBuilder? _burst;
+  int _frames = 0, _speechFrames = 0, _quietFrames = 0, _seen = 0;
+  bool _tooLong = false;
+  double floor = -50, loudest = -60;
+
+  /// Feed sound; returns finished bursts (PCM) ready to check.
+  List<Uint8List> add(Uint8List pcm) {
+    _pending.add(pcm);
+    final out = <Uint8List>[];
+    var all = _pending.takeBytes();
+    var i = 0;
+    for (; i + frameBytes <= all.length; i += frameBytes) {
+      final f = Uint8List.sublistView(all, i, i + frameBytes);
+      final b = _frame(f);
+      if (b != null) out.add(b);
+    }
+    if (i < all.length) _pending.add(Uint8List.fromList(all.sublist(i)));
+    return out;
+  }
+
+  static double db(Uint8List f) {
+    final d = ByteData.sublistView(f);
+    var sum = 0.0;
+    final n = f.length ~/ 2;
+    for (var k = 0; k < n; k++) {
+      final v = d.getInt16(k * 2, Endian.little).toDouble();
+      sum += v * v;
+    }
+    final rms = sqrt(sum / max(1, n));
+    return rms <= 1 ? -90 : 20 * log(rms / 32768) / ln10;
+  }
+
+  Uint8List? _frame(Uint8List f) {
+    final level = db(f);
+    _seen++;
+    final talking = _burst != null;
+    // Learn the room's own noise while nobody talks (slowly, so speech doesn't count).
+    if (!talking) floor = _seen < 10 ? (_seen == 1 ? level : floor * 0.7 + level * 0.3) : (level < floor ? floor * 0.8 + level * 0.2 : floor * 0.995 + level * 0.005);
+    final start = max(-45.0, min(-28.0, floor + 10));
+    final loud = talking ? level > max(floor + 6, loudest - 20) : level > start;
+    if (!talking) {
+      _pre.add(f);
+      if (_pre.length > 6) _pre.removeAt(0); // 300 ms before he spoke
+      if (loud) {
+        _burst = BytesBuilder(copy: true);
+        for (final p in _pre) {
+          _burst!.add(p);
+        }
+        _pre.clear();
+        _frames = 1;
+        _speechFrames = 1;
+        _quietFrames = 0;
+        _tooLong = false;
+        loudest = level;
+      }
+      return null;
+    }
+    _burst!.add(f);
+    _frames++;
+    if (loud) {
+      _speechFrames++;
+      _quietFrames = 0;
+      if (level > loudest) loudest = level;
+    } else {
+      _quietFrames++;
+    }
+    if (_frames * frameMs > maxLen.inMilliseconds) _tooLong = true; // TV or a long chat: not for her
+    if (_quietFrames * frameMs >= endPause.inMilliseconds) {
+      final b = _burst!.takeBytes();
+      final spoke = _speechFrames * frameMs;
+      _burst = null;
+      if (_tooLong || spoke < minLen.inMilliseconds) return null;
+      return b;
+    }
+    return null;
+  }
+
+  void reset() {
+    _pending.clear();
+    _pre.clear();
+    _burst = null;
+  }
+}
+
+/// Listens for her name. [check] gets a short WAV and says what was said (or
+/// null when it couldn't check). [found] gets what he said when it has her name.
+class NameEar {
+  final Future<String?> Function(Uint8List wav) check;
+  final bool Function(String said) hasName;
+  final void Function(String said) found;
+  final bool Function() busy;
+  NameEar({required this.check, required this.hasName, required this.found, required this.busy});
+
+  AudioRecorder? _rec;
+  StreamSubscription<Uint8List>? _sub;
+  final _bursts = BurstDetector();
+  bool running = false, _checking = false;
+  DateTime _lastCheck = DateTime(2000);
+  final List<DateTime> _misses = [];
+  String problem = '';
+  int checks = 0;
+
+  Future<bool> start() async {
+    if (running) return true;
+    try {
+      final rec = _rec ??= AudioRecorder();
+      if (!await rec.hasPermission()) {
+        problem = 'microphone not allowed';
+        return false;
+      }
+      final stream = await rec.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: BurstDetector.rate,
+        numChannels: 1,
+        noiseSuppress: true,
+        autoGain: true,
+        echoCancel: true,
+        androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition),
+      ));
+      _bursts.reset();
+      _sub = stream.listen(_onSound, onError: (e) => problem = '$e');
+      running = true;
+      problem = '';
+      return true;
+    } catch (e) {
+      problem = '$e';
+      return false;
+    }
+  }
+
+  Future<void> stop() async {
+    running = false;
+    await _sub?.cancel();
+    _sub = null;
+    try {
+      await _rec?.stop();
+    } catch (_) {}
+  }
+
+  void _onSound(Uint8List pcm) {
+    final bursts = _bursts.add(pcm);
+    if (busy()) return; // she's talking or listening: her own voice mustn't count
+    for (final b in bursts) {
+      unawaited(_check(b));
+    }
+  }
+
+  Future<void> _check(Uint8List pcm) async {
+    final now = DateTime.now();
+    // A noisy room makes many short sounds: check less often then.
+    _misses.removeWhere((t) => now.difference(t) > const Duration(minutes: 1));
+    final gap = _misses.length >= 6 ? const Duration(seconds: 6) : const Duration(milliseconds: 1500);
+    if (_checking || now.difference(_lastCheck) < gap) return;
+    _checking = true;
+    _lastCheck = now;
+    try {
+      checks++;
+      final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
+      if (said != null && hasName(said) && !busy()) {
+        found(said);
+      } else if (said != null) {
+        _misses.add(DateTime.now());
+      }
+    } finally {
+      _checking = false;
+    }
+  }
+}

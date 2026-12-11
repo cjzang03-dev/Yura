@@ -138,9 +138,11 @@ Future<String> _groqOnce(String key, String model, ({String stable, String conte
 }
 
 /// Ears: Whisper writes down Hiro's voice message. Null if it couldn't.
-Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = ''}) async {
+/// [nameOnly]: a quick check for her name ("Hey Yura") on the faster model,
+/// so his real messages keep the best one (each has its own free limit).
+Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', bool nameOnly = false}) async {
   if (settings.groqKey.isEmpty) return null;
-  for (final model in const ['whisper-large-v3', 'whisper-large-v3-turbo']) {
+  for (final model in nameOnly ? const ['whisper-large-v3-turbo'] : const ['whisper-large-v3', 'whisper-large-v3-turbo']) {
     if (_groqResting[model]?.isAfter(DateTime.now()) ?? false) continue;
     try {
       final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
@@ -159,7 +161,7 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = ''}) 
         _groqResting[model] = DateTime.now().add(const Duration(minutes: 10));
         continue;
       }
-      unawaited(_countUse('groq ears'));
+      unawaited(_countUse(nameOnly ? 'groq name check' : 'groq ears'));
       final t = '${jsonDecode(utf8.decode(res.bodyBytes))['text'] ?? ''}'.trim();
       return t;
     } catch (_) {

@@ -340,7 +340,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 );
               },
               sub: s.wakeWords.running
-                  ? 'Listening ✓ (a small notification shows while she listens)'
+                  ? (s.wakeWords.quiet
+                      ? 'Listening ✓ quietly with Groq\'s ears (no beeps). A small notification shows while she listens.'
+                      : 'Listening ✓ with the phone\'s speech recognition${st.groqKey.isEmpty ? ' (add a Groq key for quiet, better hearing)' : ''}. A small notification shows while she listens.')
                   : 'Just say her name anytime, in other apps too: "Yura", "Good morning Yura", "Thanks Yura", "Yura, open YouTube". No key needed.',
             ),
             if (_wakeMsg.isNotEmpty) _note(_wakeMsg),
@@ -717,7 +719,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _switch('🎧 Clear hearing', st.clearHearing, (v) {
                 st.clearHearing = v;
                 _save();
-              }, sub: 'Her Gemini brain listens to your voice itself, with the phone\'s noise remover. Best for accents and Dzongkha-English.'),
+              }, sub: 'Groq (or Gemini) listens to your voice itself, with the phone\'s noise remover. Best for accents and Dzongkha-English.'),
               _switch('Speak out loud', st.voiceout, (v) {
                 st.voiceout = v;
                 _save();

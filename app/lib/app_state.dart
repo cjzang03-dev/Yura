@@ -222,7 +222,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Tapped tiny Yura or said "Hey Yura": she listens right away, where Hiro is.
     // (In another app she stays there as tiny Yura, so reels keep playing.)
     if (listening || busy) return;
-    unawaited(talk(chime: true));
+    unawaited(talk()); // no beep: her listening pose is the sign
   }
 
   Future<void> startWakeWord() async {
@@ -236,11 +236,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       lang: settings.listen,
       onWake: _called,
       onCommand: (t) {
-        unawaited(_gotIt());
         _heard(t);
         send(t, fromVoice: true);
       },
       busy: () => listening || busy || speaking || _saying || locked,
+      // Groq's ears check short sounds for her name: no beeps, and it hears
+      // "Yura" with his accent far better than the phone's speech recognition.
+      check: settings.groqKey.isEmpty
+          ? null
+          : (wav) => groqHear(settings, wav, nameOnly: true, hints: 'He is calling his assistant Yura: "Hey Yura", "Yura, ...".'),
     );
     notifyListeners();
   }

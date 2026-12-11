@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'launcher.dart' show isAndroid;
+import 'name_ear.dart';
 import 'util.dart';
 import 'voice.dart';
 
@@ -32,7 +33,21 @@ class WakeWord {
 
   /// busy: true while she's listening to Hiro, thinking or talking (her own
   /// voice saying "Yura" mustn't wake her).
-  Future<bool> start({required Voice voice, required String lang, required VoidCallback onWake, required void Function(String) onCommand, required bool Function() busy, Future<void> Function()? beforeListen}) async {
+  NameEar? _ear;
+  /// Using Groq's ears (no beeps) rather than the phone's speech recognition.
+  bool get quiet => _ear != null;
+
+  /// [check]: Groq's ears for short sounds (no beeps). Without it, the
+  /// phone's own speech recognition listens (it beeps on many phones).
+  Future<bool> start({
+    required Voice voice,
+    required String lang,
+    required VoidCallback onWake,
+    required void Function(String) onCommand,
+    required bool Function() busy,
+    Future<void> Function()? beforeListen,
+    Future<String?> Function(Uint8List wav)? check,
+  }) async {
     if (!isAndroid) return false;
     await stop();
     _voice = voice;
@@ -41,8 +56,36 @@ class WakeWord {
     paused = false;
     problem = '';
     _beforeListen = beforeListen;
+    if (check != null) {
+      final ear = NameEar(
+        check: check,
+        hasName: saysName,
+        busy: () => paused || busy(),
+        found: (said) => _act(said, onWake, onCommand),
+      );
+      if (await ear.start()) {
+        _ear = ear;
+        return true;
+      }
+      problem = ear.problem; // couldn't open the mic this way: the phone listens instead
+    }
     unawaited(_loop(++_run, voice, lang, onWake, onCommand, busy));
     return true;
+  }
+
+  /// He said her name: just "Yura" → she listens; with more → she does it.
+  void _act(String said, VoidCallback onWake, void Function(String) onCommand) {
+    // Groq writes "Hey, Yura." with commas: make it "Hey Yura".
+    said = said.trim().replaceAllMapped(RegExp(r'\b(hey|hi|ok|okay|oi)[,!.]+\s*', caseSensitive: false), (m) => '${m[1]} ');
+    final rest = afterName(said);
+    final before = beforeName(said);
+    if (before.isNotEmpty) {
+      onCommand(said.trim()); // "Good morning Yura", "thanks Yura": she answers that
+    } else if (rest.replaceAll(RegExp(r'[^a-z0-9]', caseSensitive: false), '').isNotEmpty) {
+      onCommand('Yura, $rest'); // "Yura, open YouTube": said it all in one breath
+    } else {
+      onWake(); // just "Yura" / "Hey Yura": she listens
+    }
   }
 
   Future<void> _loop(int run, Voice voice, String lang, VoidCallback onWake, void Function(String) onCommand, bool Function() busy) async {
@@ -101,6 +144,7 @@ class WakeWord {
     if (!running || paused) return;
     paused = true;
     // Let go of the microphone right away, so her proper listening can use it.
+    await _ear?.stop();
     await _voice?.stopListening();
     await Future.delayed(const Duration(milliseconds: 250));
   }
@@ -108,6 +152,7 @@ class WakeWord {
   Future<void> resume() async {
     if (!running || !paused) return;
     paused = false;
+    if (_ear != null && !await _ear!.start()) problem = _ear!.problem;
   }
 
   Future<void> stop() async {
@@ -115,6 +160,8 @@ class WakeWord {
     running = false;
     paused = false;
     _run++;
+    await _ear?.stop();
+    _ear = null;
     if (was) await _voice?.stopListening();
     await _service(false);
   }

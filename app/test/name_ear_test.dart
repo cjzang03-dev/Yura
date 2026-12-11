@@ -1,0 +1,47 @@
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yura/core/name_ear.dart';
+
+/// [ms] of sound at a loudness (0 = silence, 1 = loud voice).
+Uint8List sound(int ms, double loud, {int seed = 1}) {
+  final n = 16 * ms;
+  final b = ByteData(n * 2);
+  final r = Random(seed);
+  for (var i = 0; i < n; i++) {
+    final noise = (r.nextDouble() - 0.5) * 60; // a quiet room
+    final voice = loud * 9000 * sin(i * 2 * pi * 220 / 16000);
+    b.setInt16(i * 2, (noise + voice).round().clamp(-32768, 32767), Endian.little);
+  }
+  return b.buffer.asUint8List();
+}
+
+void main() {
+  test('a short call is caught; silence and long talking are not', () {
+    final d = BurstDetector();
+    // Quiet room, then "Hey Yura" (about 0.9 s), then quiet.
+    var out = <Uint8List>[];
+    out += d.add(sound(1500, 0));
+    expect(out, isEmpty);
+    out += d.add(sound(900, 0.6));
+    out += d.add(sound(1000, 0));
+    expect(out.length, 1);
+    expect(out.first.length, greaterThan(16 * 900 * 2)); // the whole call, plus a little before
+
+    // A cough-like click (too short) is ignored.
+    out = d.add(sound(150, 0.8)) + d.add(sound(1000, 0));
+    expect(out, isEmpty);
+
+    // Long talking (TV, a long chat) is ignored.
+    out = d.add(sound(7000, 0.5)) + d.add(sound(1000, 0));
+    expect(out, isEmpty);
+
+    // Fed in small pieces, like the microphone does.
+    out = [];
+    final call = sound(1500, 0) + sound(1200, 0.5) + sound(1000, 0);
+    for (var i = 0; i < call.length; i += 640) {
+      out += d.add(Uint8List.fromList(call.sublist(i, min(i + 640, call.length))));
+    }
+    expect(out.length, 1);
+  });
+}
