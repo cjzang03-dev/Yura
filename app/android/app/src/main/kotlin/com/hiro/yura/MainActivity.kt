@@ -132,7 +132,8 @@ class MainActivity : FlutterActivity() {
                         // Songs saved on the phone (title/artist/album match). Nothing leaves the phone.
                         val q = (call.argument<String>("query") ?: "").trim()
                         val out = ArrayList<Map<String, Any>>()
-                        val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST)
+                        @Suppress("DEPRECATION")
+                        val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DATA)
                         var sel = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
                         var args: Array<String>? = null
                         if (q.isNotEmpty()) {
@@ -142,7 +143,7 @@ class MainActivity : FlutterActivity() {
                         try {
                             contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
                                 while (c.moveToNext() && out.size < 300) {
-                                    out.add(mapOf("id" to c.getLong(0), "title" to (c.getString(1) ?: ""), "artist" to (c.getString(2) ?: "")))
+                                    out.add(mapOf("id" to c.getLong(0), "title" to (c.getString(1) ?: ""), "artist" to (c.getString(2) ?: ""), "path" to (c.getString(3) ?: "")))
                                 }
                             }
                         } catch (e: Exception) {}

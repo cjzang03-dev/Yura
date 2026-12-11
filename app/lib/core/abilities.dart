@@ -10,6 +10,7 @@ import 'device.dart';
 import 'tracker.dart';
 import 'extras.dart';
 import 'settings.dart';
+import 'song_player.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'util.dart';
 import 'world.dart';
@@ -66,7 +67,8 @@ String? playRequest(String t) {
   return q;
 }
 
-/// Plays a matching song saved on the phone. Returns its name, or null.
+/// Plays matching songs saved on the phone, inside Yura (shuffled, one after
+/// another). Returns the first song's name, or null if none was found.
 Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async {
   if (!await phone.songsAllowed(ask: ask)) return null;
   var songs = anySong(q) ? await phone.findSongs('') : await phone.findSongs(q);
@@ -78,9 +80,20 @@ Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async 
     }
   }
   if (songs.isEmpty) return null;
+  if (await songPlayer.play(songs)) return songName(songPlayer.current!);
+  // Couldn't open the files here: the phone's own music player plays one.
   final s = songs[Random().nextInt(songs.length)];
   if (!await phone.playSong(s.id)) return null;
-  return s.artist.isNotEmpty && s.artist != '<unknown>' ? '${s.title} · ${s.artist}' : s.title;
+  return songName(s);
+}
+
+/// Pause / play / next / previous: Yura's own music if it's on, else any app.
+Future<void> musicKey(Device phone, String kind) async {
+  if (songPlayer.active) {
+    await switch (kind) { 'pause' => songPlayer.pause(), 'play' => songPlayer.resume(), 'next' => songPlayer.next(), _ => songPlayer.previous() };
+  } else {
+    await phone.mediaKey(kind);
+  }
 }
 
 List<String> _split(String v) => v.split('|').map((s) => s.trim()).toList();
@@ -403,7 +416,7 @@ final List<Ability> abilities = [
     final q = v.trim();
     ctx.setActivity('music', length: const Duration(minutes: 4)); // headphones on, swaying
     if (q.isEmpty) {
-      await ctx.phone.mediaKey('play');
+      await musicKey(ctx.phone, 'play');
       return Note('🎵 Playing', soft: true);
     }
     final app = ctx.settings.musicApp;
@@ -429,7 +442,7 @@ final List<Ability> abilities = [
   }, raw: true),
   Ability('music control', '[[music control=pause|play|next|previous]]', 'pause, resume, skip or go back a song (any app)', (v, ctx) async {
     if (!['pause', 'play', 'next', 'previous'].contains(v)) return null;
-    await ctx.phone.mediaKey(v);
+    await musicKey(ctx.phone, v);
     if (v == 'pause') ctx.setActivity('', length: Duration.zero);
     if (v != 'pause') ctx.setActivity('music', length: const Duration(minutes: 4));
     return Note(switch (v) { 'pause' => '⏸️ Paused', 'play' => '▶️ Playing', 'next' => '⏭️ Next song', _ => '⏮️ Previous song' }, soft: true);

@@ -190,7 +190,7 @@ class GroqVoice {
     return out;
   }
 
-  Future<Uint8List?> make(Settings s, String text, String mood) async {
+  Future<Uint8List?> make(Settings s, String text, String mood, {String? voice}) async {
     if (s.groqKey.isEmpty || resting || text.trim().isEmpty) return null;
     final pcm = <int>[];
     var rate = 24000;
@@ -201,7 +201,7 @@ class GroqVoice {
             .post(
               Uri.parse('$_groqBase/audio/speech'),
               headers: {'authorization': 'Bearer ${s.groqKey}', 'content-type': 'application/json'},
-              body: jsonEncode({'model': 'canopylabs/orpheus-v1-english', 'voice': s.groqVoice, 'input': '$direction$p', 'response_format': 'wav'}),
+              body: jsonEncode({'model': 'canopylabs/orpheus-v1-english', 'voice': voice ?? s.groqVoice, 'input': '$direction$p', 'response_format': 'wav'}),
             )
             .timeout(const Duration(seconds: 30));
         if (res.statusCode != 200) {

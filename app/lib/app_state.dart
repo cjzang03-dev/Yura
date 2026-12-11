@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/abilities.dart';
+import 'core/song_player.dart';
 import 'core/alarms.dart';
 import 'core/brain.dart';
 import 'core/launcher.dart';
@@ -458,7 +459,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     voice.onWord = () => word.value++;
     voice.onSpeaking = (v) {
       speaking = v || _saying;
+      if (!listening) unawaited(songPlayer.duck(speaking)); // her music goes quiet while she talks
       notifyListeners();
+    };
+    // Her own music: headphones on while it plays.
+    songPlayer.onChange = () {
+      if (songPlayer.playing) {
+        setActivity('music', length: const Duration(minutes: 6));
+      } else if (activity.kind == 'music') {
+        setActivity('', length: Duration.zero);
+      }
     };
     await voice.init();
     unawaited(launcher.installedApps()); // get the app list ready so "open X" is instant
@@ -947,6 +957,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // "Hey Yura": a soft ding, so Hiro knows she's listening now.
     if (chime) await _ding();
     unawaited(phone.duck(true)); // reels and music go quiet while she listens
+    unawaited(songPlayer.duck(true));
     captionOn = false;
     listening = true;
     partial = '';
@@ -972,6 +983,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       );
       hearLevel = 0;
       unawaited(phone.duck(false));
+      unawaited(songPlayer.duck(false));
       unawaited(wakeWords.resume());
       listening = false;
       partial = '';
@@ -988,6 +1000,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);
     unawaited(phone.duck(false));
+    unawaited(songPlayer.duck(false));
     unawaited(wakeWords.resume());
     if (heard.trim().isEmpty && (problem ?? '').contains('network')) {
       // No internet: try the phone's offline speech recognition once.
@@ -1078,11 +1091,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Music controls, instantly (any app that's playing).
     if (isAndroid && !inReels) {
       final mk = RegExp(r'^(?:please )?(pause|stop|resume|play|next|skip|previous|go back)(?: (?:the )?(?:music|song|track|it))?(?: please)?$').firstMatch(t);
-      final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || await phone.musicPlaying();
+      final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || songPlayer.active || await phone.musicPlaying();
       final playSongs = mk != null && mk.group(1) == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t); // "play music" → her songs, below
       if (mk != null && musicWord && !playSongs) {
         final kind = switch (mk.group(1)) { 'pause' || 'stop' => 'pause', 'resume' || 'play' => 'play', 'next' || 'skip' => 'next', _ => 'previous' };
-        await phone.mediaKey(kind);
+        await musicKey(phone, kind);
         return switch (kind) { 'pause' => 'Paused ⏸️', 'play' => 'Playing ▶️', 'next' => 'Next song ⏭️', _ => 'Previous song ⏮️' };
       }
     }

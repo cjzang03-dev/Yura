@@ -1,10 +1,13 @@
 // Settings: brain, voice, personality, memory, contacts, rules, world, PIN.
 
+import 'dart:io' show exit;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../app_state.dart';
 import '../core/abilities.dart' show glowNames;
+import '../core/backup.dart';
 import '../core/brain.dart';
 import '../core/launcher.dart' show isAndroid;
 import '../core/real_voice.dart';
@@ -28,7 +31,40 @@ class _SettingsPageState extends State<SettingsPage> {
   final _rule = TextEditingController();
   final _pin = TextEditingController();
   final _geminiKey = TextEditingController(), _claudeKey = TextEditingController(), _groqKey = TextEditingController();
-  String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '';
+  String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '', _backupMsg = '', _tryMsg = '';
+  bool _trying = false;
+
+  /// The same line in each of her voices, one after another, so Hiro can pick.
+  Future<void> _tryVoices() async {
+    const line = "Hi Hiro! It's me, Yura. Do you like this voice?";
+    final st = s.settings;
+    setState(() => _trying = true);
+    Future<void> show(String t) async {
+      if (mounted) setState(() => _tryMsg = t);
+    }
+    try {
+      if (st.key.isNotEmpty) {
+        await show('▶ Google: ${realVoices[st.realVoiceName] ?? st.realVoiceName}');
+        final wav = await s.realVoice.make(st, line, 'happy');
+        if (wav == null || !await s.voice.playWav(wav)) await show('Google voice is resting right now.');
+      }
+      if (st.groqKey.isNotEmpty) {
+        for (final v in groqVoices.entries) {
+          await show('▶ Groq: ${v.value}');
+          final wav = await s.groqVoice.make(st, line, 'happy', voice: v.key);
+          if (wav == null || !await s.voice.playWav(wav)) {
+            await show('Groq voice is resting${s.groqVoice.lastProblem.contains('terms') ? ': accept its terms in the Groq console first' : ''}.');
+            break;
+          }
+        }
+      }
+      await show('▶ Phone voice');
+      await s.voice.speak(line, voice: st.voice, rate: st.rate, pitch: st.pitch, mood: 'happy');
+      await show('Pick the one you like above. 💙');
+    } finally {
+      if (mounted) setState(() => _trying = false);
+    }
+  }
 
   @override
   void initState() {
@@ -255,6 +291,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.groqVoice = v ?? 'hannah';
                 _save();
               }),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              TextButton.icon(
+                onPressed: _trying ? null : _tryVoices,
+                icon: const Icon(Icons.record_voice_over_outlined, size: 18),
+                label: const Text('Hear all her voices'),
+              ),
+              if (_tryMsg.isNotEmpty) Text(_tryMsg, style: const TextStyle(fontSize: 13)),
+            ]),
             Row(
               children: [
                 Expanded(child: Text('Talking speed ${st.rate.toStringAsFixed(1)}')),
@@ -728,6 +772,41 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: const Text('Copy list'),
                 ),
             ], summary: 'Roast ${st.roast} · ${st.rules.length} rules · ${st.wishlist.length} wishes'),
+            _section('📦 Backup for a new phone', [
+              _note('Saves your chats, reminders, money, habits, memories, places and settings in one file. '
+                  'On the new phone: install Yura, tap Restore and pick that file. Your keys and PIN are never in it (paste the keys again on the new phone).'),
+              Wrap(spacing: 8, children: [
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      final d = DateTime.now();
+                      final name = 'yura-backup-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.json';
+                      final saved = await FilePicker.saveFile(fileName: name, bytes: await backupBytes(), mimeType: 'application/json', dialogTitle: 'Save Yura backup');
+                      setState(() => _backupMsg = saved == null ? '' : '✓ Backup saved ($name). Keep it somewhere safe, like Google Drive.');
+                    } catch (e) {
+                      setState(() => _backupMsg = "Couldn't save the backup: $e");
+                    }
+                  },
+                  child: const Text('Make a backup'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      final f = await FilePicker.pickFile(dialogTitle: 'Pick your Yura backup');
+                      if (f == null) return;
+                      final n = await restoreBackup(await f.readAsBytes());
+                      setState(() => _backupMsg = n == null ? "That file isn't a Yura backup." : '✓ Restored! Yura closes in 3 seconds. Open her again to see everything.');
+                      // Close, so nothing still open here writes over what was restored.
+                      if (n != null && isAndroid) Future.delayed(const Duration(seconds: 3), () => exit(0));
+                    } catch (e) {
+                      setState(() => _backupMsg = "Couldn't restore: $e");
+                    }
+                  },
+                  child: const Text('Restore'),
+                ),
+              ]),
+              if (_backupMsg.isNotEmpty) _note(_backupMsg),
+            ], summary: 'Move everything to a new phone'),
             _section('📚 What she knows', [
               _note('She saves lasting things you tell her. You can also say "forget that".'),
               if (s.life.memories.isEmpty) _note('Nothing yet. Tell Yura about yourself!'),
