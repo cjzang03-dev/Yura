@@ -254,6 +254,9 @@ void main() {
     expect(yuraPics[at(eve)]!.id, startsWith('hoodie_'));
     expect([at(eve, l: true), at(eve, th: true), at(eve, sp: true, desk: true), at(eve, l: true, desk: true)], ['hoodie_listen', 'hoodie_think', 'hoodie_talk', 'hoodie_listen']);
     expect(at(sat), startsWith('hoodie_'));
+    expect(at(eve, a: Activity()
+      ..kind = 'music'
+      ..until = DateTime.now().add(const Duration(minutes: 5))), 'hoodie_music'); // headphones in her hoodie
     expect(at(DateTime(2026, 12, 8, 19, 30)), startsWith('cook_')); // apron in the kitchen
     expect(at(eve, mode: 'business'), 'work_typing'); // working: sweater at her desk
     expect(at(DateTime(2026, 12, 8, 11), l: true), 'home_listen'); // work time: sweater

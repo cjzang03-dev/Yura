@@ -49,6 +49,8 @@ const yuraPics = <String, YuraPic>{
   'hoodie_think': YuraPic('hoodie_think', 700, 1877, 'home'),
   'hoodie_tea': YuraPic('hoodie_tea', 700, 1865, 'home'),
   'hoodie_read': YuraPic('hoodie_read', 700, 1902, 'home'),
+  'hoodie_phone': YuraPic('hoodie_phone', 587, 1330, 'home'),
+  'hoodie_music': YuraPic('hoodie_music', 584, 1330, 'home'),
   'work_tired': YuraPic('work_tired', 941, 1671, 'work', ownLight: true),
   'work_cheer': YuraPic('work_cheer', 941, 1672, 'work'),
   'night_sleeping': YuraPic('night_sleeping', 652, 1199, 'night', ownLight: true),
