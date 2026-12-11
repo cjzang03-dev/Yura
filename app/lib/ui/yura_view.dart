@@ -15,6 +15,8 @@ import 'package:video_player/video_player.dart';
 import '../app_state.dart';
 import '../core/room_light.dart';
 import '../core/scenes.dart';
+import '../core/occasions.dart';
+import 'festive.dart';
 import 'scene.dart';
 
 class YuraView extends StatefulWidget {
@@ -213,6 +215,12 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
     final weather = s.weatherKind;
     final rl = roomLight(when, weather: weather, season: s.season, ownLight: p.ownLight, lightsOff: s.sleeping);
     final hasWindows = yuraWindows.containsKey(id);
+    final fest = s.testFestive.isNotEmpty
+        ? (kind: s.testFestive, name: '')
+        : s.settings.festive && !s.sleeping
+        ? festiveOn(when, birthday: s.settings.birthday)
+        : null;
+    final bang = fest != null && (fireworksAt(when) || s.testFestive == 'newyear');
     return LayoutBuilder(builder: (context, box) {
       final size = Size(box.maxWidth, box.maxHeight);
       return Stack(fit: StackFit.expand, children: [
@@ -243,6 +251,17 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
             kind: weather,
             season: s.season,
             night: rl.night > 0.5,
+            windows: _windowsOnScreen(id, p, size),
+            light: s.settings.fx == 'light',
+            size: size,
+          ),
+        // Special days: snow, kites or fireworks outside her window
+        if (fest != null && hasWindows && (bang || fest.kind == 'christmas' || fest.kind == 'dashain'))
+          FestiveFx(
+            key: ValueKey('fo$id${fest.kind}$bang${size.width.round()}x${size.height.round()}'),
+            kind: fest.kind,
+            outside: true,
+            fireworks: bang,
             windows: _windowsOnScreen(id, p, size),
             light: s.settings.fx == 'light',
             size: size,
@@ -332,6 +351,15 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
                 child: _tinted(VideoPlayer(clip), rl.person),
               ),
             ),
+          ),
+        // Special days: lights, flags, confetti, balloons in front
+        if (fest != null)
+          FestiveFx(
+            key: ValueKey('ff${fest.kind}${size.width.round()}x${size.height.round()}'),
+            kind: fest.kind,
+            outside: false,
+            light: s.settings.fx == 'light',
+            size: size,
           ),
         // A little darker at the very top and bottom, like a photo.
         const IgnorePointer(

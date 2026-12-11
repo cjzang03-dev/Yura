@@ -195,7 +195,8 @@ Then the reply text on the next line. Control and action lines are hidden from H
   final tasks = numbered(life.tasks.map((t) => '[${t.done ? 'done' : 'open'}] ${t.text} (${t.date}${t.time.isNotEmpty ? ' ${t.time}' : ''})'), '(empty)');
   final reminders = numbered(life.reminders.map((r) => '${niceWhen(r.at)}: ${r.text}'), '(none)');
 
-  final special = occasionOn(now);
+  final fest = festiveOn(now, birthday: settings.birthday);
+  final special = occasionOn(now) ?? (fest != null && fest.name.isNotEmpty ? fest.name : null);
   final kira = wearsKira(settings.outfit, now);
   final ex = extras;
   final notesText = ex == null || ex.notes.isEmpty
@@ -206,7 +207,7 @@ Then the reply text on the next line. Control and action lines are hidden from H
   final placeRem = ex == null || ex.placeReminders.isEmpty ? '' : '\n- Waiting place reminders: ${ex.placeReminders.map((r) => '${r.place}: ${r.text}').join('; ')}';
   final context = '''RIGHT NOW
 - Time: ${DateFormat('EEEE, MMMM d, h:mm a').format(now)}. Today is ${dayKey(now)}, ${timeKey(now)} (24h). It is ${scene.time == 'day' ? 'daytime' : 'night'}, season: ${scene.season}.
-${location.isNotEmpty ? '- Hiro is in: $location (from his phone\'s location). Use it for "near me", local time and weather.\n' : ''}${special != null ? '- Today is a special day in Bhutan: $special.\n' : ''}- You are wearing ${kira ? 'your kira (Bhutanese national dress)' : outfit.isNotEmpty ? outfit : 'your cream sweater and navy skirt'}. Your look: long dark-blue hair with a side braid, a blue lotus hair clip, silver knot earrings.
+${location.isNotEmpty ? '- Hiro is in: $location (from his phone\'s location). Use it for "near me", local time and weather.\n' : ''}${special != null ? '- Today is a special day: $special. Your room is decorated for it; wish Hiro naturally once.\n' : ''}- You are wearing ${kira ? 'your kira (Bhutanese national dress)' : outfit.isNotEmpty ? outfit : 'your cream sweater and navy skirt'}. Your look: long dark-blue hair with a side braid, a blue lotus hair clip, silver knot earrings.
 ${battery.isNotEmpty ? '- Phone battery: $battery.\n' : ''}- Hiro's saved places: $placesText$placeRem
 - Weather: ${w.description}${w.temp != null ? ', ${w.temp}°C' : ''} in ${w.city}. You can mention it naturally when it fits (e.g. rain → umbrella), not every message.
 - MODES (current: $mode)

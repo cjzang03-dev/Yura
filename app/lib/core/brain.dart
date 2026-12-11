@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'real_voice.dart' show pcmToWav;
+import 'occasions.dart' show parseFestivalDates;
 import 'settings.dart';
 
 part 'groq.dart';
@@ -94,6 +95,18 @@ Future<String> think({
     }
   }
   throw first ?? BrainError('nokey');
+}
+
+/// Bhutan's festival dates move every year: she looks up a year's dates on the web.
+Future<Map<String, String>> lookUpFestivals(Settings settings, int year) async {
+  final ask = 'Search the web for the official Bhutan public holiday dates in $year for: Losar, Thimphu Tshechu, '
+      'Blessed Rainy Day, Dashain. Reply ONLY with one line per day, like "$year-02-07 | Losar". No other text.';
+  final reply = await think(
+    settings: settings,
+    system: (stable: 'You look up dates on the web and answer only in the requested format.', context: ''),
+    history: [(role: 'hiro', text: ask)],
+  );
+  return parseFestivalDates(reply, year);
 }
 
 /* ---------------- Gemini (free) ---------------- */

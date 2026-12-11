@@ -148,6 +148,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   List<String> _models = [];
 
+  static String _niceBirthday(String md) {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    final p = md.split('-');
+    return '${int.parse(p[1])} ${months[int.parse(p[0]) - 1]}';
+  }
+
   Future<void> _save() async {
     await s.saveSettings();
     setState(() {});
@@ -466,6 +472,31 @@ class _SettingsPageState extends State<SettingsPage> {
               st.outfit = v ?? 'auto';
               _save();
             }),
+            _switch('🎄 Decorate her room on special days', st.festive, (v) {
+              st.festive = v;
+              _save();
+            }, sub: 'Christmas lights, New Year fireworks, Losar prayer flags, National Day flags, birthday balloons…'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('🎂 Your birthday'),
+              subtitle: Text(st.birthday.isEmpty ? 'Not set: she celebrates you with balloons that day' : _niceBirthday(st.birthday)),
+              trailing: const Icon(Icons.edit_calendar_outlined),
+              onTap: () async {
+                final now = DateTime.now();
+                final parts = st.birthday.split('-');
+                final initial = parts.length == 2 ? DateTime(2000, int.parse(parts[0]), int.parse(parts[1])) : DateTime(2000, now.month, now.day);
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: initial,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2000, 12, 31),
+                  helpText: 'Your birthday (day and month)',
+                );
+                if (d == null) return;
+                st.birthday = '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+                await _save();
+              },
+            ),
           ]),
           // ---------------- 2. Brain & keys ----------------
           _card('🧠 BRAIN & KEYS', [
@@ -991,6 +1022,15 @@ class _SettingsPageState extends State<SettingsPage> {
                 s.testTime = v ?? '';
                 _save();
               }),
+              _dropdown(
+                'Special day',
+                s.testFestive,
+                const {'': 'Live', 'christmas': 'Christmas', 'newyear': 'New Year', 'bhutan': 'National Day', 'losar': 'Losar', 'tshechu': 'Tshechu', 'dashain': 'Dashain', 'birthday': 'Birthday'},
+                (v) {
+                  s.testFestive = v ?? '';
+                  _save();
+                },
+              ),
             ], summary: "${st.followLocation ? 'Follows your location' : (st.city.isEmpty ? 'Thimphu' : st.city)} · effects ${st.fx}"),
           ],
           const SizedBox(height: 20),

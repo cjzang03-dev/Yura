@@ -144,7 +144,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   // Test overrides (Settings → Test weather, season and time)
-  String testWeather = '', testSeason = '', testTime = '';
+  String testWeather = '', testSeason = '', testTime = '', testFestive = '';
   int _holdPlaceUntil = 0;
   int _lastActive = DateTime.now().millisecondsSinceEpoch, _sessionStart = DateTime.now().millisecondsSinceEpoch;
   final List<Timer> _timers = [];
@@ -291,6 +291,29 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (DateTime.now().difference(since) < welcomeAfter) return;
     setActivity('welcome', length: const Duration(seconds: 3));
     Future.delayed(const Duration(milliseconds: 3200), notifyListeners);
+  }
+
+  /// Losar, Tshechu and Dashain move every year: she looks up this year's
+  /// (and, from November, next year's) dates on the web once, and keeps them.
+  Future<void> _learnFestivals() async {
+    try {
+      final saved = jsonDecode(await Store.getString('festivals') ?? '{}') as Map<String, dynamic>;
+      learnedDays.addAll(saved.map((k, v) => MapEntry(k, '$v')));
+      if (!settings.hasBrain) return;
+      final now = DateTime.now();
+      final tried = int.tryParse(await Store.getString('festivalsTried') ?? '') ?? 0;
+      if (now.millisecondsSinceEpoch - tried < 7 * 24 * 3600 * 1000) return; // at most once a week
+      for (final year in [now.year, if (now.month >= 11) now.year + 1]) {
+        if (learnedDays.keys.any((k) => k.startsWith('$year-') && learnedDays[k]!.startsWith('Losar'))) continue;
+        await Store.setString('festivalsTried', '${now.millisecondsSinceEpoch}');
+        final found = await lookUpFestivals(settings, year);
+        if (found.isEmpty) continue;
+        learnedDays.addAll(found);
+        await Store.setString('festivals', jsonEncode(learnedDays));
+      }
+    } catch (_) {
+      // No internet or brain resting: she tries again next week.
+    }
   }
 
   /// Her little tsundere side in quick replies: now and then a jab instead of the plain line.
@@ -509,6 +532,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     _welcomeBack();
     notifyListeners();
     unawaited(refreshWeather());
+    unawaited(_learnFestivals());
     _timers
       ..add(Timer.periodic(const Duration(seconds: 5), (_) => _checkReminders()))
       ..add(Timer.periodic(const Duration(minutes: 5), (_) => _routine()))

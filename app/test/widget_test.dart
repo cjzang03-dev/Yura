@@ -207,6 +207,40 @@ void main() {
     expect(yuraPics.values.where((p) => p.mouth).map((p) => p.id), ['cook_talk']);
   });
 
+  test('special days decorate her room', () {
+    expect(festiveOn(DateTime(2026, 12, 25))?.kind, 'christmas');
+    expect(festiveOn(DateTime(2026, 12, 17))?.kind, 'bhutan');
+    expect(festiveOn(DateTime(2026, 12, 31))?.kind, 'newyear');
+    expect(festiveOn(DateTime(2027, 1, 1))?.name, contains("Yura's own birthday"));
+    expect(festiveOn(DateTime(2027, 2, 7))?.kind, 'losar');
+    expect(wearsKira('auto', DateTime(2027, 2, 7)), isTrue); // kira for Losar
+    expect(wearsKira('auto', DateTime(2026, 12, 25)), isFalse); // not for Christmas
+    expect(festiveOn(DateTime(2027, 10, 10))?.kind, 'dashain');
+    expect(festiveOn(DateTime(2027, 6, 5), birthday: '06-05')?.name, "Hiro's birthday");
+    expect(festiveOn(DateTime(2027, 6, 6), birthday: '06-05'), isNull);
+    expect(fireworksAt(DateTime(2026, 12, 31, 23, 59)), isTrue);
+    expect(fireworksAt(DateTime(2027, 1, 1, 0, 30)), isTrue);
+    expect(fireworksAt(DateTime(2026, 12, 31, 12)), isFalse);
+  });
+
+  test('festival dates she looked up are read and used', () {
+    const reply = '2028-01-27 | Losar\n2028-01-28 | Losar holiday\n**2028-09-28 | Thimphu Tshechu**\n2028-09-30 | Blessed Rainy Day\n2028-10-28 | Dashain\n2027-02-07 | Losar\n2028-12-17 | National Day';
+    final got = parseFestivalDates(reply, 2028);
+    expect(got, {
+      '2028-01-27': 'Losar (New Year)',
+      '2028-01-28': 'Losar (New Year)',
+      '2028-09-28': 'Thimphu Tshechu',
+      '2028-09-30': 'Blessed Rainy Day',
+      '2028-10-28': 'Dashain',
+    });
+    learnedDays.addAll(got);
+    expect(festiveOn(DateTime(2028, 1, 27))?.kind, 'losar');
+    expect(wearsKira('auto', DateTime(2028, 1, 27)), isTrue);
+    expect(festiveOn(DateTime(2028, 10, 28))?.kind, 'dashain');
+    expect(wearsKira('auto', DateTime(2028, 10, 28)), isFalse);
+    learnedDays.clear();
+  });
+
   test('bedtime is 10:30 pm to 7 am', () {
     expect(bedtimeAt(DateTime(2026, 12, 8, 22, 29)), isFalse);
     expect(bedtimeAt(DateTime(2026, 12, 8, 22, 30)), isTrue);
