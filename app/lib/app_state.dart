@@ -289,8 +289,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final h = DateTime.now().hour;
     if (since == null || sleeping || pajamas || h < 7 || h >= 22) return;
     if (DateTime.now().difference(since) < welcomeAfter) return;
-    setActivity('welcome', length: const Duration(seconds: 7));
-    Future.delayed(const Duration(seconds: 8), notifyListeners);
+    setActivity('welcome', length: const Duration(seconds: 3));
+    Future.delayed(const Duration(milliseconds: 3200), notifyListeners);
   }
 
   /// Her little tsundere side in quick replies: now and then a jab instead of the plain line.
