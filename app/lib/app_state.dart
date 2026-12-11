@@ -287,7 +287,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final since = _awaySince;
     _awaySince = null;
     final h = DateTime.now().hour;
-    if (since == null || sleeping || pajamas || h < 7 || h >= 22) return;
+    if (since == null || sleeping || pajamas || h < 7 || bedtimeAt(DateTime.now())) return;
     if (DateTime.now().difference(since) < welcomeAfter) return;
     setActivity('welcome', length: const Duration(seconds: 3));
     Future.delayed(const Duration(milliseconds: 3200), notifyListeners);
@@ -585,12 +585,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   bool _justWoke = false;
   static final sleepWords = RegExp(r"good ?night|\brest now\b|go to (sleep|bed)|sleep now|time to sleep|nighty? ?night", caseSensitive: false);
 
-  static bool _bedtime(int hour) => hour >= 22 || hour < 7;
+  static bool _bedtime() => bedtimeAt(DateTime.now());
 
   /// Opening Yura late at night: she's already asleep in bed (unless he just talked to her).
   void _asleepIfLate({bool fresh = false}) {
     final quiet = DateTime.now().millisecondsSinceEpoch - _lastActive > 5 * 60 * 1000;
-    if (!sleeping && !pajamas && _bedtime(DateTime.now().hour) && (fresh || quiet) && !busy && !listening && !speaking) goToSleep();
+    if (!sleeping && !pajamas && _bedtime() && (fresh || quiet) && !busy && !listening && !speaking) goToSleep();
   }
 
   void goToSleep() {
@@ -1334,7 +1334,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final now = DateTime.now().millisecondsSinceEpoch;
     final hour = DateTime.now().hour;
     // Bedtime: late at night, after a few quiet minutes, she goes to bed by herself.
-    if (!sleeping && !pajamas && _bedtime(hour) && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
+    if (!sleeping && !pajamas && _bedtime() && !busy && !speaking && !listening && now - _lastActive > 5 * 60 * 1000) goToSleep();
     // Morning: she gets up by herself.
     if ((sleeping || pajamas) && hour == 7) {
       sleeping = false;
@@ -1342,7 +1342,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       notifyListeners();
     }
     // Woken in the daytime: after a while she gets dressed.
-    if (pajamas && !sleeping && !_bedtime(hour) && now - _pajamasSince > 30 * 60 * 1000) {
+    if (pajamas && !sleeping && !_bedtime() && now - _pajamasSince > 30 * 60 * 1000) {
       pajamas = false;
       notifyListeners();
     }

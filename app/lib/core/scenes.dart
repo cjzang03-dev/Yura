@@ -62,13 +62,16 @@ class Activity {
   bool get on => kind.isNotEmpty && DateTime.now().isBefore(until);
 }
 
+/// Her bedtime: 10:30 pm to 7 am.
+bool bedtimeAt(DateTime t) => t.hour * 60 + t.minute >= 22 * 60 + 30 || t.hour < 7;
+
 bool _dark(DateTime now) => now.hour >= 18 || now.hour < 6;
 
 /// Her normal day when nothing special is happening.
 String dayScene(DateTime now) {
   final h = now.hour, half = (now.minute ~/ 30) + h * 2;
   final weekend = now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
-  if (h >= 22 || h < 7) return 'work_tired'; // up late (asleep is handled separately)
+  if (bedtimeAt(now)) return 'work_tired'; // up late (asleep is handled separately)
   if (h < 9) return 'home_tea'; // morning tea
   if (h < 12) {
     if (weekend) return const ['home_reading', 'home_tea', 'home_phone'][half % 3];
@@ -170,7 +173,7 @@ bool darkFor(String theme, DateTime now) => theme == 'dark' || (theme != 'light'
 /// Which outfit set tiny Yura wears: kira, night (pajamas), or the season.
 String tinyOutfit({required DateTime now, required bool kira, required String season}) {
   if (kira) return 'kira';
-  if (now.hour >= 22 || now.hour < 7) return 'night';
+  if (bedtimeAt(now)) return 'night';
   return season;
 }
 

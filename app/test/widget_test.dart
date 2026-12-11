@@ -207,6 +207,13 @@ void main() {
     expect(yuraPics.values.where((p) => p.mouth).map((p) => p.id), ['cook_talk']);
   });
 
+  test('bedtime is 10:30 pm to 7 am', () {
+    expect(bedtimeAt(DateTime(2026, 12, 8, 22, 29)), isFalse);
+    expect(bedtimeAt(DateTime(2026, 12, 8, 22, 30)), isTrue);
+    expect(bedtimeAt(DateTime(2026, 12, 9, 6, 59)), isTrue);
+    expect(bedtimeAt(DateTime(2026, 12, 9, 7)), isFalse);
+  });
+
   test('goodnight words put her to sleep', () {
     for (final t in ['Goodnight Yura', 'good night', 'Yura, rest now', 'go to sleep', 'time to sleep']) {
       expect(YuraState.sleepWords.hasMatch(t), isTrue, reason: t);

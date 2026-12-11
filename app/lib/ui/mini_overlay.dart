@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import '../core/scenes.dart' show bedtimeAt;
 
 const _w = 96.0, _h = 140.0; // her window when quiet
 const _bw = 230.0, _bh = 210.0; // window while a speech bubble shows
@@ -41,7 +42,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
 
   static String _seasonNow() {
     final now = DateTime.now();
-    if (now.hour >= 22 || now.hour < 7) return 'night';
+    if (bedtimeAt(now)) return 'night';
     final m = now.month;
     return m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter';
   }
