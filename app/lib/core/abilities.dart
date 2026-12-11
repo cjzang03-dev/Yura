@@ -2,7 +2,6 @@
 // automatically, and `run` carries it out when her reply contains that line.
 // To give Yura a new ability, add an entry here.
 import 'dart:async';
-import 'dart:math';
 import 'launcher.dart';
 import 'life.dart';
 import 'real_voice.dart';
@@ -84,22 +83,19 @@ String? _playOne(String t) {
   return q;
 }
 
-/// Plays matching songs saved on the phone, inside Yura (shuffled, one after
-/// another). Returns the first song's name, or null if none was found.
+/// Plays the song (or singer) he named from the songs saved on his phone,
+/// inside Yura, then keeps going with his other songs. "music" = all of them,
+/// shuffled. Returns the first song's name, or null if it isn't on his phone.
 Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async {
   if (!await phone.songsAllowed(ask: ask)) return null;
-  var songs = anySong(q) ? await phone.findSongs('') : await phone.findSongs(q);
-  if (songs.isEmpty && !anySong(q)) {
-    // "play perfect by ed sheeran" → try the parts.
-    for (final part in q.split(RegExp(r'\s+by\s+|\s*-\s*|,'))) {
-      if (part.trim().length >= 3) songs = await phone.findSongs(part.trim());
-      if (songs.isNotEmpty) break;
-    }
-  }
-  if (songs.isEmpty) return null;
-  if (await songPlayer.play(songs)) return songName(songPlayer.current!);
-  // Couldn't open the files here: the phone's own music player plays one.
-  final s = songs[Random().nextInt(songs.length)];
+  final all = await phone.findSongs('');
+  if (all.isEmpty) return null;
+  final picked = anySong(q) ? all : matchSongs(all, q);
+  if (picked.isEmpty) return null;
+  final ok = anySong(q) ? await songPlayer.play(all) : await songPlayer.play(picked, shuffle: false, then: all);
+  if (ok) return songName(songPlayer.current!);
+  // Couldn't open the files here: the phone's own music player plays it.
+  final s = picked.first;
   if (!await phone.playSong(s.id)) return null;
   return songName(s);
 }
@@ -446,8 +442,8 @@ final List<Ability> abilities = [
       if (local != null) return Note('🎵 Playing: $local', soft: true);
       final yt = 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}';
       return anySong(q)
-          ? Note("🎵 I couldn't find any songs saved on your phone.")
-          : Note("🎵 I couldn't find \"$q\" in the songs on your phone.", url: yt, buttonLabel: '▶ YouTube: $q', soft: true);
+          ? Note("🎵 There are no songs saved on your phone yet.")
+          : Note('🎵 "$q" isn\'t in your songs.', url: yt, buttonLabel: '▶ YouTube: $q', soft: true);
     }
     if (app != 'youtube') {
       final pkg = switch (app) { 'spotify' => 'com.spotify.music', 'ytmusic' => 'com.google.android.apps.youtube.music', _ => '' };

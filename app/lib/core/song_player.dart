@@ -35,8 +35,12 @@ class SongPlayer {
   }
 
   /// Plays these songs (shuffled). False if none of them could be opened.
-  Future<bool> play(List<Song> songs) async {
-    final list = songs.where((s) => s.path.isNotEmpty).toList()..shuffle(Random());
+  /// [then]: more songs to keep playing after these (shuffled).
+  Future<bool> play(List<Song> songs, {bool shuffle = true, List<Song> then = const []}) async {
+    final list = songs.where((s) => s.path.isNotEmpty).toList();
+    if (shuffle) list.shuffle(Random());
+    final more = then.where((s) => s.path.isNotEmpty && !list.any((x) => x.id == s.id)).toList()..shuffle(Random());
+    list.addAll(more);
     if (list.isEmpty) return false;
     _queue = list.take(200).toList();
     _i = 0;
@@ -120,3 +124,62 @@ class SongPlayer {
 
 /// The one music player.
 final songPlayer = SongPlayer();
+
+/// Words that don't name a song ("play THE song perfect BY ed sheeran").
+const _filler = {'the', 'a', 'an', 'song', 'songs', 'music', 'track', 'by', 'from', 'of', 'please', 'me', 'my', 'called', 'named', 'some'};
+
+String _plain(String s) => s
+    .toLowerCase()
+    .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ') // "(Official Audio)"
+    .replaceAll(RegExp(r'\.(mp3|m4a|wav|ogg|flac|aac)$'), '')
+    .replaceAll(RegExp(r'[^a-z0-9ༀ-࿿]+'), ' ')
+    .trim();
+
+bool _close(String a, String b) {
+  if (a == b || b.startsWith(a)) return true;
+  if (a.length < 5 || (a.length - b.length).abs() > 1) return false;
+  // One letter wrong, missing or extra.
+  var i = 0, j = 0, diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] == b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++diff > 1) return false;
+    if (a.length > b.length) {
+      i++;
+    } else if (b.length > a.length) {
+      j++;
+    } else {
+      i++;
+      j++;
+    }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+
+/// Songs that match what he asked for, best first: the song's name first,
+/// then the singer's songs. Empty when it isn't on his phone.
+List<Song> matchSongs(List<Song> all, String query) {
+  final words = _plain(query).split(' ').where((w) => w.isNotEmpty && !_filler.contains(w)).toList();
+  if (words.isEmpty) return [];
+  final scored = <(Song, int)>[];
+  for (final s in all) {
+    final title = _plain(s.title).split(' ');
+    final artist = _plain(s.artist).split(' ');
+    var inTitle = 0, inArtist = 0;
+    for (final w in words) {
+      if (title.any((t) => _close(w, t))) {
+        inTitle++;
+      } else if (artist.any((t) => _close(w, t))) {
+        inArtist++;
+      }
+    }
+    if (inTitle + inArtist < words.length) continue; // every word must be there
+    final exact = _plain(s.title) == words.join(' ') ? 100 : 0;
+    scored.add((s, exact + inTitle * 10 + inArtist));
+  }
+  scored.sort((a, b) => b.$2.compareTo(a.$2));
+  return [for (final x in scored) x.$1];
+}

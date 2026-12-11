@@ -142,7 +142,7 @@ class MainActivity : FlutterActivity() {
                         }
                         try {
                             contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
-                                while (c.moveToNext() && out.size < 300) {
+                                while (c.moveToNext() && out.size < 4000) {
                                     out.add(mapOf("id" to c.getLong(0), "title" to (c.getString(1) ?: ""), "artist" to (c.getString(2) ?: ""), "path" to (c.getString(3) ?: "")))
                                 }
                             }

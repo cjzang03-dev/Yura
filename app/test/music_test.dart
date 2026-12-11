@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/abilities.dart';
+import 'package:yura/core/song_player.dart';
 
 void main() {
   test('play requests go straight to music, without the brain', () {
@@ -22,5 +23,24 @@ void main() {
     expect(playRequest('play it'), isNull);
     expect(playRequest('what should i play'), isNull);
     expect(playRequest('i like to play football'), isNull);
+  });
+
+  test('she finds the song he names, even written a bit differently', () {
+    Song s(int id, String t, String a) => (id: id, title: t, artist: a, path: '/m/$id.mp3');
+    final all = [
+      s(1, 'Perfect (Official Audio)', 'Ed Sheeran'),
+      s(2, 'Shape of You', 'Ed Sheeran'),
+      s(3, 'Yellow', 'Coldplay'),
+      s(4, 'Viva La Vida', 'Coldplay'),
+      s(5, 'Perfect Strangers', 'Jonas Blue'),
+      s(6, 'kuzuzangpo_la_remix', '<unknown>'),
+    ];
+    expect(matchSongs(all, 'perfect').first.id, 1);
+    expect(matchSongs(all, 'perfect by ed sheeran').map((x) => x.id), [1]);
+    expect(matchSongs(all, 'the song yellow').first.id, 3);
+    expect(matchSongs(all, 'viva la vidda').first.id, 4); // a small spelling slip
+    expect(matchSongs(all, 'coldplay').map((x) => x.id).toSet(), {3, 4}); // the singer's songs
+    expect(matchSongs(all, 'kuzuzangpo la').first.id, 6);
+    expect(matchSongs(all, 'despacito'), isEmpty); // not in his songs
   });
 }

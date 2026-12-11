@@ -1119,6 +1119,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         if (n.text.isNotEmpty) chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
         if (n.url != null && !n.soft) unawaited(launcher.openUrl(n.url!));
         final name = anySong(song) ? 'some music' : song;
+        if (n.text.contains("isn't in your songs")) return 'Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.';
+        if (n.text.contains('no songs saved')) return "Hmm, I can't find any songs saved on your phone, Hiro.";
         if (!n.text.startsWith('🎵 Playing')) return n.url != null && !n.soft ? "I'll find $name on YouTube for you 🎵" : '';
         return 'Playing $name 🎵';
       }
