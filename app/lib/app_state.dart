@@ -250,6 +250,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (inBackground) return;
       inBackground = true;
       _awaySince = DateTime.now();
+      unawaited(Store.setString('awaySince', '${_awaySince!.millisecondsSinceEpoch}')); // also for the next time the app opens
       _startAppWatch();
       if (!tinyHidden) unawaited(_showMini());
     } else if (state == AppLifecycleState.resumed) {
@@ -271,13 +272,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   DateTime? _awaySince;
 
-  /// Back after a while (20+ minutes, daytime): she waves at the door for a moment.
+  /// Back after a while (opening the app, or returning to it after 10+
+  /// minutes, while she's awake): she waves at the door for a moment, then goes
+  /// back to what she was doing.
+  static const welcomeAfter = Duration(minutes: 10);
   void _welcomeBack() {
     final since = _awaySince;
     _awaySince = null;
     final h = DateTime.now().hour;
-    if (since == null || sleeping || pajamas || h < 7 || h >= 22 || activity.on) return;
-    if (DateTime.now().difference(since) < const Duration(minutes: 20)) return;
+    if (since == null || sleeping || pajamas || h < 7 || h >= 22) return;
+    if (DateTime.now().difference(since) < welcomeAfter) return;
     setActivity('welcome', length: const Duration(seconds: 7));
     Future.delayed(const Duration(seconds: 8), notifyListeners);
   }
@@ -464,6 +468,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await alarms.schedule(r);
     }
     loaded = true;
+    // Opening the app after a while: she waves at the door.
+    final away = int.tryParse(await Store.getString('awaySince') ?? '');
+    if (away != null) _awaySince = DateTime.fromMillisecondsSinceEpoch(away);
+    _welcomeBack();
     notifyListeners();
     unawaited(refreshWeather());
     _timers
