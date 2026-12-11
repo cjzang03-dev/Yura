@@ -17,6 +17,7 @@ import '../core/room_light.dart';
 import '../core/scenes.dart';
 import '../core/occasions.dart';
 import 'festive.dart';
+import 'window_view.dart';
 import 'scene.dart';
 
 class YuraView extends StatefulWidget {
@@ -172,10 +173,6 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
   // colour: a pale sheet over her whole room).
   Widget _tinted(Widget child, Color c) => c == const Color(0xFFFFFFFF) ? child : ColorFiltered(colorFilter: ColorFilter.mode(c, BlendMode.modulate), child: child);
 
-  /// The window shapes of picture [id], filled with one colour.
-  Widget _windowGlass(String id, Color c) =>
-      Positioned.fill(child: Image.asset('assets/yura/win_$id.png', fit: BoxFit.fill, color: c, colorBlendMode: BlendMode.srcIn, gaplessPlayback: true));
-
   /// The windows of picture [p] on the screen (placed like every layer).
   static List<Rect> _windowsOnScreen(String id, YuraPic p, Size size) {
     final k = max(size.width / p.w, size.height / p.h);
@@ -235,11 +232,8 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
               p,
               Stack(children: [
                 Positioned.fill(child: _tinted(Image.asset(p.asset, fit: BoxFit.fill, gaplessPlayback: true), rl.room)),
-                if (hasWindows) ...[
-                  if (!p.ownLight && rl.night > 0.02) _windowGlass(id, const Color(0xFF0A1433).withValues(alpha: 0.82 * rl.night)),
-                  if (rl.golden > 0.02) _windowGlass(id, const Color(0xFFFF9A5A).withValues(alpha: 0.4 * rl.golden)),
-                  if (rl.grey > 0.02) _windowGlass(id, const Color(0xFF7D8799).withValues(alpha: 0.5 * rl.grey)),
-                ],
+                // The same view outside every window: time, weather and season.
+                if (hasWindows) Positioned.fill(child: WindowView(id: id, light: rl, weather: weather, season: s.season)),
               ]),
             ),
           ),

@@ -49,14 +49,14 @@ RoomLight roomLight(DateTime now, {String weather = 'clear', String season = 'sp
     return RoomLight(room: c, person: const Color(0xFFFFFFFF), night: night, golden: 0, grey: cloud * day, lamp: 0, sun: 0);
   }
   // Brightness: night is dim (her lamp is on), a grey day is a bit dull.
-  final bright = (0.42 + 0.58 * day * (1 - 0.35 * cloud)) * (lightsOff ? 0.85 : 1);
+  final bright = (0.42 + 0.58 * day * (1 - 0.6 * cloud)) * (lightsOff ? 0.85 : 1);
   var tint = const Color(0xFFFFFFFF);
   tint = _mix(tint, const {'winter': Color(0xFFE6EEFF), 'summer': Color(0xFFFFF6E6), 'autumn': Color(0xFFFFEEDA), 'spring': Color(0xFFFFF4F6)}[season] ?? tint, 0.6);
   tint = _mix(tint, const Color(0xFFFFC898), golden * 0.75); // sunrise / sunset
-  tint = _mix(tint, const Color(0xFFB9C3DC), cloud * 0.45 * day); // grey sky light
+  tint = _mix(tint, const Color(0xFFB9C3DC), cloud * 0.65 * day); // grey sky light
   tint = _mix(tint, const Color(0xFF8C9BD0), night * 0.8); // blue night
   final room = _scale(tint, bright);
-  final person = _mix(room, const Color(0xFFFFF4EA), 0.55 + 0.2 * lamp * night);
+  final person = _mix(room, const Color(0xFFFFF4EA), 0.4 + 0.25 * lamp * night);
   return RoomLight(
     room: room,
     person: person,
