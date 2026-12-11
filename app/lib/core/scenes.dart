@@ -94,6 +94,7 @@ String chooseScene({
   bool listening = false,
   bool thinking = false,
   bool missed = false,
+  bool chatting = false,
 }) {
   if (sleeping) return _dark(now) ? 'night_sleeping' : 'day_sleeping';
   if (pajamas) return _dark(now) ? 'night_waking' : 'day_waking';
@@ -120,17 +121,24 @@ String chooseScene({
   }
   final group = yuraPics[idle]!.group;
   // No signs on the screen: her pose shows what she's doing.
-  //   didn't hear → "hm?" with a hand by her ear (kitchen: she looks up at you)
-  //   listening   → hand by her ear (kitchen: she looks up at you)
-  //   thinking    → pen to her lips (kitchen: tasting, eyes closed)
-  //   answering   → she talks to you from where she is
-  if (missed || listening) return group == 'cook' ? 'cook_talk' : 'home_listen';
-  if (thinking) return group == 'cook' ? 'cook_tasting' : 'work_thinking';
-  if (speaking) {
-    if (group == 'home') return 'home_talk';
-    if (group == 'cook') return 'cook_talk';
+  // A talk with Hiro happens in ONE place, so she doesn't jump between rooms:
+  //   kitchen → she stays at the stove: looks up at you, tastes while she thinks
+  //   anywhere else → she puts it down and sits on the sofa with you:
+  //     listening / "hm?" → hand by her ear
+  //     thinking          → her thinking pose (or still listening, until that picture exists)
+  //     answering / between messages → turned to you
+  // She goes back to what she was doing a little after the talk ends.
+  // Welcoming him at the door: she says hello from the door.
+  if (group == 'cook') {
+    if (missed || listening) return 'cook_talk';
+    if (thinking) return 'cook_tasting';
+    if (speaking || chatting) return 'cook_talk';
     return idle;
   }
+  if (missed || listening) return 'home_listen';
+  if (thinking) return yuraPics.containsKey('home_thinking') ? 'home_thinking' : 'home_listen';
+  if (idle == 'home_door' && !listening) return idle;
+  if (speaking || chatting) return 'home_talk';
   return idle;
 }
 

@@ -128,6 +128,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     listening: listening,
     thinking: busy && !listening,
     missed: missedAt > 0 && DateTime.now().millisecondsSinceEpoch - missedAt < 3500,
+    chatting: DateTime.now().millisecondsSinceEpoch - _chatAt < chatLinger.inMilliseconds,
     mode: mode,
     activity: activity,
   );
@@ -423,8 +424,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     );
   }
 
+  /// After a talk she stays with him a little, then goes back to what she was doing.
+  static const chatLinger = Duration(seconds: 20);
+  int _chatAt = 0;
+  Timer? _chatTimer;
+
   @override
   void notifyListeners() {
+    if (listening || busy || speaking) {
+      _chatAt = DateTime.now().millisecondsSinceEpoch;
+      _chatTimer?.cancel();
+      _chatTimer = Timer(chatLinger + const Duration(milliseconds: 200), notifyListeners);
+    }
     super.notifyListeners();
     _syncMini();
   }
@@ -1413,6 +1424,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   @override
   void dispose() {
+    _chatTimer?.cancel();
     for (final t in _timers) {
       t.cancel();
     }

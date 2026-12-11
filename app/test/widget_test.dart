@@ -165,10 +165,20 @@ void main() {
     expect(scene(listening: true), 'home_listen');
     String pose({bool listening = false, bool thinking = false, bool missed = false, bool speaking = false, Activity? a}) =>
         chooseScene(now: morning, sleeping: false, pajamas: false, kira: false, speaking: speaking, listening: listening, thinking: thinking, missed: missed, mode: 'friend', activity: a ?? Activity());
-    expect(pose(thinking: true), 'work_thinking'); // pen to her lips
+    expect(pose(thinking: true), 'home_listen'); // on the sofa (no thinking picture yet)
     expect(pose(missed: true, speaking: true), 'home_listen'); // "hm?"
     expect(pose(listening: true, speaking: true), 'home_listen');
-    expect(scene(mode: 'business', speaking: true), 'work_typing'); // stays at her desk
+    expect(scene(mode: 'business', speaking: true), 'home_talk'); // talks with him on the sofa
+    expect(scene(mode: 'business'), 'work_typing'); // then back to her desk
+    // One place for the whole talk: never the desk or the table in the middle.
+    final noon = DateTime(2026, 12, 8, 13); // eating noodles
+    String at(DateTime t, {bool l = false, bool th = false, bool sp = false, bool ch = false, Activity? a}) => chooseScene(
+        now: t, sleeping: false, pajamas: false, kira: false, speaking: sp, listening: l, thinking: th, chatting: ch, mode: 'friend', activity: a ?? Activity());
+    expect(at(noon), 'home_noodles');
+    expect([at(noon, l: true), at(noon, th: true), at(noon, sp: true), at(noon, ch: true)], ['home_listen', 'home_listen', 'home_talk', 'home_talk']);
+    final dinner = DateTime(2026, 12, 8, 19, 10); // cooking
+    expect({at(dinner, l: true), at(dinner, sp: true), at(dinner, ch: true)}, {'cook_talk'});
+    expect(at(dinner, th: true), 'cook_tasting');
     Activity act(String k, [int step = 0]) => Activity()
       ..kind = k
       ..step = step
