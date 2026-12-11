@@ -461,7 +461,6 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   @override
   void notifyListeners() {
-    if (listening) _atDesk = false;
     if (busy && !listening) _atDesk = true;
     if (!listening && !busy && !speaking && DateTime.now().millisecondsSinceEpoch - _chatAt >= chatLinger.inMilliseconds) _atDesk = false;
     if (listening || busy || speaking) {

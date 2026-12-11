@@ -187,6 +187,8 @@ void main() {
     expect([at(noon, sp: true), at(noon, ch: true)], ['home_talk', 'home_talk']); // quick answers from the sofa
     expect(yuraClips['home_listen>work_thinking'], isNotNull);
     expect(yuraClips['work_thinking>work_talk'], isNotNull);
+    expect(at(noon, l: true, desk: true), 'work_listen'); // the next question: still at her desk
+    expect(yuraClips['work_talk>work_listen'], isNotNull);
     final dinner = DateTime(2026, 12, 8, 19, 10); // cooking
     expect({at(dinner, l: true), at(dinner, sp: true), at(dinner, ch: true)}, {'cook_talk'});
     expect(at(dinner, th: true), 'cook_tasting');
