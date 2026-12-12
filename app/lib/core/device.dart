@@ -60,11 +60,23 @@ class Device {
   }
 
   /// Songs saved on the phone that match (title, artist or album). Empty query = all.
+  List<Song>? _allSongs;
+  DateTime _allSongsAt = DateTime(2000);
+
+  /// All songs (query ''): kept for 10 minutes, so "play …" starts at once.
   Future<List<Song>> findSongs(String query) async {
+    if (query.isEmpty && _allSongs != null && _allSongs!.isNotEmpty && DateTime.now().difference(_allSongsAt) < const Duration(minutes: 10)) {
+      return _allSongs!;
+    }
     final raw = await _call<List<Object?>>('findSongs', {'query': query}) ?? const [];
-    return [
+    final found = [
       for (final m in raw.whereType<Map>()) (id: (m['id'] as num).toInt(), title: '${m['title'] ?? ''}', artist: '${m['artist'] ?? ''}', path: '${m['path'] ?? ''}'),
     ];
+    if (query.isEmpty) {
+      _allSongs = found;
+      _allSongsAt = DateTime.now();
+    }
+    return found;
   }
 
   /// Plays one of those songs in the phone's own music player.

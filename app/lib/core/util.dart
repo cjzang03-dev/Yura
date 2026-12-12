@@ -199,18 +199,61 @@ String quickText(String text) {
 }
 
 /// Music controls said in everyday words → pause | play | next | previous.
+/// The command without polite wrappers: "can you please skip this song for me yura" → "skip this song".
+String bareCommand(String t) {
+  var x = t.toLowerCase().replaceAll(RegExp(r"[.!?,]+"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final front = RegExp(r"^(?:please|pls|can you|could you|will you|would you|can u|hey|ok|okay|yura|eura|just|now|quickly|yo|hmm|um|uh|so|and)\s+");
+  final back = RegExp(r"\s+(?:please|pls|now|for me|yura|eura|thanks|thank you|quickly|right now|already|okay|ok)$");
+  for (var i = 0; i < 6; i++) {
+    final y = x.replaceFirst(front, '').replaceFirst(back, '').trim();
+    if (y == x) break;
+    x = y;
+  }
+  return x;
+}
+
+/// Music by voice, instantly: 'pause' | 'play' | 'next' | 'previous' | null.
 String? musicCommand(String t) {
-  if (RegExp(r"^(?:please |can you |could you )?(?:pause|stop|hold on|be quiet|quiet|shush)(?: (?:the |this )?(?:music|song|track|it|playing))?$").hasMatch(t)) return 'pause';
-  if (RegExp(r"^(?:please |can you |could you )?(?:resume|continue|unpause|play|keep playing|carry on)(?: (?:the |this )?(?:music|song|track|it|again))?$").hasMatch(t)) return 'play';
-  if (RegExp(r"^(?:please |can you |could you )?(?:next|skip|change|switch|another|a different|different)(?: (?:the |this |it|to the next |one))?(?: ?(?:song|music|track|one))?(?: please)?$").hasMatch(t) ||
-      RegExp(r"^(?:play |put on )?(?:another|a different|the next|next) (?:song|one|track|music)$").hasMatch(t) ||
-      RegExp(r"^(?:i )?don'?t like (?:this|it|that)(?: song| one)?$").hasMatch(t)) {
+  final x = bareCommand(t);
+  const it = r"(?: (?:the |this |that |my )?(?:music|song|songs|track|it|playing|one))?";
+  if (RegExp("^(?:pause|stop|hold on|be quiet|quiet|shush|mute|turn off|switch off|stop playing)$it\$").hasMatch(x) ||
+      RegExp(r"^(?:the )?(?:music|song) (?:off|stop|pause)$").hasMatch(x)) {
+    return 'pause';
+  }
+  if (RegExp("^(?:resume|continue|unpause|play|keep playing|carry on|start)$it(?: again)?\$").hasMatch(x) ||
+      RegExp(r"^(?:the )?music (?:on|back on)$").hasMatch(x)) {
+    return 'play';
+  }
+  if (RegExp(r"^(?:next|skip|change|switch|another|a different|different)(?: (?:the |this |that |it|to the next |to another |one))?(?: ?(?:song|music|track|one))?$").hasMatch(x) ||
+      RegExp(r"^(?:play |put on |give me |i want |i wanna |let'?s have |go to )?(?:another|a different|the next|next|some other|a new) (?:song|one|track|music)$").hasMatch(x) ||
+      RegExp(r"^(?:skip|change|next) (?:it|this|that)(?: one| song)?$").hasMatch(x) ||
+      RegExp(r"^(?:i )?(?:don'?t|do not) like (?:this|it|that)(?: song| one| music)?$").hasMatch(x) ||
+      RegExp(r"^(?:this|that) (?:song|one) (?:is )?(?:boring|bad|sucks)$").hasMatch(x)) {
     return 'next';
   }
-  if (RegExp(r"^(?:please )?(?:previous|go back|back|last|play the last|play the previous)(?: (?:one|song|track|music))?$").hasMatch(t)) return 'previous';
+  if (RegExp(r"^(?:previous|go back|back|last|play the last|play the previous|go to the previous|go to the last|back to the last|go back to the last|go back to the previous|back one|go back one)(?: (?:one|song|track|music))?$").hasMatch(x)) return 'previous';
   return null;
 }
 
+/// Phone volume by voice, instantly: 'up' | 'down' | 'mute' | 'unmute' | 'max' | null.
+String? volumeCommand(String t) {
+  final x = bareCommand(t);
+  if (RegExp(r"^(?:volume up|turn (?:it |the volume |the music )?up|louder|a bit louder|make it louder|increase (?:the )?volume|raise (?:the )?volume)$").hasMatch(x)) return 'up';
+  if (RegExp(r"^(?:volume down|turn (?:it |the volume |the music )?down|quieter|softer|a bit quieter|lower|make it quieter|decrease (?:the )?volume|lower (?:the )?volume|too loud)$").hasMatch(x)) return 'down';
+  if (RegExp(r"^(?:full volume|max volume|volume (?:max|full)|maximum volume|loudest)$").hasMatch(x)) return 'max';
+  if (RegExp(r"^(?:mute(?: the phone| the volume)?|volume off)$").hasMatch(x)) return 'mute';
+  if (RegExp(r"^(?:unmute(?: the phone| the volume)?|volume on|sound on)$").hasMatch(x)) return 'unmute';
+  return null;
+}
+
+/// Flashlight by voice, instantly: true (on) | false (off) | null.
+bool? torchCommand(String t) {
+  final x = bareCommand(t);
+  final m = RegExp(r"^(?:turn |switch |put )?(on|off) (?:the |my )?(?:torch|flashlight|flash light|light)$|^(?:turn |switch |put )?(?:the |my )?(?:torch|flashlight|flash light) (on|off)$").firstMatch(x);
+  if (m != null) return (m.group(1) ?? m.group(2)) == 'on';
+  if (RegExp(r"^(?:torch|flashlight|i need (?:a |the )?(?:torch|flashlight|light)|it'?s (?:too )?dark)$").hasMatch(x)) return true;
+  return null;
+}
 
 /// Camera mode by voice: 'open', 'close', 'comments on', 'comments off' or null.
 /// [cameraOn]: camera mode is open now ("look at this" then just shows her).

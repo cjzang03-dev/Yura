@@ -586,6 +586,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     notifyListeners();
     unawaited(refreshWeather());
     unawaited(_learnFestivals());
+    // Look at his songs once now, so the first "play …" starts at once.
+    if (isAndroid) {
+      unawaited(() async {
+        try {
+          if (await phone.songsAllowed(ask: false)) await phone.findSongs('');
+        } catch (_) {}
+      }());
+    }
     _timers
       ..add(Timer.periodic(const Duration(seconds: 5), (_) => _checkReminders()))
       ..add(Timer.periodic(const Duration(minutes: 5), (_) => _routine()))
@@ -1332,7 +1340,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // (In camera mode "be quiet" means stop commenting, not stop the music.)
     if (isAndroid && !inReels && cameraCommand(t, cameraOn: cameraOn) == null) {
       final mk = musicCommand(t);
-      final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || songPlayer.active || await phone.musicPlaying();
+      // (Asks the phone "is music playing?" only when it sounds like a music command.)
+      final musicWord = mk != null && (RegExp(r'\b(music|song|songs|track)\b').hasMatch(t) || songPlayer.active || await phone.musicPlaying());
       final playSongs = mk == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t) && !songPlayer.active; // "play music" → her songs, below
       if (mk != null && (musicWord || mk == 'next' || mk == 'previous') && !playSongs) {
         final kind = mk;
@@ -1408,12 +1417,21 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await saveSettings();
       return settings.theme == 'dark' ? 'Done, dark mode is on. Easier on your eyes 🌙' : 'Light mode on! ☀️';
     }
-    final torch = RegExp(r'^(?:turn |switch )?(on|off) (?:the )?(?:torch|flashlight)$|^(?:turn |switch )?(?:the )?(?:torch|flashlight) (on|off)$')
-        .firstMatch(t);
+    final torch = torchCommand(t);
     if (torch != null && isAndroid) {
-      final on = (torch.group(1) ?? torch.group(2)) == 'on';
-      await phone.torch(on);
-      return on ? 'Torch on 🔦' : 'Torch off.';
+      await phone.torch(torch);
+      return torch ? _sass('Torch on 🔦', ['Scared of the dark? Torch on 🔦']) : 'Torch off.';
+    }
+    final vol = volumeCommand(t);
+    if (vol != null && isAndroid) {
+      await phone.volume(vol);
+      return switch (vol) {
+        'up' => _sass('Louder 🔊', ['Louder? Your poor ears… 🔊']),
+        'down' => 'Quieter 🔉',
+        'max' => _sass('Full volume 🔊', ['Full volume?! Fine 🔊']),
+        'mute' => 'Muted 🔇',
+        _ => 'Sound on 🔊',
+      };
     }
     return null;
   }

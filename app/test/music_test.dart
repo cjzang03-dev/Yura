@@ -105,4 +105,29 @@ void main() {
       expect(off(t), isNull, reason: t);
     }
   });
+
+  test('quick commands understand polite and casual ways to say them', () {
+    String? m(String t) => musicCommand(quickText(t));
+    for (final t in ['Can you skip this song please', 'next song please', 'play the next song', 'I want another song', 'change it', "I don't like this one", 'skip it yura', 'give me a different song']) {
+      expect(m(t), 'next', reason: t);
+    }
+    for (final t in ['stop the music please', 'pause it', 'turn off the music', 'music off']) {
+      expect(m(t), 'pause', reason: t);
+    }
+    for (final t in ['continue the music', 'play it again', 'resume please', 'music on']) {
+      expect(m(t), 'play', reason: t);
+    }
+    for (final t in ['go back to the last song', 'previous one please', 'back one song']) {
+      expect(m(t), 'previous', reason: t);
+    }
+    expect(m('what is the next song in this album about'), isNull);
+    expect(volumeCommand(quickText('louder please')), 'up');
+    expect(volumeCommand(quickText('Yura, turn the volume down')), 'down');
+    expect(volumeCommand(quickText('too loud')), 'down');
+    expect(volumeCommand(quickText('how loud is a jet')), isNull);
+    expect(torchCommand(quickText('turn on the flashlight please')), isTrue);
+    expect(torchCommand(quickText("it's dark")), isTrue);
+    expect(torchCommand(quickText('torch off')), isFalse);
+    expect(torchCommand(quickText('the light in my room is nice')), isNull);
+  });
 }
