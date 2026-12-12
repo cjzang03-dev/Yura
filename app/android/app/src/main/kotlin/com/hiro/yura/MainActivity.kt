@@ -232,7 +232,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // While Yura listens, other apps' sound (reels, music) is lowered, then given back.
+    // While Yura listens, other apps' sound (reels, music) pauses, then plays again.
     private var focus: AudioFocusRequest? = null
 
     private fun duck(on: Boolean) {
@@ -240,7 +240,8 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (on) {
             if (focus != null) return
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            // Other apps pause (not just get quieter) while she listens, so she hears him over music.
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .build()
             am.requestAudioFocus(req)

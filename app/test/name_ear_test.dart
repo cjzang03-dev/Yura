@@ -44,4 +44,21 @@ void main() {
     }
     expect(out.length, 1);
   });
+
+  test('music that never stops: "Hey Yura" over it is still caught', () {
+    final d = BurstDetector();
+    var out = <Uint8List>[];
+    out += d.add(sound(1000, 0));
+    // A song keeps playing (no pauses) for 12 seconds…
+    for (var i = 0; i < 24; i++) {
+      out += d.add(sound(500, 0.12, seed: i));
+    }
+    expect(out, isEmpty);
+    // …then Hiro calls her, clearly louder than the song, and the song goes on.
+    out += d.add(sound(900, 0.6));
+    for (var i = 0; i < 4; i++) {
+      out += d.add(sound(500, 0.12, seed: 50 + i));
+    }
+    expect(out.length, 1);
+  });
 }

@@ -20,6 +20,7 @@ class BurstDetector {
   final List<Uint8List> _pre = []; // a little sound from just before he spoke
   BytesBuilder? _burst;
   int _frames = 0, _speechFrames = 0, _quietFrames = 0, _seen = 0;
+  double _sum = 0; // the burst's loudness, added up (to learn music as "the room")
   bool _tooLong = false;
   double floor = -50, loudest = -60;
 
@@ -55,7 +56,8 @@ class BurstDetector {
     _seen++;
     final talking = _burst != null;
     // Learn the room's own noise while nobody talks (slowly, so speech doesn't count).
-    if (!talking) floor = _seen < 10 ? (_seen == 1 ? level : floor * 0.7 + level * 0.3) : (level < floor ? floor * 0.8 + level * 0.2 : floor * 0.995 + level * 0.005);
+    // Music or a TV that keeps playing slowly becomes "the room" too (about 3 s).
+    if (!talking) floor = _seen < 10 ? (_seen == 1 ? level : floor * 0.7 + level * 0.3) : (level < floor ? floor * 0.8 + level * 0.2 : floor * 0.985 + level * 0.015);
     final start = max(-45.0, min(-28.0, floor + 10));
     final loud = talking ? level > max(floor + 6, loudest - 20) : level > start;
     if (!talking) {
@@ -71,12 +73,14 @@ class BurstDetector {
         _speechFrames = 1;
         _quietFrames = 0;
         _tooLong = false;
+        _sum = level;
         loudest = level;
       }
       return null;
     }
     _burst!.add(f);
     _frames++;
+    _sum += level;
     if (loud) {
       _speechFrames++;
       _quietFrames = 0;
@@ -84,7 +88,14 @@ class BurstDetector {
     } else {
       _quietFrames++;
     }
-    if (_frames * frameMs > maxLen.inMilliseconds) _tooLong = true; // TV or a long chat: not for her
+    if (_frames * frameMs > maxLen.inMilliseconds) {
+      // Sound that never stops (a song, the TV): not for her. Let it go at once
+      // and treat it as the room's noise, so Hiro's voice over it still stands out.
+      floor = max(floor, _sum / _frames - 2);
+      _burst = null;
+      _tooLong = false;
+      return null;
+    }
     if (_quietFrames * frameMs >= endPause.inMilliseconds) {
       final b = _burst!.takeBytes();
       final spoke = _speechFrames * frameMs;

@@ -111,6 +111,25 @@ class SongPlayer {
     onChange?.call();
   }
 
+  bool _held = false;
+
+  /// Paused while she listens to Hiro (so she hears him clearly), then back on.
+  Future<void> hold(bool on) async {
+    if (on) {
+      if (!playing || _held) return;
+      _held = true;
+      try {
+        await _p?.pause();
+      } catch (_) {}
+    } else {
+      if (!_held) return;
+      _held = false;
+      try {
+        await _p?.resume();
+      } catch (_) {}
+    }
+  }
+
   /// Quieter while she listens or talks.
   Future<void> duck(bool on) async {
     if (_ducked == on) return;

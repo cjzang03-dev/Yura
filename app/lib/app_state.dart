@@ -1182,8 +1182,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     await wakeWords.pause(); // free the microphone
     // "Hey Yura": a soft ding, so Hiro knows she's listening now.
     if (chime) await _ding();
-    unawaited(phone.duck(true)); // reels and music go quiet while she listens
-    unawaited(songPlayer.duck(true));
+    unawaited(phone.duck(true)); // other apps' music and reels pause while she listens
+    unawaited(songPlayer.hold(true)); // her music pauses too, so she hears him clearly
     captionOn = false;
     listening = true;
     partial = '';
@@ -1209,7 +1209,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       );
       hearLevel = 0;
       unawaited(phone.duck(false));
-      unawaited(songPlayer.duck(false));
+      unawaited(songPlayer.hold(false));
       unawaited(wakeWords.resume());
       listening = false;
       partial = '';
@@ -1225,7 +1225,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);
     unawaited(phone.duck(false));
-    unawaited(songPlayer.duck(false));
+    unawaited(songPlayer.hold(false));
     unawaited(wakeWords.resume());
     if (heard.trim().isEmpty && (problem ?? '').contains('network')) {
       // No internet: try the phone's offline speech recognition once.
