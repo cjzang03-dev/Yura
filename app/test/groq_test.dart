@@ -162,4 +162,39 @@ void main() {
     final st = Settings()..groqSounds = {'sigh': '[sigh]'};
     expect((Settings()..fromJson(st.toJson())).groqSounds, {'sigh': '[sigh]'});
   });
+
+  test('camera mode: she sees the picture (Groq eyes first, Gemini if they rest)', () async {
+    final seen = <String>[];
+    var groqDown = false;
+    final client = MockClient((req) async {
+      if (req.url.host == 'api.groq.com') {
+        if (req.method == 'GET') return _json(_groqModels);
+        final body = jsonDecode(req.body);
+        seen.add('groq ${body['model']}');
+        final last = body['messages'].last;
+        expect(last['content'][1]['image_url']['url'], startsWith('data:image/jpeg;base64,'));
+        expect(last['content'][0]['text'], 'what is this?');
+        if (groqDown) return http.Response(jsonEncode({'error': {'message': 'rate limit'}}), 429);
+        return _groqReply('[[mode=normal; mood=happy; place=room]]\nThat is a momo stall!');
+      }
+      if (req.method == 'GET') return _json({'models': []});
+      final body = jsonDecode(req.body);
+      final parts = body['contents'].last['parts'] as List;
+      expect(parts.any((p) => p['inlineData']?['mimeType'] == 'image/jpeg'), isTrue);
+      seen.add('gemini');
+      return _gemini('[[mode=normal; mood=happy; place=room]]\nI see momos!');
+    });
+    final s = Settings()
+      ..key = 'AIzaTEST'
+      ..groqKey = 'gsk_TEST';
+    Future<String> look() => http.runWithClient(
+        () => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'what is this?')], image: Uint8List.fromList([1, 2, 3])), () => client);
+    expect(await look(), contains('momo stall'));
+    expect(seen.first, startsWith('groq meta-llama/llama-4'));
+    groqDown = true;
+    resetBrainMemory();
+    seen.clear();
+    expect(await look(), contains('I see momos'));
+    expect(seen.last, 'gemini');
+  });
 }

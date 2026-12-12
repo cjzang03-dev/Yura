@@ -317,6 +317,55 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
+  /* ---------- camera mode: she sees what his camera sees ---------- */
+  /// True while the camera page is open; [cameraShot] takes a picture from it.
+  bool cameraOn = false;
+  Future<Uint8List?> Function()? cameraShot;
+  /// She comments by herself now and then (off until Hiro asks her).
+  bool cameraComments = false;
+  /// Set when Hiro asks to open the camera by voice; the screen opens it.
+  final ValueNotifier<int> openCamera = ValueNotifier(0);
+  DateTime _lastComment = DateTime(2000);
+  void setCameraComments(bool on) {
+    cameraComments = on;
+    _lastComment = DateTime(2000);
+    notifyListeners();
+  }
+
+  final List<String> _cameraLines = [];
+
+  /// Called every few seconds by the camera page: when comments are on, she
+  /// looks and says something now and then (or stays quiet if nothing's new).
+  Future<void> cameraTick() async {
+    if (!cameraOn || !cameraComments || busy || listening || speaking || cameraShot == null) return;
+    if (DateTime.now().difference(_lastComment).inSeconds < 45) return;
+    _lastComment = DateTime.now();
+    final shot = await cameraShot!();
+    if (shot == null || !cameraOn) return;
+    try {
+      final raw = await think(
+        settings: settings,
+        system: (
+          stable: 'You are Yura, Hiro\'s cute tsundere AI friend (proud, a bit sharp, secretly caring; no *actions*, only words). '
+              'You are out with him and see what his phone camera sees. React like a friend walking next to him: ONE short line (max 14 words), playful, sometimes a question. '
+              'If nothing interesting is there, reply exactly: SKIP. Do not repeat: ${_cameraLines.join(' | ')}',
+          context: '',
+        ),
+        history: [(role: 'hiro', text: 'What do you think of this?')],
+        image: shot,
+      );
+      final line = raw.replaceAll(RegExp(r'\[\[[^\]]*\]\]\s*'), '').trim();
+      if (line.isEmpty || line.toUpperCase().startsWith('SKIP') || !cameraOn) return;
+      _cameraLines.add(line);
+      if (_cameraLines.length > 6) _cameraLines.removeAt(0);
+      chat.add(ChatItem('yura', line));
+      _saveChat();
+      await say(line, mood: 'happy');
+    } catch (_) {
+      // Eyes resting or no internet: she just keeps quiet.
+    }
+  }
+
   /// Her little tsundere side in quick replies: now and then a jab instead of the plain line.
   final _rand = Random();
   String _sass(String plain, List<String> sharp) => _rand.nextInt(3) == 0 ? sharp[_rand.nextInt(sharp.length)] : plain;
@@ -761,6 +810,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     }
     battery = await phone.battery();
+    // Camera mode: she sees what his camera sees with this message.
+    final seen = cameraOn && audio == null && cameraShot != null ? await cameraShot!() : null;
     // News: fresh headlines from free news feeds (no key, saves Google Search).
     final news = audio == null && wantsNews(text) ? headlinesText(await headlines()) : '';
     try {
@@ -774,6 +825,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         battery: battery == null ? '' : '${battery!.level}%${battery!.charging ? ', charging' : ''}',
         outfit: outfitText(sceneNow),
         note:
+            (seen != null
+                ? 'CAMERA MODE: Hiro is showing you what his phone camera sees right now (the attached picture). You are out with him, standing next to him there. '
+                      'Answer about what you see when it fits his message (name things, read signs for him, react like a friend), in 1-2 short sentences. Never describe people in a hurtful way. '
+                : '') +
             (_fromVoice && audio == null
                 ? '(Hiro SAID this out loud; the phone\'s speech recognition wrote it down and may have misheard some words. Work out what he meant.) '
                 : '') +
@@ -796,7 +851,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       String raw;
       try {
         final model = settings.model;
-        raw = await think(settings: settings, system: system, history: turns, audio: audio);
+        raw = await think(settings: settings, system: system, history: turns, audio: audio, image: seen);
         if (settings.model != model) unawaited(saveSettings()); // she switched to a newer model
         offline = false;
       } on BrainError catch (e) {
@@ -1185,6 +1240,22 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         }
         return _sass('Playing $name 🎵', ['Humph, fine. Playing $name 🎵', 'Playing $name 🎵 …Not bad taste, I guess.', 'Playing $name 🎵 Don\'t say I never do anything for you.']);
       }
+    }
+    // Camera mode by voice.
+    if (RegExp(r'\b(open (the |your )?camera|camera mode|look with me|come (out )?with me|see (this|what i see))\b').hasMatch(t) && !cameraOn) {
+      openCamera.value++;
+      return _sass('Okay, show me! 📷', ['Fine, show me. It better be interesting 📷']);
+    }
+    if (cameraOn && RegExp(r'\b(comment|keep (talking|commenting)|talk about (what you see|things)|tell me what you see)\b').hasMatch(t) && !RegExp(r'\b(stop|don.?t|no more)\b').hasMatch(t)) {
+      cameraComments = true;
+      _lastComment = DateTime(2000);
+      notifyListeners();
+      return "Okay, I'll say something when I see something fun 👀";
+    }
+    if (cameraOn && RegExp(r'\b(stop|don.?t|no more) (commenting|comments|talking about)').hasMatch(t)) {
+      cameraComments = false;
+      notifyListeners();
+      return 'Okay, I\'ll be quiet. Ask me anytime 🤐';
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {

@@ -6,6 +6,8 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'app_state.dart';
 import 'core/world.dart';
+import 'core/launcher.dart' show isAndroid;
+import 'ui/camera_page.dart';
 import 'ui/chat_panel.dart';
 import 'ui/mini_overlay.dart';
 import 'ui/onboarding.dart';
@@ -92,9 +94,21 @@ class _HomeState extends State<Home> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    s.openCamera.addListener(_camera); // "Yura, open the camera"
+  }
+
+  @override
   void dispose() {
+    s.openCamera.removeListener(_camera);
     _hideControls?.cancel();
     super.dispose();
+  }
+
+  void _camera() {
+    if (!mounted || s.cameraOn) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CameraPage(s: s)));
   }
 
   Future<void> _openSettings(BuildContext context) async {
@@ -299,6 +313,10 @@ class _TopBar extends StatelessWidget {
                   active: s.listening,
                   onTap: live ? s.stopAll : s.talk,
                 ),
+                const SizedBox(width: 6),
+              ],
+              if (isAndroid) ...[
+                _RoundButton(icon: Icons.photo_camera_outlined, tooltip: 'Camera: show Yura the world', glow: s.glow, onTap: () => s.openCamera.value++),
                 const SizedBox(width: 6),
               ],
               _RoundButton(icon: chatOpen ? Icons.keyboard_arrow_down_rounded : Icons.chat_bubble_outline_rounded, tooltip: chatOpen ? 'Hide chat' : 'Chat', glow: s.glow, onTap: onChat!),

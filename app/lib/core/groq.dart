@@ -174,6 +174,64 @@ Future<String> _groqOnce(String key, String model, ({String stable, String conte
   return content;
 }
 
+/// Groq models that can see pictures (camera mode).
+const groqVisionModels = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'];
+
+/// Eyes: she looks at a camera picture with Hiro's last message.
+Future<String> groqSee(Settings settings, ({String stable, String context}) system, List<Turn> history, Uint8List jpeg) async {
+  BrainError? last;
+  for (final m in groqVisionModels) {
+    if (_groqResting[m]?.isAfter(DateTime.now()) ?? false) continue;
+    final body = <String, dynamic>{
+      'model': m,
+      'messages': [
+        {'role': 'system', 'content': '${system.stable}\n\n${system.context}'},
+        for (final (i, t) in history.indexed)
+          if (i == history.length - 1 && t.role == 'hiro')
+            {
+              'role': 'user',
+              'content': [
+                {'type': 'text', 'text': t.text},
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': 'data:image/jpeg;base64,${base64Encode(jpeg)}'}
+                },
+              ],
+            }
+          else
+            {'role': t.role == 'hiro' ? 'user' : 'assistant', 'content': t.text},
+      ],
+      'temperature': 0.8,
+      'max_completion_tokens': 600,
+    };
+    try {
+      final res = await _client
+          .post(Uri.parse('$_groqBase/chat/completions'), headers: {'authorization': 'Bearer ${settings.groqKey}', 'content-type': 'application/json'}, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 40));
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final msg = '${data['error']?['message'] ?? 'HTTP ${res.statusCode}'}';
+        if (res.statusCode == 401) throw BrainError('badkey', 'Groq: $msg');
+        last = BrainError(res.statusCode == 429 ? 'quota' : 'model', 'Groq $m: $msg', res.statusCode == 429 ? _groqWait(res, msg) : null);
+        _groqResting[m] = DateTime.now().add(last.retryAfter ?? const Duration(minutes: 10));
+        continue;
+      }
+      final text = '${data['choices']?[0]?['message']?['content'] ?? ''}'.trim();
+      if (text.isEmpty) throw BrainError('empty', 'Groq $m: empty reply');
+      unawaited(_countUse('groq ${m.split('/').last} (camera)'));
+      return text;
+    } on BrainError catch (e) {
+      if (e.kind == 'badkey') rethrow;
+      last = e;
+    } on TimeoutException {
+      last = BrainError('busy', 'Groq $m: too slow');
+    } catch (e) {
+      last = BrainError('offline', '$e');
+    }
+  }
+  throw last ?? BrainError('busy', 'Groq eyes are resting');
+}
+
 /// Ears: Whisper writes down Hiro's voice message. Null if it couldn't.
 /// [nameOnly]: a quick check for her name ("Hey Yura") on the faster model,
 /// so his real messages keep the best one (each has its own free limit).

@@ -229,6 +229,11 @@ class YuraClip {
   const YuraClip(this.asset, {this.cx = 0.5, this.cy = 0.4});
 }
 
+/// Loops that play while she talks in a pose (start and end on its picture).
+const yuraLoops = {
+  'work_talk': 'assets/yura/clips/work_talk_loop.mp4',
+};
+
 /// Clips by "from>to". Sofa and sofa-talk are the same spot, so both lead
 /// into the listening clip.
 const yuraClips = {

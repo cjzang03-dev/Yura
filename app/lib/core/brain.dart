@@ -49,6 +49,7 @@ Future<String> think({
   required ({String stable, String context}) system,
   required List<Turn> history,
   Uint8List? audio, // Hiro's voice message (Gemini listens to it directly)
+  Uint8List? image, // camera mode: what she sees right now (jpeg)
 }) async {
   if (!settings.hasBrain) {
     await Future.delayed(const Duration(milliseconds: 600));
@@ -61,6 +62,8 @@ Future<String> think({
   final lookUp = audio == null && wantsSearch(said) && !system.context.contains("TODAY'S HEADLINES");
   final order = audio != null
       ? ['gemini']
+      : image != null
+      ? ['groqeyes', 'gemini']
       : settings.brain == 'claude'
       ? ['claude', 'gemini', 'groq']
       : lookUp
@@ -69,7 +72,7 @@ Future<String> think({
   final usable = order
       .where((b) => switch (b) {
             'claude' => settings.claudeKey.isNotEmpty,
-            'groq' || 'groqsearch' => settings.groqKey.isNotEmpty,
+            'groq' || 'groqsearch' || 'groqeyes' => settings.groqKey.isNotEmpty,
             _ => settings.key.isNotEmpty,
           })
       .toList();
@@ -79,13 +82,14 @@ Future<String> think({
       return switch (b) {
         'claude' => await _claude(settings.claudeKey, settings.claudeModel, settings.effort, system, history),
         'groqsearch' => await _groq(settings, system, history, search: true),
+        'groqeyes' => await groqSee(settings, system, history, image!),
         'groq' when lookUp => await _groq(
             settings,
             (stable: system.stable, context: '${system.context}\n(Web search is not available right now. If the answer needs fresh facts, say you could not look it up just now.)'),
             history,
           ),
         'groq' => await _groq(settings, system, history),
-        _ => await _geminiAuto(settings, system, history, audio: audio),
+        _ => await _geminiAuto(settings, system, history, audio: audio, image: image),
       };
     } on BrainError catch (e) {
       // Keep the most useful reason (a Gemini quota note beats "Groq has no key").
@@ -151,7 +155,7 @@ DateTime _nextQuotaReset(DateTime now) {
   return reset.toLocal();
 }
 
-Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, bool search = true}) async {
+Future<String> _geminiAuto(Settings settings, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, Uint8List? image, bool search = true}) async {
   const recoverable = ['model', 'busy', 'quota', 'empty'];
   final now = DateTime.now();
   final first = <String>[
@@ -170,7 +174,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
     tried.add(m);
     for (var round = 0; round < 2; round++) {
       try {
-        final reply = await _gemini(settings.key, m, system, history, audio: audio, search: search);
+        final reply = await _gemini(settings.key, m, system, history, audio: audio, image: image, search: search && image == null);
         _resting.remove(m);
         geminiOutUntil = DateTime(2000);
         if (m != settings.model) {
@@ -343,7 +347,7 @@ List<Map<String, dynamic>> geminiTurns(List<Turn> history) {
 const _geminiBase = 'https://generativelanguage.googleapis.com/v1beta';
 
 /// The request Gemini gets. Typed as dynamic maps so extra settings can be added.
-Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, bool search = false}) {
+Map<String, dynamic> geminiBody(String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, Uint8List? image, bool search = false}) {
   final body = <String, dynamic>{
     'systemInstruction': {
       'parts': [
@@ -353,6 +357,15 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
     'contents': geminiTurns(history),
     'generationConfig': <String, dynamic>{'temperature': 0.9, 'maxOutputTokens': 2048},
   };
+  if (image != null && (body['contents'] as List).isNotEmpty) {
+    final last = (body['contents'] as List).last as Map<String, dynamic>;
+    last['parts'] = <Map<String, dynamic>>[
+      ...(last['parts'] as List).cast<Map<String, dynamic>>(),
+      {
+        'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(image)}
+      },
+    ];
+  }
   // Flash models answer faster when they skip deep thinking.
   if (audio != null && (body['contents'] as List).isNotEmpty) {
     final last = (body['contents'] as List).last as Map<String, dynamic>;
@@ -379,8 +392,8 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
   return body;
 }
 
-Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, bool search = false}) async {
-  final body = geminiBody(model, system, history, audio: audio, search: search);
+Future<String> _gemini(String key, String model, ({String stable, String context}) system, List<Turn> history, {Uint8List? audio, Uint8List? image, bool search = false}) async {
+  final body = geminiBody(model, system, history, audio: audio, image: image, search: search);
   final url = '$_geminiBase/models/${Uri.encodeComponent(model)}:generateContent';
 
   var (status, data) = await _post(url, {'x-goog-api-key': key}, body);

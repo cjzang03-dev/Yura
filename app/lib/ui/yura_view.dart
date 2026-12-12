@@ -130,8 +130,42 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
     });
   }
 
+  // A talking loop: plays over her still picture while she speaks.
+  VideoPlayerController? _loop;
+  String? _loopAsset;
+  bool _loopOn = false;
+
+  void _syncLoop(String id, bool want) {
+    final asset = yuraLoops[id];
+    if (want && asset != null) {
+      if (_loopAsset != asset) {
+        final old = _loop;
+        _loop = VideoPlayerController.asset(asset, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+        _loopAsset = asset;
+        old?.dispose();
+        _loop!.initialize().then((_) async {
+          await _loop?.setVolume(0);
+          await _loop?.setLooping(true);
+          if (mounted) setState(() {});
+        }).catchError((_) {});
+      }
+      final c = _loop!;
+      if (c.value.isInitialized && !_loopOn) {
+        _loopOn = true;
+        c.seekTo(Duration.zero).then((_) => c.play());
+      }
+    } else if (_loopOn) {
+      _loopOn = false;
+      final c = _loop;
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (!_loopOn) c?.pause();
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _loop?.dispose();
     for (final c in _clips.values) {
       c.dispose();
     }
@@ -217,6 +251,10 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
       if (from != null) WidgetsBinding.instance.addPostFrameCallback((_) => _poseChanged(from, id));
     }
     final clip = _playing == null ? null : _clips[_playing];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncLoop(id, s.speaking && _playing == null);
+    });
+    final loop = _loop != null && _loopAsset == yuraLoops[id] && (_loop!.value.isInitialized) ? _loop : null;
     final when = s.testTime == 'night'
         ? DateTime(now.year, now.month, now.day, 22)
         : s.testTime == 'day'
@@ -345,6 +383,22 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
             ),
           ),
         ),
+        // 4b. Talking loop: her hands and lips move while she speaks
+        if (loop != null)
+          IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _loopOn && _playing == null ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              child: ClipRect(
+                child: Stack(children: [
+                  Positioned.fromRect(
+                    rect: _cutRect(p, size, const YuraClip(''), loop.value.aspectRatio),
+                    child: _tinted(VideoPlayer(loop), rl.person),
+                  ),
+                ]),
+              ),
+            ),
+          ),
         // 5. A moving clip between two poses (room and Yura are both in it)
         if (clip != null && clip.value.isInitialized && _clip != null)
           IgnorePointer(
