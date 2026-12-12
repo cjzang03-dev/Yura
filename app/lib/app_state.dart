@@ -1199,7 +1199,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (RegExp(r'^(pause( it)?|play( it)?|resume)$').hasMatch(t)) return reel('pause');
     }
     // Music controls, instantly (any app that's playing).
-    if (isAndroid && !inReels) {
+    // (In camera mode "be quiet" means stop commenting, not stop the music.)
+    if (isAndroid && !inReels && cameraCommand(t, cameraOn: cameraOn) == null) {
       final mk = musicCommand(t);
       final musicWord = RegExp(r'\b(music|song|track)\b').hasMatch(t) || songPlayer.active || await phone.musicPlaying();
       final playSongs = mk == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t) && !songPlayer.active; // "play music" → her songs, below
