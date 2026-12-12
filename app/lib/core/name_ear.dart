@@ -124,7 +124,9 @@ class NameEar {
 
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _sub;
-  final _bursts = BurstDetector();
+  // She decides he's done after a short pause (quicker answer to "Hey Yura").
+  final _bursts = BurstDetector(endPause: const Duration(milliseconds: 450));
+  Uint8List? _next; // a sound that came while another was being checked
   bool running = false, _checking = false;
   DateTime _lastCheck = DateTime(2000);
   final List<DateTime> _misses = [];
@@ -178,10 +180,15 @@ class NameEar {
 
   Future<void> _check(Uint8List pcm) async {
     final now = DateTime.now();
-    // A noisy room makes many short sounds: check less often then.
+    // Still checking the sound before? Keep this one and check it right after
+    // (it may be "Hey Yura" right after someone else talked): never dropped.
+    if (_checking) {
+      _next = pcm;
+      return;
+    }
+    // A very noisy room makes many short sounds: check less often then.
     _misses.removeWhere((t) => now.difference(t) > const Duration(minutes: 1));
-    final gap = _misses.length >= 6 ? const Duration(seconds: 6) : const Duration(milliseconds: 1500);
-    if (_checking || now.difference(_lastCheck) < gap) return;
+    if (_misses.length >= 6 && now.difference(_lastCheck) < const Duration(seconds: 4)) return;
     _checking = true;
     _lastCheck = now;
     try {
@@ -194,6 +201,9 @@ class NameEar {
       }
     } finally {
       _checking = false;
+      final next = _next;
+      _next = null;
+      if (next != null && running && !busy()) unawaited(_check(next));
     }
   }
 }

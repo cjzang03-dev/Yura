@@ -1220,12 +1220,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     _sayToken++;
     _saying = false;
-    await voice.stop();
-    await wakeWords.pause(); // free the microphone
-    // "Hey Yura": a soft ding, so Hiro knows she's listening now.
-    if (chime) await _ding();
-    unawaited(phone.duck(true)); // other apps' music and reels pause while she listens
-    unawaited(songPlayer.hold(true)); // her music pauses too, so she hears him clearly
+    // Her listening pose at once (the microphone is handed over just after).
     captionOn = false;
     listening = true;
     partial = '';
@@ -1233,6 +1228,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     missedAt = 0;
     notifyListeners();
     if (inBackground) unawaited(mini.say('👂'));
+    unawaited(phone.duck(true)); // other apps' music and reels pause while she listens
+    unawaited(songPlayer.hold(true)); // her music pauses too, so she hears him clearly
+    await voice.stop();
+    await wakeWords.pause(); // free the microphone
+    // "Hey Yura": a soft ding, so Hiro knows she's listening now.
+    if (chime) await _ding();
     String? problem;
     void onPartial(String t) {
       partial = t;
