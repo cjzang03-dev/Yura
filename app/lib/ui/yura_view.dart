@@ -129,19 +129,19 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
   }
 
   /// Soft sides and bottom, so a part-of-the-picture loop has no hard edge.
-  static Widget _feathered(Widget child) => ShaderMask(
+  static Widget _feathered(YuraLoop l, Widget child) => ShaderMask(
     blendMode: BlendMode.dstIn,
-    shaderCallback: (r) => const LinearGradient(
+    shaderCallback: (r) => LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [Colors.white, Colors.white, Colors.transparent],
-      stops: [0, 0.86, 1],
+      colors: const [Colors.white, Colors.white, Colors.transparent],
+      stops: [0, 1 - l.bottom, 1],
     ).createShader(r),
     child: ShaderMask(
       blendMode: BlendMode.dstIn,
-      shaderCallback: (r) => const LinearGradient(
-        colors: [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
-        stops: [0, 0.06, 0.94, 1],
+      shaderCallback: (r) => LinearGradient(
+        colors: const [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
+        stops: [0, l.side, 1 - l.side, 1],
       ).createShader(r),
       child: child,
     ),
@@ -422,7 +422,7 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
                 child: Stack(children: [
                   Positioned.fromRect(
                     rect: _loopRect(p, size, yuraLoops[id]!, loop.value.aspectRatio),
-                    child: yuraLoops[id]!.part == null ? _tinted(VideoPlayer(loop), rl.person) : _feathered(_tinted(VideoPlayer(loop), rl.person)),
+                    child: yuraLoops[id]!.part == null ? _tinted(VideoPlayer(loop), rl.person) : _feathered(yuraLoops[id]!, _tinted(VideoPlayer(loop), rl.person)),
                   ),
                 ]),
               ),

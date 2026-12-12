@@ -236,7 +236,10 @@ class YuraClip {
 class YuraLoop {
   final String asset;
   final List<double>? part;
-  const YuraLoop(this.asset, {this.part});
+
+  /// How much of the sides and of the bottom fades softly into the picture.
+  final double side, bottom;
+  const YuraLoop(this.asset, {this.part, this.side = 0.06, this.bottom = 0.14});
 }
 
 /// Loops that play while she talks in a pose (start and end on its picture).
@@ -244,6 +247,9 @@ const yuraLoops = {
   'work_talk': YuraLoop('assets/yura/clips/work_talk_loop.mp4'),
   // Made from the top of hoodie_talk (x 23, y 63, 651 wide of 700x1899).
   'hoodie_talk': YuraLoop('assets/yura/clips/hoodie_talk_loop.mp4', part: [0.0329, 0.0332, 0.93, 0.6099]),
+  // Almost all of home_talk (x 30, y 3, 876 wide of 941x1672). Thin soft
+  // edges: where her hand is raised in the picture must not show through.
+  'home_talk': YuraLoop('assets/yura/clips/home_talk_loop.mp4', part: [0.0319, 0.0018, 0.9309, 0.9321], side: 0.015, bottom: 0.05),
 };
 
 /// Clips by "from>to". Sofa and sofa-talk are the same spot, so both lead
