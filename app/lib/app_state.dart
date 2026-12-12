@@ -1389,27 +1389,25 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Her tiny first reaction to what he said ("Hmm…" to a question, "Aww…" when
   /// he's tired), in her own voice. Saved on the phone, so it plays at once.
-  /// Each recorded sound plays once and is then thrown away; she writes and
-  /// records new ones in the background, so it's never the same "Hmm…".
+  /// She keeps up to 6 of her own recorded sounds for each kind, never plays
+  /// the same one twice in a row, and swaps the oldest for a new one each day
+  /// (her voice service has a small free daily limit, kept for her answers).
   Future<void> _react(String said) async {
     final kind = reactionKind(said);
     if (kind == null || _rand.nextInt(4) == 0) return; // sometimes she just answers
     try {
-      final dir = await _reactDir();
-      if (dir == null) return;
-      final v = settings.groqVoice;
-      final mine = dir.listSync().whereType<File>().where((f) => f.path.split('/').last.startsWith('${v}_${kind}_')).toList();
-      if (mine.isNotEmpty) {
-        final f = mine[_rand.nextInt(mine.length)];
-        final wav = await f.readAsBytes();
-        await f.delete(); // used: never again
-        unawaited(_stockReactions(kind));
-        await voice.playWav(wav);
-      } else {
-        unawaited(_stockReactions(kind));
-      }
+      final mine = await _sounds(kind);
+      unawaited(_stockReactions(kind));
+      if (mine.isEmpty) return;
+      final last = _lastSound[kind] ?? const <String>[];
+      final fresh = mine.where((f) => !last.contains(f.path)).toList();
+      final pick = (fresh.isNotEmpty ? fresh : mine)[_rand.nextInt(fresh.isNotEmpty ? fresh.length : mine.length)];
+      _lastSound[kind] = [...last, pick.path].skip(max(0, last.length + 1 - (mine.length > 3 ? 3 : mine.length - 1))).toList();
+      await voice.playWav(await pick.readAsBytes());
     } catch (_) {}
   }
+
+  final Map<String, List<String>> _lastSound = {};
 
   Future<Directory?> _reactDir() async {
     if (kIsWeb || !settings.voiceout || !settings.realVoice || settings.groqKey.isEmpty) return null;
@@ -1419,9 +1417,19 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     return Directory('$base/own_sounds')..createSync(recursive: true);
   }
 
-  final Set<String> _stocking = {};
+  /// Her recorded sounds for [kind] in her current voice, oldest first.
+  Future<List<File>> _sounds(String kind) async {
+    final dir = await _reactDir();
+    if (dir == null) return [];
+    final v = settings.groqVoice;
+    return dir.listSync().whereType<File>().where((f) => f.path.split('/').last.startsWith('${v}_${kind}_')).toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+  }
 
-  /// Keeps 4 of her own sounds ready for [kind], recorded in her current voice.
+  final Set<String> _stocking = {};
+  final Map<String, String> _soundDay = {};
+
+  /// Records new sounds for [kind]: up to 6, then one fresh one a day.
   Future<void> _stockReactions(String kind) async {
     if (_stocking.contains(kind)) return;
     _stocking.add(kind);
@@ -1429,14 +1437,24 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final dir = await _reactDir();
       if (dir == null) return;
       final v = settings.groqVoice;
+      final today = dayKey(DateTime.now());
       for (var n = 0; n < 6; n++) {
-        final have = dir.listSync().where((f) => f.path.split('/').last.startsWith('${v}_${kind}_')).length;
-        if (have >= 4) return;
+        final have = await _sounds(kind);
+        if (have.length >= 6) {
+          if (_soundDay[kind] == today) return;
+          final made = DateTime.fromMicrosecondsSinceEpoch(int.tryParse(have.first.path.split('_').last.split('.').first) ?? 0);
+          if (DateTime.now().difference(made).inHours < 20) return;
+        }
         final text = own.take(kind);
         if (text == null) return; // she's still writing them
         final wav = await groqVoice.make(settings, text, kind == 'soft' ? 'gentle' : 'neutral', voice: v, trial: true);
         if (wav == null) return;
         await File('${dir.path}/${v}_${kind}_${DateTime.now().microsecondsSinceEpoch}.wav').writeAsBytes(wav);
+        if (have.length >= 6) {
+          await have.first.delete(); // the oldest makes room for the new one
+          _soundDay[kind] = today;
+          return;
+        }
       }
     } catch (_) {
     } finally {

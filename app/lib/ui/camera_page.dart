@@ -259,25 +259,22 @@ class _ListeningGlowState extends State<ListeningGlow> with SingleTickerProvider
   Widget build(BuildContext context) => Stack(
     fit: StackFit.passthrough,
     children: [
-      AnimatedOpacity(
-        opacity: widget.on ? 1 : 0,
-        duration: const Duration(milliseconds: 200),
-        child: AnimatedBuilder(
-          animation: _pulse,
-          builder: (_, _) {
-            final p = 0.75 + 0.25 * Curves.easeInOut.transform(_pulse.value);
-            return Stack(fit: StackFit.passthrough, children: [
-              _halo(Colors.black, 22, 0.9 * p),
-              _halo(Colors.black, 12, 0.8 * p),
-              _halo(Colors.black, 12, 0.6 * p),
-              _halo(widget.color, 14, p),
-              _halo(Colors.white, 5, p),
-              _halo(Colors.white, 3, p),
-              _halo(Colors.white, 2, p),
-            ]);
-          },
+      if (widget.on)
+        // Drawn once (RepaintBoundary); the pulse only fades it, which is light for the phone.
+        FadeTransition(
+          opacity: Tween(begin: 0.8, end: 1.0).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
+          child: RepaintBoundary(
+            child: Stack(fit: StackFit.passthrough, children: [
+              _halo(Colors.black, 22, 0.9),
+              _halo(Colors.black, 12, 0.8),
+              _halo(Colors.black, 12, 0.6),
+              _halo(widget.color, 14, 1),
+              _halo(Colors.white, 5, 1),
+              _halo(Colors.white, 3, 1),
+              _halo(Colors.white, 2, 1),
+            ]),
+          ),
         ),
-      ),
       widget.child,
     ],
   );
