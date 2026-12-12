@@ -3,12 +3,15 @@ package com.hiro.yura
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 /**
  * "Yura touch helper": lets tiny Yura swipe reels when Hiro asks
- * ("Hey Yura, scroll"). It only performs swipes and taps on request.
- * It does not read the screen (no window content, no events used).
+ * ("Hey Yura, scroll"), and type a message into the chat box of the app
+ * that's open, then tap Send only after Hiro says yes. It looks at the
+ * screen only while doing one of these, when he asks. Nothing is saved.
  */
 class YuraTouchService : AccessibilityService() {
     companion object {
@@ -61,5 +64,66 @@ class YuraTouchService : AccessibilityService() {
             else -> return false
         }
         return dispatchGesture(builder.build(), null, null)
+    }
+
+    /** The message box of the open chat (the focused one, else the lowest on screen). */
+    private fun messageBox(): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        var best: AccessibilityNodeInfo? = null
+        var bestBottom = -1
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        val r = android.graphics.Rect()
+        while (queue.isNotEmpty()) {
+            val n = queue.removeFirst()
+            if (n.isEditable && n.isVisibleToUser) {
+                if (n.isFocused) return n
+                n.getBoundsInScreen(r)
+                if (r.bottom > bestBottom) {
+                    bestBottom = r.bottom
+                    best = n
+                }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return best
+    }
+
+    /** The app that's on screen now (package name). */
+    fun screenApp(): String = rootInActiveWindow?.packageName?.toString() ?: ""
+
+    /** Writes [text] into the chat box (replacing what's there). */
+    fun typeText(text: String): Boolean {
+        val box = messageBox() ?: return false
+        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    /** What's written in the chat box now (to check before sending). */
+    fun boxText(): String? {
+        val box = messageBox() ?: return null
+        if (android.os.Build.VERSION.SDK_INT >= 26 && box.isShowingHintText) return ""
+        return box.text?.toString() ?: ""
+    }
+
+    /** Taps the app's Send button. */
+    fun tapSend(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        val words = Regex("^(send|send message|send sms|send mms|send text|sent|submit)$", RegexOption.IGNORE_CASE)
+        while (queue.isNotEmpty()) {
+            val n = queue.removeFirst()
+            val id = n.viewIdResourceName ?: ""
+            val label = (n.contentDescription ?: n.text)?.toString()?.trim() ?: ""
+            if (n.isVisibleToUser && !n.isEditable && (id.endsWith(":id/send") || id.endsWith("send_button") || id.endsWith(":id/send_btn") || words.matches(label))) {
+                var c: AccessibilityNodeInfo? = n
+                while (c != null && !c.isClickable) c = c.parent
+                if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return false
     }
 }

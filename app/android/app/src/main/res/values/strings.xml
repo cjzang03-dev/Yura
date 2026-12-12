@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="yura_touch_label">Yura touch helper</string>
-    <string name="yura_touch_about">Lets tiny Yura scroll reels and videos for you when you ask her ("Hey Yura, scroll"). She only swipes or taps when you ask, and she does not read your screen.</string>
+    <string name="yura_touch_about">Lets tiny Yura scroll reels for you ("Hey Yura, scroll") and type a message into the chat you have open ("Yura, type: I\'m coming"). She taps Send only after you say yes. She looks at the screen only while doing what you asked, and saves nothing.</string>
+    <string name="yura_notify_label">Yura message helper</string>
 </resources>

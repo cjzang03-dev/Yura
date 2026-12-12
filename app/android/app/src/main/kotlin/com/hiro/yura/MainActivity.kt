@@ -36,7 +36,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yura/device").setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yura/device")
+        // New chat messages go to Yura while she's running (she tells Hiro who wrote).
+        YuraNotifyService.onNew = { m -> runOnUiThread { try { channel.invokeMethod("message", m) } catch (e: Exception) {} } }
+        channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
                     "hasUsageAccess" -> result.success(hasUsageAccess())
@@ -102,6 +105,22 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "touchReady" -> result.success(YuraTouchService.instance != null)
+                    "messagesReady" -> {
+                        val on = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+                        result.success(on.contains(packageName))
+                    }
+                    "openMessageAccess" -> {
+                        startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "messages" -> result.success(YuraNotifyService.list())
+                    "replyMessage" -> result.success(
+                        YuraNotifyService.instance?.reply(call.argument<Int>("id") ?: -1, call.argument<String>("text") ?: "") ?: false
+                    )
+                    "typeText" -> result.success(YuraTouchService.instance?.typeText(call.argument<String>("text") ?: "") ?: false)
+                    "boxText" -> result.success(YuraTouchService.instance?.boxText())
+                    "tapSend" -> result.success(YuraTouchService.instance?.tapSend() ?: false)
+                    "screenApp" -> result.success(YuraTouchService.instance?.screenApp() ?: "")
                     "openTouchSettings" -> {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(true)

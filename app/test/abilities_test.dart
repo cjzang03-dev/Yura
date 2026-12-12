@@ -11,6 +11,10 @@ import 'package:yura/core/extras.dart';
 
 class FakeCtx implements AbilityContext {
   @override
+  Future<String> draftMessage(String app, String who, String text) async => 'draft $app|$who|$text';
+  @override
+  Future<String> typeInChat(String text) async => 'typed $text';
+  @override
   final Settings settings = Settings();
   @override
   final Life life = Life();
@@ -81,6 +85,14 @@ Done, Boss! All set.''';
     expect(ctx.settings.contacts.single.name, 'Karma');
     expect(notes.where((n) => n.url != null && n.url!.contains('youtube')), isNotEmpty);
     expect(notes.length, greaterThanOrEqualTo(10));
+  });
+
+  test('a message for someone is only written (sent after his yes)', () async {
+    final ctx = FakeCtx();
+    final r = parseReply("[[mode=normal; mood=neutral; place=room]]\n[[message send=whatsapp | Karma | I'll be late.]]\nOkay, writing to Karma.");
+    expect(r.text, 'Okay, writing to Karma.');
+    final notes = await runAbilities(r.actions, ctx);
+    expect(notes.single.text, "draft whatsapp|Karma|I'll be late.");
   });
 
   test('unknown or broken actions are ignored safely', () async {

@@ -39,6 +39,7 @@ import 'core/real_voice.dart';
 import 'core/world.dart';
 import 'core/scenes.dart';
 import 'core/occasions.dart';
+import 'core/messages.dart';
 
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -586,6 +587,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     notifyListeners();
     unawaited(refreshWeather());
     unawaited(_learnFestivals());
+    phone.onMessage(_onMessage); // who messaged him (once he allows it)
     // Look at his songs once now, so the first "play …" starts at once.
     if (isAndroid) {
       unawaited(() async {
@@ -772,6 +774,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     chat.add(mine);
     _saveChat();
     notifyListeners();
+    // Messages waiting for "yes", and "type: …": her voice answers even over other apps.
+    final msg = audio == null && isAndroid ? await _messageQuick(text) : null;
+    if (msg != null) {
+      chat.add(ChatItem('yura', msg));
+      _saveChat();
+      busy = false;
+      notifyListeners();
+      if (inBackground) unawaited(mini.say(msg.length > 90 ? '${msg.substring(0, 88)}…' : msg));
+      await say(msg, mood: 'gentle');
+      if (fromVoice && draft != null && mode != 'dnd') unawaited(talk(continuing: true)); // listen for his yes
+      return;
+    }
     // Instant commands (no waiting for her brain): reels, dark mode, torch…
     final quick = audio == null ? await _quick(text) : null;
     if (quick != null) {
@@ -830,6 +844,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // News: fresh headlines from free news feeds (no key, saves Google Search).
     final news = audio == null && wantsNews(text) ? headlinesText(await headlines()) : '';
     try {
+      // His messages go to her brain only when he asks about them.
+      final inbox = isAndroid && audio == null && asksAboutMessages(text) && await phone.messagesReady() ? messagesForBrain(await phone.messages(), DateTime.now()) : '';
       final persona = buildPersona(
         settings: settings,
         mode: mode,
@@ -840,6 +856,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         battery: battery == null ? '' : '${battery!.level}%${battery!.charging ? ', charging' : ''}',
         outfit: outfitText(sceneNow),
         note:
+            (inbox.isEmpty ? '' : '$inbox\n') +
+            (draft != null && draft!.fresh ? 'A message is waiting for his yes: ${draft!.confirm} (if he changes it, write it again with message send). ' : '') +
             (seen != null
                 ? 'CAMERA MODE: Hiro is showing you what his phone camera sees right now (the attached picture). You are out with him, standing next to him there. '
                       'Answer about what you see when it fits his message (name things, read signs for him, react like a friend), in 1-2 short sentences. Never describe people in a hurtful way. '
@@ -932,7 +950,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         reply.actions.add((id: 'open app', value: askedApp));
       }
       final searched = List.of(lastSources);
+      _draftSay = null;
       final notes = await runAbilities(reply.actions, this);
+      // A message waiting for his yes: she reads out exactly what will be sent.
+      if (_draftSay != null) reply.text = '${reply.text.trim()} $_draftSay'.trim();
       chat.add(ChatItem('yura', reply.text));
       for (final n in notes) {
         chat.add(ChatItem('note', n.text, url: n.url, button: n.buttonLabel, soft: n.soft));
@@ -979,7 +1000,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       // until Hiro goes quiet or says goodbye.
       final bye = RegExp(r"^(bye|goodbye|stop|that'?s all|thanks?,? yura|thank you,? yura|good ?night)\b|\brest now\b", caseSensitive: false).hasMatch(text);
       _justWoke = false;
-      if (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd' && !inBackground) {
+      final waitingYes = _fromVoice && draft != null && draft!.fresh && mode != 'dnd';
+      if (waitingYes || (_fromVoice && settings.handsFree && !bye && toOpen == null && mode != 'dnd' && !inBackground)) {
         await Future.delayed(const Duration(milliseconds: 350));
         unawaited(talk(continuing: true));
       }
@@ -1336,6 +1358,124 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } else {
       await say(line, mood: 'gentle');
     }
+  }
+
+  /* ---------- messages ---------- */
+  /// A message waiting for Hiro's "yes" (nothing is sent before that).
+  Draft? draft;
+  String? _draftSay; // read out after her reply: the exact words that will go
+  final _announced = <String, DateTime>{};
+  final _newCount = <String, int>{};
+
+  /// A new message arrived: she says who (name only, never the text).
+  void _onMessage(ChatMsg m) {
+    if (!settings.tellMessages || mode == 'dnd' || sleeping || bedtimeAt(DateTime.now())) return;
+    final k = '${m.app}|${m.who}|${m.group}';
+    final last = _announced[k];
+    if (last != null && DateTime.now().difference(last) < const Duration(minutes: 2)) return; // already told him
+    _newCount[k] = (_newCount[k] ?? 0) + 1;
+    if (_newCount[k]! > 1) return; // waiting already: a few in a row become one line
+    Timer(const Duration(seconds: 4), () async {
+      final n = _newCount.remove(k) ?? 1;
+      _announced[k] = DateTime.now();
+      final line = announceLine(m, n);
+      chat.add(ChatItem('note', '💬 ${line.replaceFirst('Hiro, ', '')}', soft: true));
+      _saveChat();
+      notifyListeners();
+      if (listening || busy || _saying) return; // never over him or over herself
+      if (inBackground) unawaited(mini.say('💬 ${m.who}'));
+      await say(line, mood: 'neutral');
+    });
+  }
+
+  @override
+  Future<String> draftMessage(String app, String who, String text) async {
+    who = who.trim();
+    text = cleanMessage(text, who);
+    if (text.isEmpty) return _draftSay = 'What should I tell $who?';
+    final name = appName(app);
+    final hit = latestFrom(await phone.messages(), who, app: name, needReply: true);
+    if (hit != null) {
+      // They wrote recently: answer through that message's own Reply.
+      draft = Draft('reply', hit.app, hit.who, text, msgId: hit.id);
+    } else {
+      final c = findContact(settings.contacts, who);
+      final num = (c?.phone ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+      final use = name.isNotEmpty ? name : (num.isNotEmpty ? 'WhatsApp' : '');
+      if (use == 'WhatsApp' || use == 'Messages') {
+        if (num.isEmpty) return _draftSay = "I don't have $who's number yet. Tell me and I'll save it.";
+        // The chat opens with the words already written; Send waits for his yes.
+        await launcher.openUrl(use == 'WhatsApp' ? 'https://wa.me/$num?text=${Uri.encodeComponent(text)}' : 'sms:$num?body=${Uri.encodeComponent(text)}');
+        draft = Draft('typed', use, c?.name ?? who, text);
+      } else if (use.isEmpty) {
+        return _draftSay = 'Which app should I use for $who? WhatsApp, Messenger, Instagram…?';
+      } else {
+        await launcher.openApp(use);
+        draft = Draft('open', use, who, text);
+        _draftSay = 'Open your chat with $who, then say "type it" and I\'ll write: “$text”';
+        return '📝 For $who on $use: “$text”\nOpen the chat, then say "type it".';
+      }
+    }
+    _draftSay = draft!.confirm;
+    return '📝 ${draft!.confirm}\nSay "yes" to send, or "no".';
+  }
+
+  @override
+  Future<String> typeInChat(String text) async {
+    text = cleanMessage(text, '');
+    if (text.isEmpty) return 'What should I write?';
+    if (!await phone.touchReady()) return 'Turn on my touch helper first (Settings → Messages), then I can type for you.';
+    if (!await phone.typeText(text)) return "I can't find a chat box on the screen. Open the chat first, okay?";
+    draft = Draft('typed', '', '', text);
+    _draftSay = 'Written: “$text” Send it?';
+    return '📝 $_draftSay';
+  }
+
+  /// "yes" / "no" for a waiting message, "type it", and "type: …".
+  Future<String?> _messageQuick(String text) async {
+    final t = quickText(text);
+    if (draft != null && !draft!.fresh) draft = null;
+    final d = draft;
+    if (d != null) {
+      if (d.how == 'open' && (typeIt.hasMatch(t) || yesSend.hasMatch(t))) return _typeDraft();
+      if (yesSend.hasMatch(t)) return _sendDraft();
+      if (noSend.hasMatch(t)) {
+        draft = null;
+        if (d.how == 'typed') unawaited(phone.typeText('')); // clear the box
+        return 'Okay, not sent.';
+      }
+    }
+    final words = typeWords(text);
+    if (words != null) {
+      _draftSay = null;
+      return typeInChat(words);
+    }
+    return null;
+  }
+
+  Future<String> _typeDraft() async {
+    final d = draft!;
+    if (!await phone.touchReady()) return 'Turn on my touch helper first (Settings → Messages), then say "type it" again.';
+    if (!await phone.typeText(d.text)) return "I can't find the chat box. Open your chat with ${d.who}, then say \"type it\".";
+    draft = d.typed();
+    return 'Written: “${d.text}” Send it?';
+  }
+
+  Future<String> _sendDraft() async {
+    final d = draft!;
+    draft = null;
+    final to = d.who.isEmpty ? '' : ' to ${d.who}';
+    if (d.how == 'reply') {
+      final ok = await phone.replyMessage(d.msgId, d.text);
+      return ok ? _sass('Sent$to ✓', ['Sent$to ✓ You owe me one.', 'Done, sent$to ✓']) : "Hmm, ${d.app} didn't take it. Open the chat and say \"type: ${d.text}\".";
+    }
+    if (!await phone.touchReady()) return "It's written in the chat. Tap Send yourself (my touch helper is off: Settings → Messages).";
+    final box = await phone.boxText();
+    if (box == null) return "I can't see the chat box right now. Tap Send yourself, okay?";
+    String norm(String x) => x.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (norm(box) != norm(d.text)) return "The words in the box changed, so I won't press Send myself. Tap Send if it looks right.";
+    final ok = await phone.tapSend();
+    return ok ? _sass('Sent$to ✓', ['Sent$to ✓ You owe me one.', 'Done, sent$to ✓']) : "I couldn't find the Send button. Tap it yourself, okay?";
   }
 
   /* ---------- instant commands (no brain needed) ---------- */

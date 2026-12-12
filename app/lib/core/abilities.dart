@@ -40,6 +40,10 @@ abstract class AbilityContext {
   Future<String> reel(String cmd);
   /// What big Yura is busy with (cooking, news…), for her picture.
   void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)});
+  /// A message for someone, written and waiting for Hiro's "yes" (never sent before that).
+  Future<String> draftMessage(String app, String who, String text);
+  /// Writes words into the chat he has open (sent only after his "yes").
+  Future<String> typeInChat(String text);
 }
 
 class Ability {
@@ -148,6 +152,16 @@ final List<Ability> abilities = [
       }
       return Note('', url: r.url, buttonLabel: r.label);
     }, raw: true),
+  Ability('message send', '[[message send=<app: whatsapp|messenger|instagram|telegram|sms|any> | <person> | <ONLY the words that person will read>]]',
+      'write a message to someone; it goes only after Hiro says yes', (v, ctx) async {
+    final p = _split(v);
+    if (p.length < 3 || p[1].isEmpty) return null;
+    return Note(await ctx.draftMessage(p[0], p[1], p.skip(2).join(' | ')), soft: true);
+  }, raw: true),
+  Ability('message type', '[[message type=<ONLY the words to write>]]', 'type into the chat he has open (sent only after he says yes)', (v, ctx) async {
+    if (v.trim().isEmpty) return null;
+    return Note(await ctx.typeInChat(v), soft: true);
+  }, raw: true),
   Ability('contact add', '[[contact add=<name> | <phone with country code> | <email, optional>]]', 'save a contact Hiro gives you', (v, ctx) async {
     final p = _split(v);
     if (p.isEmpty || p[0].isEmpty || (p.length < 2)) return null;

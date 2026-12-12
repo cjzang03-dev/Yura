@@ -4,6 +4,7 @@ import 'song_player.dart' show Song;
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'launcher.dart' show isAndroid;
+import 'messages.dart';
 
 class Device {
   static const _ch = MethodChannel('yura/device');
@@ -95,6 +96,29 @@ class Device {
   /// lets tiny Yura swipe reels for him. It only makes swipes and taps when
   /// he asks; it never reads the screen.
   Future<bool> touchReady() async => await _call<bool>('touchReady') ?? false;
+
+  // ---- messages (only after Hiro allows Notification access) ----
+  Future<bool> messagesReady() async => await _call<bool>('messagesReady') ?? false;
+  Future<void> openMessageAccess() => _call('openMessageAccess');
+  Future<List<ChatMsg>> messages() async =>
+      [for (final m in (await _call<List<Object?>>('messages') ?? const []).whereType<Map>()) chatMsgFrom(m)];
+  /// Replies through the message's own notification (the app sends it).
+  Future<bool> replyMessage(int id, String text) async => await _call<bool>('replyMessage', {'id': id, 'text': text}) ?? false;
+  /// Touch helper: writes into the chat box of the app on screen.
+  Future<bool> typeText(String text) async => await _call<bool>('typeText', {'text': text}) ?? false;
+  /// What's in that chat box now (null: no box found).
+  Future<String?> boxText() => _call<String>('boxText');
+  Future<bool> tapSend() async => await _call<bool>('tapSend') ?? false;
+  Future<String> screenApp() async => await _call<String>('screenApp') ?? '';
+
+  /// New messages as they arrive (while Yura is running).
+  void onMessage(void Function(ChatMsg m) f) {
+    if (!isAndroid) return;
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'message' && call.arguments is Map) f(chatMsgFrom(call.arguments as Map));
+      return null;
+    });
+  }
   Future<void> openTouchSettings() => _call('openTouchSettings');
 
   /// next, back, like, pause. Returns false if the touch helper is off.

@@ -695,9 +695,9 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             if (isAndroid) ...[
               const SizedBox(height: 4),
-              const Text('📱 Reel scrolling (Yura touch helper)'),
+              const Text('📱 Yura touch helper (reels and typing)'),
               _note(
-                'Say "Hey Yura, scroll", "go back", "like it", "keep scrolling". Tiny Yura pushes the reel for you. She only swipes when you ask, only in video apps, and never reads your screen.',
+                'Reels: "Hey Yura, scroll", "go back", "like it", "keep scrolling". Messages: she types into the chat you have open and taps Send only after you say yes. She looks at the screen only while doing what you asked.',
               ),
               FutureBuilder<bool>(
                 future: s.phone.touchReady(),
@@ -720,7 +720,30 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
               ),
-              _note('In the page that opens: Installed apps (or Downloaded services) → Yura touch helper → On.'),
+              _note('In the page that opens: Installed apps (or Downloaded services) → Yura touch helper → On. (Already on from before? Turn it off and on once so she can type.)'),
+              const SizedBox(height: 4),
+              const Text('💬 Messages'),
+              _note(
+                'She sees new messages from WhatsApp, Messenger, Instagram, Telegram, SMS and Gmail. Ask "any new messages?" or "what did Karma say?". "Tell Karma I\'ll be late": she writes only "I\'ll be late", reads it to you and sends it only when you say yes.',
+              ),
+              FutureBuilder<bool>(
+                future: s.phone.messagesReady(),
+                builder: (context, snap) => _status(
+                  snap.data ?? false,
+                  'Message reading is on',
+                  'Message reading is off',
+                  button: 'Turn on',
+                  onTap: () async {
+                    await s.phone.openMessageAccess();
+                    setState(() {});
+                  },
+                ),
+              ),
+              _note('In the page that opens: Yura message helper → Allow.'),
+              _switch('Tell me who messaged', s.settings.tellMessages, (v) {
+                s.settings.tellMessages = v;
+                _save();
+              }, sub: 'She says the name only ("Hiro, Karma messaged you on WhatsApp"), never the message, so people around you don\'t hear it.'),
             ],
             _switch('👀 Watch with me', s.watching, (v) async {
               if (v) {
