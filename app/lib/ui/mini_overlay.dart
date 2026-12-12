@@ -117,7 +117,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       _since = DateTime.now();
       _idle();
     }
-    if (e['say'] is String) _say(e['say'] as String);
+    if (e['say'] is String) _say(e['say'] as String, ms: (e['ms'] as num?)?.toInt() ?? 6000);
     if (e['kind'] is String) {
       final spot = e['spot'];
       _appChanged(e['kind'] as String, pkg: e['pkg'] as String? ?? '', saved: spot is Map ? Offset((spot['x'] as num).toDouble(), (spot['y'] as num).toDouble()) : null);
@@ -136,9 +136,19 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     } catch (_) {}
   }
 
+  Offset _placedAt = Offset.zero; // where she last moved herself
+
+  /// A spot in an app: always at the left or right side, never over the middle
+  /// (where text and buttons are), and not too high or low.
+  Offset _sideSpot(Offset p) {
+    final right = p.dx + _w / 2 > _sw / 2;
+    return Offset(right ? _sw - _w - 2 : 2.0, p.dy.clamp(_sh * 0.12, _sh * 0.62));
+  }
+
   Future<void> _place(double x, double y) async {
     _x = x.clamp(0, max(0, _sw - (_bubbleOpen ? _bw : _w)));
     _y = y.clamp(0, max(0, _sh - (_bubbleOpen ? _bh : _h)));
+    _placedAt = Offset(_x, _y);
     try {
       await FlutterOverlayWindow.moveOverlay(OverlayPosition(_x, _y));
     } catch (_) {}
@@ -166,11 +176,11 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _kind = kind;
     _pkg = pkg;
     // Did Hiro move her in the app he just left? Then that's her spot there from now on.
-    if (wasPkg.isNotEmpty && (was == 'video' || was == 'social' || was == 'other' || was == 'browser') && !_moving) {
-      final setX = _x, setY = _y;
+    if (wasPkg.isNotEmpty && (was == 'video' || was == 'social' || was == 'other' || was == 'browser') && !_moving && !_bubbleOpen) {
       await _syncPosition();
-      if ((Offset(_x, _y) - Offset(setX, setY)).distance > 14) {
-        await FlutterOverlayWindow.shareData({'spot': {'pkg': wasPkg, 'x': _x, 'y': _y}});
+      if ((Offset(_x, _y) - _placedAt).distance > 40) {
+        final s = _sideSpot(Offset(_x, _y));
+        await FlutterOverlayWindow.shareData({'spot': {'pkg': wasPkg, 'x': s.dx, 'y': s.dy}});
       }
     }
     if (kind == 'private') {
@@ -193,8 +203,9 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     // An app is open: hop onto it. If Hiro once moved her in this app, she
     // goes back to that spot; otherwise she sits on the right edge, a third
     // of the way down (out of the way of most apps' top buttons and bottom bars).
-    final spot = saved != null
-        ? (x: saved.dx, y: saved.dy)
+    final side = saved == null ? null : _sideSpot(saved);
+    final spot = side != null
+        ? (x: side.dx, y: side.dy)
         : switch (kind) {
             'social' => (x: 2.0, y: _sh * 0.30), // reels: their buttons are on the right
             _ => (x: _sw - _w - 2, y: _sh * 0.34),
@@ -355,10 +366,13 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
 
   /* ---------- speech bubble ---------- */
 
+  Offset? _beforeBubble, _bubbleAt; // where she sat, and where the bubble window ended up
+
   Future<void> _say(String text, {int ms = 6000}) async {
     _bubbleTimer?.cancel();
     if (!_bubbleOpen) {
       await _syncPosition();
+      _beforeBubble = Offset(_x, _y);
       // grow the window around her (her feet stay where they are)
       final nx = _x - (_bw - _w) / 2, ny = _y - (_bh - _h);
       _bubbleOpen = true;
@@ -367,6 +381,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
         _x = nx;
         _y = ny;
       } catch (_) {}
+      await _syncPosition(); // near the edge Android moves the wide window inwards
+      _bubbleAt = Offset(_x, _y);
     }
     setState(() => _bubble = text);
     _bubbleTimer = Timer(Duration(milliseconds: ms), _closeBubble);
@@ -376,7 +392,14 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     if (!_bubbleOpen) return;
     setState(() => _bubble = '');
     await _syncPosition();
-    final nx = _x + (_bw - _w) / 2, ny = _y + (_bh - _h);
+    var nx = _x + (_bw - _w) / 2, ny = _y + (_bh - _h);
+    // Not dragged while talking? Back to exactly where she sat (no creeping
+    // towards the middle of the screen each time she talks).
+    if (_beforeBubble != null && _bubbleAt != null && (Offset(_x, _y) - _bubbleAt!).distance < 14) {
+      nx = _beforeBubble!.dx;
+      ny = _beforeBubble!.dy;
+    }
+    _beforeBubble = _bubbleAt = null;
     _bubbleOpen = false;
     try {
       await FlutterOverlayWindow.updateOverlay(x: nx.round(), y: ny.round(), width: _w.round(), height: _h.round(), enableDrag: true);
@@ -421,6 +444,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
           if (_pose != 'dance') setState(() => _pose = 'dance');
         });
       } else {
+        if (_pose == 'dance') setState(() => _pose = _onFloor ? 'stand' : 'sit');
         _idle();
       }
     }

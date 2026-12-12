@@ -97,9 +97,10 @@ class Mini {
   }
 
   /// A speech bubble over tiny Yura.
-  Future<void> say(String text) async {
+  /// [ms]: how long the bubble stays (default: by length).
+  Future<void> say(String text, {int? ms}) async {
     try {
-      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'say': text});
+      if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.shareData({'say': text, 'ms': ?ms});
     } catch (_) {}
   }
 

@@ -426,25 +426,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } catch (_) {}
   }
 
+  bool _miniMusic = false;
+
   Future<void> _checkApp() async {
     if (!inBackground) return;
-    // Tiny Yura's moods: battery, music (she dances), cold, sleepy.
-    if (DateTime.now().difference(_lastMood).inSeconds >= 12) {
-      _lastMood = DateTime.now();
-      final b = await phone.battery();
-      unawaited(
-        mini.mood({
-          'battery': b?.level ?? -1,
-          'charging': b?.charging ?? false,
-          'music': await phone.musicPlaying(),
-          'temp': weather.temp ?? 99,
-          'city': weather.city,
-          'hour': DateTime.now().hour,
-          'outfit': tinyOutfit(now: DateTime.now(), kira: wearsKira(settings.outfit, DateTime.now()), season: season),
-          'weather': weatherKind,
-        }),
-      );
-    }
     _homeApp ??= await phone.homeApp();
     final pkg = await phone.foregroundApp();
     // Without "Usage access" she can't tell which app is open, so she can't
@@ -461,6 +446,28 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (!const ['video', 'social'].contains(_appKind)) _stopAutoScroll();
       final saved = appSpots[pkg];
       if (settings.appAware) unawaited(mini.app(_appKind, pkg: pkg, spot: saved));
+    }
+    // Tiny Yura's moods: battery, music (she dances), cold, sleepy.
+    // Music is checked every time, so she starts and stops dancing with it;
+    // sound from reels and videos isn't music for dancing (her own songs are).
+    // (Her own voice plays as media too: while she talks or listens it isn't music.)
+    final music = songPlayer.playing || (!const ['video', 'social'].contains(_appKind) && !_saying && !speaking && !listening && await phone.musicPlaying());
+    if (music != _miniMusic || DateTime.now().difference(_lastMood).inSeconds >= 12) {
+      _miniMusic = music;
+      _lastMood = DateTime.now();
+      final b = await phone.battery();
+      unawaited(
+        mini.mood({
+          'battery': b?.level ?? -1,
+          'charging': b?.charging ?? false,
+          'music': music,
+          'temp': weather.temp ?? 99,
+          'city': weather.city,
+          'hour': DateTime.now().hour,
+          'outfit': tinyOutfit(now: DateTime.now(), kira: wearsKira(settings.outfit, DateTime.now()), season: season),
+          'weather': weatherKind,
+        }),
+      );
     }
     // "Watch with me": now and then she looks at the screen and reacts.
     // Only video and reels apps: never chats, browsers, searches or other apps.
@@ -781,7 +788,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       _saveChat();
       busy = false;
       notifyListeners();
-      if (inBackground) unawaited(mini.say(msg.length > 90 ? '${msg.substring(0, 88)}…' : msg));
+      if (inBackground && !settings.voiceout) unawaited(mini.say(msg.length > 90 ? '${msg.substring(0, 88)}…' : msg));
       await say(msg, mood: 'gentle');
       if (fromVoice && draft != null && mode != 'dnd') unawaited(talk(continuing: true)); // listen for his yes
       return;
@@ -979,7 +986,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         _justWoke = false;
         return;
       }
-      if (inBackground) unawaited(mini.say(speakable(reply.text).length > 90 ? '${speakable(reply.text).substring(0, 88)}…' : speakable(reply.text)));
+      // Without her voice, tiny Yura shows the words; with it, they show as she says them.
+      if (inBackground && (!settings.voiceout || mode == 'dnd')) unawaited(mini.say(speakable(reply.text).length > 90 ? '${speakable(reply.text).substring(0, 88)}…' : speakable(reply.text)));
       final Future<void> speech;
       if (feed != null && early != null) {
         // She's already talking: hand her the rest of the reply.
@@ -1078,7 +1086,6 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Say the pieces in [feed], one after another; more may arrive while she talks.
   Future<void> _speak(SpeechFeed feed, String mood) async {
-    _showCaption(feed.text);
     final my = ++_sayToken;
     _saying = true;
     try {
@@ -1097,6 +1104,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           if (my != _sayToken) return; // stopped or replaced
           if (wav == null) break;
           next = i + 1 < feed.parts.length ? make(i + 1) : null;
+          _sayingNow(feed.parts[i], wav); // her words show as she says them
           if (!await voice.playWav(wav)) break;
           if (my != _sayToken) return;
           i++;
@@ -1106,13 +1114,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
               if (my != _sayToken) return;
             }
             if (i >= feed.parts.length) break;
-            _showCaption(feed.text);
             next = make(i);
           }
         }
         if (settings.ttsModel != model) unawaited(saveSettings());
         if (i >= feed.parts.length) {
-          _showCaption(feed.text, hideAfter: const Duration(milliseconds: 2500));
+          _showCaption(feed.parts.last, hideAfter: const Duration(milliseconds: 1500));
           return;
         }
         if ((realVoice.resting || settings.key.isEmpty) && (groqVoice.resting || settings.groqKey.isEmpty) && !_toldVoiceRest) {
@@ -1132,6 +1139,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         feed.parts.removeRange(0, i);
       }
       final spoken = feed.text;
+      _sayingNow(spoken, null);
       await voice.speak(spoken, voice: settings.voice, rate: settings.rate, pitch: settings.pitch, mood: mood);
       _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
     } finally {
@@ -1141,6 +1149,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         notifyListeners();
       }
     }
+  }
+
+  /// What she's saying right now: on screen (and on tiny Yura's bubble when
+  /// he's in another app) for as long as this piece of her voice lasts.
+  void _sayingNow(String text, Uint8List? wav) {
+    var ms = 1200 + text.length * 70;
+    if (wav != null && wav.length > 44) {
+      final byteRate = ByteData.sublistView(wav, 28, 32).getUint32(0, Endian.little);
+      if (byteRate > 0) ms = (wav.length - 44) * 1000 ~/ byteRate + 500;
+    }
+    _showCaption(text);
+    if (inBackground) unawaited(mini.say(text.length > 120 ? '${text.substring(0, 118)}…' : text, ms: ms));
   }
 
   void _showCaption(String text, {Duration? hideAfter}) {
