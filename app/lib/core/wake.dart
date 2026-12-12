@@ -140,9 +140,12 @@ class WakeWord {
   }
 
   /// Let the microphone go while Yura listens to Hiro properly.
+  DateTime pausedAt = DateTime(2000);
+
   Future<void> pause() async {
     if (!running || paused) return;
     paused = true;
+    pausedAt = DateTime.now();
     // Let go of the microphone right away, so her proper listening can use it.
     await _ear?.stop();
     await _voice?.stopListening();
@@ -153,6 +156,16 @@ class WakeWord {
     if (!running || !paused) return;
     paused = false;
     if (_ear != null && !await _ear!.start()) problem = _ear!.problem;
+  }
+
+  /// Still hearing? A microphone taken by another app (a call, a voice note,
+  /// the camera) or stopped by the phone is opened again.
+  Future<void> heal() async {
+    final ear = _ear;
+    if (!running || paused || ear == null) return;
+    if (ear.running && DateTime.now().difference(ear.lastSound) < const Duration(seconds: 8)) return;
+    await ear.stop();
+    if (!await ear.start()) problem = ear.problem;
   }
 
   Future<void> stop() async {

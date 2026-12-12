@@ -298,11 +298,12 @@ Future<String> groqSee(Settings settings, ({String stable, String context}) syst
 }
 
 /// Ears: Whisper writes down Hiro's voice message. Null if it couldn't.
-/// [nameOnly]: a quick check for her name ("Hey Yura") on the faster model,
-/// so his real messages keep the best one (each has its own free limit).
+/// Quick model first, the other one when it rests (each has its own free limit).
+/// [nameOnly]: just a check for her name ("Hey Yura") (counted separately).
 Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', bool nameOnly = false}) async {
   if (settings.groqKey.isEmpty) return null;
-  for (final model in nameOnly ? const ['whisper-large-v3-turbo'] : const ['whisper-large-v3-turbo', 'whisper-large-v3']) {
+  // (Her name: the quick model, and the other one when it rests, so she never goes deaf.)
+  for (final model in const ['whisper-large-v3-turbo', 'whisper-large-v3']) {
     if (_groqResting[model]?.isAfter(DateTime.now()) ?? false) continue;
     try {
       final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))

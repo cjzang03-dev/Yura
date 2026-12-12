@@ -132,6 +132,7 @@ class NameEar {
   final List<DateTime> _misses = [];
   String problem = '';
   int checks = 0;
+  DateTime lastSound = DateTime.now(); // the mic is still sending sound
 
   Future<bool> start() async {
     if (running) return true;
@@ -151,7 +152,8 @@ class NameEar {
         androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition),
       ));
       _bursts.reset();
-      _sub = stream.listen(_onSound, onError: (e) => problem = '$e');
+      lastSound = DateTime.now();
+      _sub = stream.listen(_onSound, onError: (e) => problem = '$e', onDone: () => running = false);
       running = true;
       problem = '';
       return true;
@@ -171,6 +173,7 @@ class NameEar {
   }
 
   void _onSound(Uint8List pcm) {
+    lastSound = DateTime.now();
     final bursts = _bursts.add(pcm);
     if (busy()) return; // she's talking or listening: her own voice mustn't count
     for (final b in bursts) {

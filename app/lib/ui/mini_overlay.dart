@@ -477,8 +477,47 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     if (_told == 'idle') _adventure();
   }
 
+  /* ---------- long press: hide ---------- */
+  Timer? _press;
+  Offset? _pressAt;
+  bool _hiding = false;
+
+  Future<void> _pressStart() async {
+    _press?.cancel();
+    _pressAt = null;
+    try {
+      final p = await FlutterOverlayWindow.getOverlayPosition();
+      _pressAt = Offset(p.x, p.y);
+    } catch (_) {}
+    _press = Timer(const Duration(milliseconds: 700), () async {
+      // Dragged her somewhere? That's moving her, not hiding her.
+      try {
+        final p = await FlutterOverlayWindow.getOverlayPosition();
+        if (_pressAt != null && (Offset(p.x, p.y) - _pressAt!).distance > 24) return;
+      } catch (_) {}
+      await _hide();
+    });
+  }
+
+  void _pressEnd() {
+    _press?.cancel();
+    _press = null;
+  }
+
+  Future<void> _hide() async {
+    if (_hiding) return;
+    _hiding = true;
+    _press?.cancel();
+    try {
+      await FlutterOverlayWindow.shareData({'hidden': true});
+      await FlutterOverlayWindow.closeOverlay();
+    } catch (_) {}
+    _hiding = false;
+  }
+
   @override
   void dispose() {
+    _press?.cancel();
     _sub?.cancel();
     _tick?.cancel();
     _bubbleTimer?.cancel();
@@ -490,13 +529,18 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     final busy = _pose == 'listen' || _pose == 'think' || _pose == 'wave';
-    final her = GestureDetector(
+    final her = Listener(
+      // Long press (held still 0.7 s) hides her. Counted from the finger itself,
+      // because dragging her window can swallow the normal long-press.
+      onPointerDown: (_) => _pressStart(),
+      onPointerUp: (_) => _pressEnd(),
+      onPointerCancel: (_) => _pressEnd(),
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => FlutterOverlayWindow.shareData({'tap': true}),
-      onLongPress: () async {
-        await FlutterOverlayWindow.shareData({'hidden': true});
-        await FlutterOverlayWindow.closeOverlay();
+      onTap: () {
+        if (!_hiding) FlutterOverlayWindow.shareData({'tap': true});
       },
+      onLongPress: _hide,
       child: SizedBox(
         width: _w,
         height: _h,
@@ -551,7 +595,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
           ]),
         ),
       ),
-    );
+    ));
     if (!_bubbleOpen) return her;
     return SizedBox(
       width: _bw,

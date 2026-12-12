@@ -611,6 +611,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     unawaited(refreshWeather());
     unawaited(_learnFestivals());
     phone.onMessage(_onMessage); // who messaged him (once he allows it)
+    Timer.periodic(const Duration(seconds: 15), (_) => _watchdog());
     // Look at his songs once now, so the first "play …" starts at once.
     if (isAndroid) {
       unawaited(() async {
@@ -916,6 +917,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       void stopEarly() {
         if (feed == null) return;
         _sayToken++;
+        _saying = false;
         feed!.finish();
         feed = null;
         _liveFeed = null;
@@ -1084,6 +1086,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (f == null) return;
     _liveFeed = null;
     _sayToken++;
+    _saying = false;
     f.finish();
   }
 
@@ -1108,6 +1111,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Say the pieces in [feed], one after another; more may arrive while she talks.
   Future<void> _speak(SpeechFeed feed, String mood) async {
+    _sayAt = DateTime.now();
     final my = ++_sayToken;
     _saying = true;
     try {
@@ -1401,6 +1405,37 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } else {
       await say(line, mood: 'gentle');
     }
+  }
+
+  /* ---------- watchdog: she never stays deaf ---------- */
+  DateTime _sayAt = DateTime(2000);
+  DateTime? _busySince;
+
+  /// Every 15 s: anything stuck that would stop her hearing "Hey Yura" is put right.
+  void _watchdog() {
+    final now = DateTime.now();
+    // "Busy" (thinking) for over 90 s: something went wrong; let her listen again.
+    if (busy && !listening) {
+      _busySince ??= now;
+      if (now.difference(_busySince!) > const Duration(seconds: 90)) {
+        busy = false;
+        _busySince = null;
+        notifyListeners();
+      }
+    } else {
+      _busySince = null;
+    }
+    // "Talking" long after her last words (no answer is that long).
+    if ((_saying || speaking) && _liveFeed == null && now.difference(_sayAt) > const Duration(minutes: 2)) {
+      _saying = false;
+      speaking = false;
+      notifyListeners();
+    }
+    if (!settings.wakeWord || listening || busy || _saying || speaking) return;
+    // Her ears were paused for listening and never given back.
+    if (wakeWords.paused && now.difference(wakeWords.pausedAt) > const Duration(seconds: 20)) unawaited(wakeWords.resume());
+    // The mic stopped sending sound (another app took it, or the phone stopped it): open it again.
+    unawaited(wakeWords.heal());
   }
 
   /* ---------- lock-screen Yura ---------- */
