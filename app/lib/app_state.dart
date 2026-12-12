@@ -765,6 +765,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     busy = true;
     _sayToken++;
     await voice.stop();
+    // Her first little reaction, now that she knows what he said (a chime when
+    // Gemini still has to listen to the recording).
+    if (fromVoice) unawaited(audio != null ? _gotIt() : _react(text));
     final mine = ChatItem('hiro', text);
     chat.add(mine);
     _saveChat();
@@ -1190,7 +1193,6 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       partial = '';
       notifyListeners();
       if (audio != null) {
-        unawaited(_gotIt());
         _heard('🎤 …');
         await send('', fromVoice: true, audio: audio);
       } else if (!continuing) {
@@ -1220,7 +1222,6 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     partial = '';
     notifyListeners();
     if (heard.trim().isNotEmpty) {
-      unawaited(_gotIt());
       _heard(heard);
       await send(heard, fromVoice: true);
     } else if (continuing) {
@@ -1247,53 +1248,68 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Uint8List? _gotWav;
 
   /// A soft falling "got it" sound: your voice reached her.
-  /// The moment he stops talking: a tiny "Hm?" in her own voice (saved on the
-  /// phone, so it's instant and free), or the little chime until those are made.
+  /// The little "got it" chime (when she can't know his words yet).
   Future<void> _gotIt() async {
     try {
-      final r = await _reactionSounds();
-      if (r.isNotEmpty) {
-        await voice.playWav(r[Random().nextInt(r.length)]);
-        return;
-      }
       _gotWav ??= (await rootBundle.load('assets/yura/gotit.wav')).buffer.asUint8List();
       await voice.playWav(_gotWav!);
     } catch (_) {}
   }
 
-  static const reactionWords = ['Hm?', 'Mm-hm.', 'Eh?', 'Hmm…'];
-  List<Uint8List>? _reactWavs;
+  /// Her tiny first reaction to what he said ("Hmm…" to a question, "Aww…" when
+  /// he's tired), in her own voice. Saved on the phone, so it plays at once.
+  Future<void> _react(String said) async {
+    final kind = reactionKind(said);
+    if (kind == null) return;
+    try {
+      final all = await _reactionSounds();
+      final mine = all[kind] ?? const [];
+      if (mine.isNotEmpty) await voice.playWav(mine[Random().nextInt(mine.length)]);
+    } catch (_) {}
+  }
+
+  Map<String, List<Uint8List>>? _reactWavs;
   String _reactVoice = '';
   bool _makingReacts = false;
 
-  Future<List<Uint8List>> _reactionSounds() async {
-    if (kIsWeb || !settings.voiceout || !settings.realVoice || settings.groqKey.isEmpty) return const [];
+  Future<Map<String, List<Uint8List>>> _reactionSounds() async {
+    if (kIsWeb || !settings.voiceout || !settings.realVoice || settings.groqKey.isEmpty) return const {};
     final v = settings.groqVoice;
     if (_reactWavs != null && _reactVoice == v) return _reactWavs!;
     _reactVoice = v;
     final dir = Directory('${(await getApplicationSupportDirectory()).path}/reactions');
-    final found = <Uint8List>[];
-    for (var i = 0; i < reactionWords.length; i++) {
-      final f = File('${dir.path}/${v}_$i.wav');
-      if (await f.exists()) found.add(await f.readAsBytes());
+    final found = <String, List<Uint8List>>{};
+    var missing = false;
+    for (final e in reactionWords.entries) {
+      for (var i = 0; i < e.value.length; i++) {
+        final f = File('${dir.path}/${v}_${e.key}_$i.wav');
+        if (await f.exists()) {
+          (found[e.key] ??= []).add(await f.readAsBytes());
+        } else {
+          missing = true;
+        }
+      }
     }
     _reactWavs = found;
-    if (found.length < reactionWords.length && !_makingReacts) unawaited(_makeReactions(dir, v));
+    if (missing && !_makingReacts) unawaited(_makeReactions(dir, v));
     return found;
   }
 
-  /// Made once per voice with Groq's voice (4 tiny sounds), then kept.
+  /// Made once per voice with Groq's voice (12 tiny sounds), then kept.
   Future<void> _makeReactions(Directory dir, String v) async {
     _makingReacts = true;
     try {
       await dir.create(recursive: true);
-      for (var i = 0; i < reactionWords.length; i++) {
-        final f = File('${dir.path}/${v}_$i.wav');
-        if (await f.exists()) continue;
-        final wav = await groqVoice.make(settings, reactionWords[i], 'neutral', voice: v, trial: true);
-        if (wav == null) break;
-        await f.writeAsBytes(wav);
-        if (_reactVoice == v) _reactWavs?.add(wav);
+      for (final e in reactionWords.entries) {
+        for (var i = 0; i < e.value.length; i++) {
+          final f = File('${dir.path}/${v}_${e.key}_$i.wav');
+          if (await f.exists()) continue;
+          final wav = await groqVoice.make(settings, e.value[i], e.key == 'soft' ? 'gentle' : 'neutral', voice: v, trial: true);
+          if (wav == null) return;
+          await f.writeAsBytes(wav);
+          final got = _reactWavs;
+          if (_reactVoice == v && got != null) (got[e.key] ??= []).add(wav);
+        }
       }
     } catch (_) {
     } finally {

@@ -198,7 +198,6 @@ String quickText(String text) {
   return t.replaceFirst(RegExp(r'\s+(?:please|thanks|thank you)$'), '').trim();
 }
 
-/// Music controls said in everyday words → pause | play | next | previous.
 /// The command without polite wrappers: "can you please skip this song for me yura" → "skip this song".
 String bareCommand(String t) {
   var x = t.toLowerCase().replaceAll(RegExp(r"[.!?,]+"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -379,3 +378,45 @@ class SpeechFeed {
     c.complete();
   }
 }
+
+
+/// Her tiny first reaction, chosen from what Hiro actually said:
+/// 'name' (just her name: "Hm?"), 'think' (a question: "Hmm…"), 'okay' (asks her
+/// to do something: "Okay!"), 'soft' (he's tired/sad: "Aww…"), 'surprise' (news:
+/// "Eh?!"), 'listen' (telling her something: "Mm-hm."), or null: no sound, because
+/// her answer or the action itself comes at once (greetings, music, torch…).
+String? reactionKind(String said) {
+  final x = bareCommand(said);
+  if (x.isEmpty) return null;
+  if (RegExp(r"^(?:hey |hi |oi |ok |okay )?(?:yura|eura|ura|euro)$").hasMatch(x)) return 'name';
+  // Done at once, or her answer is the reaction (a "Hm?" before "Hi!" sounds odd).
+  if (musicCommand(x) != null || volumeCommand(x) != null || torchCommand(x) != null) return null;
+  if (cameraCommand(x, cameraOn: true) != null || cameraCommand(x, cameraOn: false) != null) return null;
+  if (RegExp(r"^(?:play|put on|open|launch|start|close|stop|pause|skip|next|scroll|like|hide|come back|camera|look at this)\b").hasMatch(x)) return null;
+  if (RegExp(r"^(?:hi|hello|hey|hii+|yo|sup|what'?s up|good (?:morning|night|evening|afternoon)|kuzuzangpo|kuzu|bye|goodbye|good ?night|see you|thanks?|thank you|kadrinchey|ok|okay|yes|yeah|yep|no|nope|sure|fine|cool|nice|wow|haha|lol|hehe)\b").hasMatch(x) &&
+      x.split(' ').length <= 4) {
+    return null;
+  }
+  if (RegExp(r"\b(?:tired|exhausted|sad|sick|ill|hurt|hurts|pain|lonely|alone|stressed|stress|depressed|bad day|crying|cried|upset|angry|mad at|headache|fever|cold|miss (?:her|him|you|home|them)|failed|lost my|broke up|scared|worried|anxious|can'?t sleep|bored)\b").hasMatch(x)) {
+    return 'soft';
+  }
+  if (RegExp(r"^(?:guess what|you know what|oh my god|omg|oh no|listen|yura listen)\b|\bi (?:got|won|passed|did it|finished|bought|made it|found)\b|\b(?:can'?t believe|no way)\b").hasMatch(x)) return 'surprise';
+  if (said.trim().endsWith('?') ||
+      RegExp(r"^(?:what|what'?s|whats|why|how|when|where|who|whose|which|can|could|do|does|did|is|are|was|were|will|would|should|shall|have|has|tell me|explain|any|do you know)\b").hasMatch(x)) {
+    return 'think';
+  }
+  if (RegExp(r"^(?:set|remind|add|make|write|send|message|text|call|ring|find|search|look up|show|turn|give|help|check|book|save|note|remember|translate|cook|teach|read|count|plan|calculate|wake me|let'?s|i want|i need|i'?d like|can you|could you)\b").hasMatch(x)) {
+    return 'okay';
+  }
+  return x.split(' ').length >= 4 ? 'listen' : null;
+}
+
+/// The words for each reaction (two each, so she doesn't always sound the same).
+const reactionWords = <String, List<String>>{
+  'name': ['Hm?', 'Yes?'],
+  'think': ['Hmm…', 'Let me see…'],
+  'okay': ['Okay!', 'Mm-hm, okay.'],
+  'soft': ['Aww…', 'Hey…'],
+  'surprise': ['Eh?!', 'Oh?'],
+  'listen': ['Mm-hm.', 'Mhm.'],
+};

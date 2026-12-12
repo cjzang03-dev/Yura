@@ -130,4 +130,25 @@ void main() {
     expect(torchCommand(quickText('torch off')), isFalse);
     expect(torchCommand(quickText('the light in my room is nice')), isNull);
   });
+
+  test('her first little reaction fits what he said', () {
+    String? r(String t) => reactionKind(t); // what he said, as heard
+    expect(r('Yura?'), 'name');
+    expect(r('hey yura'), 'name');
+    expect(r('what time is it in Tokyo?'), 'think');
+    expect(r('how do I cook ema datshi'), 'think');
+    expect(r('set an alarm for 6 am'), 'okay');
+    expect(r('remind me to call mom at 5'), 'okay');
+    expect(r("I'm so tired today"), 'soft');
+    expect(r('I have a headache'), 'soft');
+    expect(r('guess what, I passed my exam'), 'surprise');
+    expect(r('I went to the market with Karma this morning'), 'listen');
+    // No sound: the action or her answer is the reaction.
+    for (final t in ['next song', 'play Coldplay', 'turn on the torch', 'louder', 'open YouTube', 'hello yura', 'good morning', 'thank you', 'close the camera', 'tell me what you see', 'ok']) {
+      expect(r(t), isNull, reason: t);
+    }
+    for (final words in reactionWords.values) {
+      expect(words.length, 2);
+    }
+  });
 }
