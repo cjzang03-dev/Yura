@@ -229,9 +229,21 @@ class YuraClip {
   const YuraClip(this.asset, {this.cx = 0.5, this.cy = 0.4});
 }
 
+/// A loop that plays while she talks in a pose. With [part] (left, top,
+/// width, height as parts of the picture) the video covers only that piece of
+/// the picture, exactly where it was cut from, with soft edges so it blends in.
+/// Without it, the video is a full 9:16 cut of the picture.
+class YuraLoop {
+  final String asset;
+  final List<double>? part;
+  const YuraLoop(this.asset, {this.part});
+}
+
 /// Loops that play while she talks in a pose (start and end on its picture).
 const yuraLoops = {
-  'work_talk': 'assets/yura/clips/work_talk_loop.mp4',
+  'work_talk': YuraLoop('assets/yura/clips/work_talk_loop.mp4'),
+  // Made from the top of hoodie_talk (x 23, y 63, 651 wide of 700x1899).
+  'hoodie_talk': YuraLoop('assets/yura/clips/hoodie_talk_loop.mp4', part: [0.0329, 0.0332, 0.93, 0.6099]),
 };
 
 /// Clips by "from>to". Sofa and sofa-talk are the same spot, so both lead
@@ -345,7 +357,6 @@ const yuraWindows = <String, List<List<double>>>{
     [0.793, 0.266, 0.912, 0.35],
   ],
 };
-
 
 /// What she wears when she goes out with Hiro (camera mode): her warm coat,
 /// scarf and beanie in the cold months (October to April), her sweater otherwise.
