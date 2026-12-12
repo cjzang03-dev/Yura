@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
+import '../core/scenes.dart' show outsideOutfit;
 import 'theme.dart';
 
 class CameraPage extends StatefulWidget {
@@ -147,7 +148,7 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
                     alignment: Alignment.bottomCenter,
                     child: child,
                   ),
-                  child: Image.asset('assets/yura/stand_cut.webp', fit: BoxFit.contain, gaplessPlayback: true),
+                  child: Image.asset(outsideOutfit(DateTime.now()), fit: BoxFit.contain, gaplessPlayback: true),
                 ),
               ),
             ),

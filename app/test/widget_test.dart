@@ -301,4 +301,10 @@ void main() {
     final parts = (b['contents'] as List).last['parts'] as List;
     expect(parts[1]['inlineData']['mimeType'], 'audio/wav');
   });
+
+  test('going out: coat in the cold months, sweater in summer', () {
+    expect(outsideOutfit(DateTime(2026, 12, 12)), 'assets/yura/coat_stand_cut.webp');
+    expect(outsideOutfit(DateTime(2027, 3, 1)), 'assets/yura/coat_stand_cut.webp');
+    expect(outsideOutfit(DateTime(2027, 7, 1)), 'assets/yura/stand_cut.webp');
+  });
 }

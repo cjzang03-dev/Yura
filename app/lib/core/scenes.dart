@@ -345,3 +345,8 @@ const yuraWindows = <String, List<List<double>>>{
     [0.793, 0.266, 0.912, 0.35],
   ],
 };
+
+
+/// What she wears when she goes out with Hiro (camera mode): her warm coat,
+/// scarf and beanie in the cold months (October to April), her sweater otherwise.
+String outsideOutfit(DateTime t) => t.month >= 10 || t.month <= 4 ? 'assets/yura/coat_stand_cut.webp' : 'assets/yura/stand_cut.webp';
