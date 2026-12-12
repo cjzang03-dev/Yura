@@ -180,7 +180,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       await _syncPosition();
       if ((Offset(_x, _y) - _placedAt).distance > 40) {
         final s = _sideSpot(Offset(_x, _y));
-        await FlutterOverlayWindow.shareData({'spot': {'pkg': wasPkg, 'x': s.dx, 'y': s.dy}});
+        // Never await shareData: the plugin never answers it, so awaiting hangs forever.
+        unawaited(FlutterOverlayWindow.shareData({'spot': {'pkg': wasPkg, 'x': s.dx, 'y': s.dy}}));
       }
     }
     if (kind == 'private') {
@@ -508,9 +509,10 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     if (_hiding) return;
     _hiding = true;
     _press?.cancel();
+    // Tell the app (don't wait: the plugin never replies to shareData), then go.
+    unawaited(FlutterOverlayWindow.shareData({'hidden': true}).catchError((_) => null));
     try {
-      await FlutterOverlayWindow.shareData({'hidden': true});
-      await FlutterOverlayWindow.closeOverlay();
+      await FlutterOverlayWindow.closeOverlay().timeout(const Duration(seconds: 3));
     } catch (_) {}
     _hiding = false;
   }
