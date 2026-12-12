@@ -28,6 +28,9 @@ import 'core/device.dart';
 import 'core/extras.dart';
 
 import 'dart:typed_data';
+import 'dart:io' show Directory, File;
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
@@ -830,6 +833,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
                 ? 'CAMERA MODE: Hiro is showing you what his phone camera sees right now (the attached picture). You are out with him, standing next to him there. '
                       'Answer about what you see when it fits his message (name things, read signs for him, react like a friend), in 1-2 short sentences. Never describe people in a hurtful way. '
                 : '') +
+            (_fromVoice
+                ? 'He is talking to you out loud, so answer fast and short: 1-2 short sentences, unless he asks for more detail or a list. '
+                : '') +
             (_fromVoice && audio == null
                 ? '(Hiro SAID this out loud; the phone\'s speech recognition wrote it down and may have misheard some words. Work out what he meant.) '
                 : '') +
@@ -850,12 +856,43 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final history = chat.where((c) => c.role != 'note' && !c.error).toList();
       final turns = history.skip(max(0, history.length - 12)).map((c) => (role: c.role, text: c.text)).toList();
       String raw;
+      // Her real voice starts on the first sentence while the rest is still being written.
+      final chunker = _canStreamVoice && audio == null && seen == null ? SpeechChunker() : null;
+      SpeechFeed? feed;
+      Future<void>? early;
+      void stopEarly() {
+        if (feed == null) return;
+        _sayToken++;
+        feed!.finish();
+        feed = null;
+        _liveFeed = null;
+      }
       try {
         final model = settings.model;
-        raw = await think(settings: settings, system: system, history: turns, audio: audio, image: seen);
+        raw = await think(
+          settings: settings,
+          system: system,
+          history: turns,
+          audio: audio,
+          image: seen,
+          onText: chunker == null
+              ? null
+              : (soFar) {
+                  final got = chunker.feed(soFar);
+                  if (got.isEmpty || (feed != null && feed!.done)) return;
+                  if (feed == null) {
+                    feed = _liveFeed = SpeechFeed(got);
+                    early = _speak(feed!, chunker.mood ?? 'neutral');
+                  } else {
+                    feed!.add(got);
+                    _showCaption(feed!.text);
+                  }
+                },
+        );
         if (settings.model != model) unawaited(saveSettings()); // she switched to a newer model
         offline = false;
       } on BrainError catch (e) {
+        stopEarly();
         if (e.kind == 'offline') {
           // No internet: her small offline helper handles simple things.
           offline = true;
@@ -904,13 +941,24 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (toOpen != null) unawaited(launcher.openUrl(toOpen.url!));
       if (reply.mood == 'happy' || reply.mood == 'laugh') _smile(reply.mood == 'laugh' ? 2200 : 1400);
       if (reelOnly) {
+        stopEarly();
         // Reels: tiny Yura just does it, with a little bubble. No talking over his video.
         if (reply.text.trim().isNotEmpty) unawaited(mini.say(reply.text.trim()));
         _justWoke = false;
         return;
       }
       if (inBackground) unawaited(mini.say(speakable(reply.text).length > 90 ? '${speakable(reply.text).substring(0, 88)}…' : speakable(reply.text)));
-      final speech = say(reply.text, mood: reply.mood);
+      final Future<void> speech;
+      if (feed != null && early != null) {
+        // She's already talking: hand her the rest of the reply.
+        feed!.add(chunker!.finish(reply.text));
+        feed!.finish();
+        _liveFeed = null;
+        speech = early!;
+      } else {
+        stopEarly();
+        speech = say(reply.text, mood: reply.mood);
+      }
       if (sleepWords.hasMatch(text)) {
         // She says goodnight, then falls asleep (even if the voice gets stuck).
         unawaited(speech.timeout(const Duration(seconds: 20), onTimeout: () {}).then((_) => Future.delayed(const Duration(seconds: 2), goToSleep)));
@@ -926,6 +974,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     } on BrainError catch (e) {
       busy = false;
+      _endLiveFeed();
       final msg = _errors[e.kind] ?? _errors['other']!;
       chat.add(ChatItem('yura', msg, error: true));
       // The exact reason, small, so Hiro can screenshot it for fixing.
@@ -940,6 +989,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await say(msg, mood: 'gentle');
     } catch (e) {
       busy = false;
+      _endLiveFeed();
       chat.add(ChatItem('yura', _errors['other']!, error: true));
       final d = '$e';
       chat.add(ChatItem('note', 'Details: ${d.length > 300 ? d.substring(0, 300) : d}', soft: true));
@@ -964,6 +1014,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   bool _toldVoiceRest = false;
 
   bool _saying = false; // between her sentences she's still "talking"
+  SpeechFeed? _liveFeed; // her voice while the reply is still being written
+
+  void _endLiveFeed() {
+    final f = _liveFeed;
+    if (f == null) return;
+    _liveFeed = null;
+    _sayToken++;
+    f.finish();
+  }
 
   Future<void> say(String text, {String mood = 'neutral'}) async {
     if (mode == 'dnd') return;
@@ -977,32 +1036,50 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final first = RegExp(r'[^.!?]+[.!?]+').allMatches(spoken).take(2).map((m) => m.group(0)).join(' ');
       spoken = '${first.isEmpty ? spoken.substring(0, 300) : first} The rest is in the chat, Hiro.';
     }
-    _showCaption(spoken);
+    await _speak(SpeechFeed(splitForSpeech(spoken), true), mood);
+  }
+
+  /// Her real voice can stream: she talks while the rest of the reply is still coming.
+  bool get _canStreamVoice =>
+      settings.voiceout && settings.realVoice && mode != 'dnd' && !inBackground && (settings.key.isNotEmpty || settings.groqKey.isNotEmpty);
+
+  /// Say the pieces in [feed], one after another; more may arrive while she talks.
+  Future<void> _speak(SpeechFeed feed, String mood) async {
+    _showCaption(feed.text);
     final my = ++_sayToken;
     _saying = true;
     try {
       if (settings.realVoice && (settings.key.isNotEmpty || settings.groqKey.isNotEmpty)) {
-        // Sentence by sentence: she starts talking as soon as the first one is
+        // Piece by piece: she starts talking as soon as the first one is
         // ready, and the next one is made while she says the one before.
-        final parts = splitForSpeech(spoken);
         final model = settings.ttsModel;
         // Groq's natural voice first (it answers in about a second), Google's
         // when it rests (slower, a few seconds), the phone voice last.
         Future<Uint8List?> make(int i) async =>
-            await groqVoice.make(settings, pronounce(parts[i]), mood) ?? await realVoice.make(settings, pronounce(parts[i]), mood);
-        var next = make(0);
+            await groqVoice.make(settings, pronounce(feed.parts[i]), mood) ?? await realVoice.make(settings, pronounce(feed.parts[i]), mood);
         var i = 0;
-        for (; i < parts.length; i++) {
-          final wav = await next;
+        Future<Uint8List?>? next = make(0);
+        while (true) {
+          final wav = await next!;
           if (my != _sayToken) return; // stopped or replaced
           if (wav == null) break;
-          if (i + 1 < parts.length) next = make(i + 1);
+          next = i + 1 < feed.parts.length ? make(i + 1) : null;
           if (!await voice.playWav(wav)) break;
           if (my != _sayToken) return;
+          i++;
+          if (next == null) {
+            while (i >= feed.parts.length && !feed.done) {
+              await feed.more;
+              if (my != _sayToken) return;
+            }
+            if (i >= feed.parts.length) break;
+            _showCaption(feed.text);
+            next = make(i);
+          }
         }
         if (settings.ttsModel != model) unawaited(saveSettings());
-        if (i >= parts.length) {
-          _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
+        if (i >= feed.parts.length) {
+          _showCaption(feed.text, hideAfter: const Duration(milliseconds: 2500));
           return;
         }
         if ((realVoice.resting || settings.key.isEmpty) && (groqVoice.resting || settings.groqKey.isEmpty) && !_toldVoiceRest) {
@@ -1014,8 +1091,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
               : ChatItem('note', 'My natural voices are resting (free daily limit). Using the phone voice for now.${g.isEmpty ? '' : ' (Groq: ${groqVoice.lastProblem.length > 120 ? groqVoice.lastProblem.substring(0, 120) : groqVoice.lastProblem})'}', soft: true));
           notifyListeners();
         }
-        spoken = parts.skip(i).join(' '); // the phone voice says what's left
+        // The phone voice says what's left (once the whole reply is in).
+        while (!feed.done) {
+          await feed.more;
+          if (my != _sayToken) return;
+        }
+        feed.parts.removeRange(0, i);
       }
+      final spoken = feed.text;
       await voice.speak(spoken, voice: settings.voice, rate: settings.rate, pitch: settings.pitch, mood: mood);
       _showCaption(spoken, hideAfter: const Duration(milliseconds: 2500));
     } finally {
@@ -1156,11 +1239,58 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Uint8List? _gotWav;
 
   /// A soft falling "got it" sound: your voice reached her.
+  /// The moment he stops talking: a tiny "Hm?" in her own voice (saved on the
+  /// phone, so it's instant and free), or the little chime until those are made.
   Future<void> _gotIt() async {
     try {
+      final r = await _reactionSounds();
+      if (r.isNotEmpty) {
+        await voice.playWav(r[Random().nextInt(r.length)]);
+        return;
+      }
       _gotWav ??= (await rootBundle.load('assets/yura/gotit.wav')).buffer.asUint8List();
       await voice.playWav(_gotWav!);
     } catch (_) {}
+  }
+
+  static const reactionWords = ['Hm?', 'Mm-hm.', 'Eh?', 'Hmm…'];
+  List<Uint8List>? _reactWavs;
+  String _reactVoice = '';
+  bool _makingReacts = false;
+
+  Future<List<Uint8List>> _reactionSounds() async {
+    if (kIsWeb || !settings.voiceout || !settings.realVoice || settings.groqKey.isEmpty) return const [];
+    final v = settings.groqVoice;
+    if (_reactWavs != null && _reactVoice == v) return _reactWavs!;
+    _reactVoice = v;
+    final dir = Directory('${(await getApplicationSupportDirectory()).path}/reactions');
+    final found = <Uint8List>[];
+    for (var i = 0; i < reactionWords.length; i++) {
+      final f = File('${dir.path}/${v}_$i.wav');
+      if (await f.exists()) found.add(await f.readAsBytes());
+    }
+    _reactWavs = found;
+    if (found.length < reactionWords.length && !_makingReacts) unawaited(_makeReactions(dir, v));
+    return found;
+  }
+
+  /// Made once per voice with Groq's voice (4 tiny sounds), then kept.
+  Future<void> _makeReactions(Directory dir, String v) async {
+    _makingReacts = true;
+    try {
+      await dir.create(recursive: true);
+      for (var i = 0; i < reactionWords.length; i++) {
+        final f = File('${dir.path}/${v}_$i.wav');
+        if (await f.exists()) continue;
+        final wav = await groqVoice.make(settings, reactionWords[i], 'neutral', voice: v, trial: true);
+        if (wav == null) break;
+        await f.writeAsBytes(wav);
+        if (_reactVoice == v) _reactWavs?.add(wav);
+      }
+    } catch (_) {
+    } finally {
+      _makingReacts = false;
+    }
   }
 
   /// She heard Hiro: show it, and a sound so he knows.

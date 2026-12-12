@@ -168,7 +168,7 @@ class Voice {
         onDevice: onDevice,
         cancelOnError: true,
         listenMode: ListenMode.dictation,
-        pauseFor: Duration(seconds: quiet ? 10 : 3),
+        pauseFor: Duration(seconds: quiet ? 10 : 2),
         listenFor: Duration(seconds: quiet ? 60 : 30),
       ),
       onResult: (r) {

@@ -50,6 +50,7 @@ Future<String> think({
   required List<Turn> history,
   Uint8List? audio, // Hiro's voice message (Gemini listens to it directly)
   Uint8List? image, // camera mode: what she sees right now (jpeg)
+  void Function(String soFar)? onText, // everyday Groq chat streams, so she can start talking early
 }) async {
   if (!settings.hasBrain) {
     await Future.delayed(const Duration(milliseconds: 600));
@@ -88,7 +89,7 @@ Future<String> think({
             (stable: system.stable, context: '${system.context}\n(Web search is not available right now. If the answer needs fresh facts, say you could not look it up just now.)'),
             history,
           ),
-        'groq' => await _groq(settings, system, history),
+        'groq' => await _groq(settings, system, history, onText: onText),
         _ => await _geminiAuto(settings, system, history, audio: audio, image: image),
       };
     } on BrainError catch (e) {
@@ -622,7 +623,7 @@ Future<(int, Map<String, dynamic>)> _post(String url, Map<String, String> header
     try {
       final res = await _client
           .post(Uri.parse(url), headers: {'content-type': 'application/json', ...headers}, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(seconds: 25));
       Map<String, dynamic> data = {};
       try {
         data = Map<String, dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)));

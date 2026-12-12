@@ -1,4 +1,5 @@
 // Small helpers: dates/times, and turning text into something nice to say.
+import 'dart:async';
 import 'package:intl/intl.dart';
 
 String _pad(int n) => n.toString().padLeft(2, '0');
@@ -245,4 +246,93 @@ String? cameraCommand(String t, {required bool cameraOn}) {
   if (close.hasMatch(t) || t.split(' ').length > 8) return null;
   if (open.hasMatch(t)) return 'open';
   return null;
+}
+
+/// Her reply arrives word by word; this hands out whole sentences to say as
+/// soon as they are complete, so she starts talking before the reply is done.
+class SpeechChunker {
+  String _queued = ''; // what was already handed out (as said aloud)
+  bool _cut = false; // a long answer: the rest goes to the chat
+  String? mood;
+  static const _limit = 300;
+
+  /// The words so far, without the hidden [[lines]] (or a half-written one).
+  static String visible(String raw) {
+    var t = raw.replaceAll(RegExp(r'\[\[[^\]]*\]\]'), ' ');
+    final open = t.indexOf('[[');
+    if (open >= 0) t = t.substring(0, open);
+    if (t.endsWith('[')) t = t.substring(0, t.length - 1);
+    final fences = '```'.allMatches(t).length;
+    if (fences.isOdd) t = t.substring(0, t.lastIndexOf('```'));
+    return t;
+  }
+
+  /// New complete sentences in [raw] (the reply so far).
+  List<String> feed(String raw) {
+    if (mood == null && raw.contains(']]')) {
+      final m = RegExp(r'mood\s*=\s*(\w+)', caseSensitive: false).firstMatch(raw.substring(0, raw.indexOf(']]')));
+      if (m != null) mood = m.group(1)!.toLowerCase();
+    }
+    if (_cut) return const [];
+    final v = visible(raw);
+    // A space (or a hidden line) after the last sentence means it really ended.
+    final s = speakable(v) + (v.length > v.trimRight().length ? ' ' : '');
+    if (!s.startsWith(_queued)) return const []; // a different answer (another model took over)
+    final rest = s.substring(_queued.length);
+    final ends = RegExp(r'[.!?…]+["”’)]*\s').allMatches(rest).toList();
+    if (ends.isEmpty) return const [];
+    final end = ends.last.end;
+    final piece = rest.substring(0, end).trim();
+    if (_queued.isEmpty && piece.length < 12) return const []; // "Hi!" waits for the next sentence
+    _queued = s.substring(0, _queued.length + end);
+    if (_queued.length > _limit) _cut = true;
+    return [piece];
+  }
+
+  /// Whatever is left to say once the whole reply ([text], hidden lines removed) is in.
+  List<String> finish(String text) {
+    final s = speakable(text);
+    if (_queued.isEmpty) {
+      if (s.length <= 420) return s.isEmpty ? const [] : splitForSpeech(s);
+      final first = RegExp(r'[^.!?]+[.!?]+').allMatches(s).take(2).map((m) => m.group(0)).join(' ');
+      return splitForSpeech('${first.isEmpty ? s.substring(0, 300) : first} The rest is in the chat, Hiro.');
+    }
+    final said = _queued.trimRight();
+    if (!s.startsWith(said)) return const [];
+    final rest = s.substring(said.length).trim();
+    if (rest.isEmpty) return const [];
+    if (_cut || said.length + rest.length > 420) return const ['The rest is in the chat, Hiro.'];
+    return splitForSpeech(rest);
+  }
+}
+
+/// Pieces for her voice that can keep arriving while she is already talking.
+class SpeechFeed {
+  final parts = <String>[];
+  bool done = false;
+  Completer<void> _more = Completer<void>();
+
+  SpeechFeed([Iterable<String> start = const [], this.done = false]) {
+    parts.addAll(start);
+  }
+
+  String get text => parts.join(' ');
+  Future<void> get more => _more.future;
+
+  void add(Iterable<String> p) {
+    if (p.isEmpty) return;
+    parts.addAll(p);
+    _poke();
+  }
+
+  void finish() {
+    done = true;
+    _poke();
+  }
+
+  void _poke() {
+    final c = _more;
+    _more = Completer<void>();
+    c.complete();
+  }
 }

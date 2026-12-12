@@ -10,9 +10,11 @@ part of 'brain.dart';
 const _groqBase = 'https://api.groq.com/openai/v1';
 
 /// Chat models, best first. Only the ones this key can use are tried.
+/// Everyday chat starts on the quickest one (llama answers straight away);
+/// hard questions start on gpt-oss, which thinks a moment first (see [wantsDeepThink]).
 const groqChatModels = [
-  'openai/gpt-oss-120b',
   'llama-3.3-70b-versatile',
+  'openai/gpt-oss-120b',
   'qwen/qwen3-32b',
   'openai/gpt-oss-20b',
   'meta-llama/llama-4-maverick-17b-128e-instruct',
@@ -107,10 +109,19 @@ bool wantsNews(String text) =>
     RegExp(r"\b(news|headlines|what'?s happening|morning brief)\b", caseSensitive: false).hasMatch(text) &&
     !RegExp(r'\b(news|headlines)\s+(about|on|regarding|of)\s+(?!(the\s+)?(world|bhutan|tech|technology|today)\b)', caseSensitive: false).hasMatch(text);
 
-Future<String> _groq(Settings settings, ({String stable, String context}) system, List<Turn> history, {bool search = false}) async {
+/// Questions worth a moment of real thinking (maths, plans, explanations, code).
+bool wantsDeepThink(String text) =>
+    text.length > 220 ||
+    RegExp(
+      r"\b(calculate|solve|math|equation|percent|explain|why (does|do|is|are|did)|how (does|do|can|would) .{1,40} work|step by step|plan (for|my|a)|compare|difference between|pros and cons|analy[sz]e|code|program|debug|essay|summari[sz]e|translate|proof|formula|budget|schedule)\b|\d+\s*[-+*/x×÷^]\s*\d+",
+      caseSensitive: false,
+    ).hasMatch(text);
+
+Future<String> _groq(Settings settings, ({String stable, String context}) system, List<Turn> history, {bool search = false, void Function(String soFar)? onText}) async {
   final key = settings.groqKey;
   final have = await _groqAvailable(key);
-  final wanted = search ? groqSearchModels : groqChatModels;
+  final deep = !search && history.isNotEmpty && wantsDeepThink(history.last.text);
+  final wanted = search ? groqSearchModels : deep ? ['openai/gpt-oss-120b', ...groqChatModels.where((m) => m != 'openai/gpt-oss-120b')] : groqChatModels;
   final models = have.isEmpty ? wanted : wanted.where(have.contains).toList();
   BrainError? last;
   final started = DateTime.now();
@@ -118,7 +129,7 @@ Future<String> _groq(Settings settings, ({String stable, String context}) system
     if (_groqResting[m]?.isAfter(DateTime.now()) ?? false) continue;
     if (DateTime.now().difference(started).inSeconds > 60) break;
     try {
-      final reply = await _groqOnce(key, m, system, history);
+      final reply = await _groqOnce(key, m, system, history, search: search, onText: onText);
       unawaited(_countUse('groq ${m.split('/').last}'));
       return reply;
     } on BrainError catch (e) {
@@ -130,7 +141,10 @@ Future<String> _groq(Settings settings, ({String stable, String context}) system
   throw last ?? BrainError('busy', 'Groq: all models are resting');
 }
 
-Future<String> _groqOnce(String key, String model, ({String stable, String context}) system, List<Turn> history) async {
+/// One answer from one model. With [onText] it streams: [onText] gets the reply
+/// so far as it is written, so she can start talking after the first sentence.
+Future<String> _groqOnce(String key, String model, ({String stable, String context}) system, List<Turn> history,
+    {bool search = false, void Function(String soFar)? onText}) async {
   final body = <String, dynamic>{
     'model': model,
     'messages': [
@@ -142,36 +156,87 @@ Future<String> _groqOnce(String key, String model, ({String stable, String conte
     if (model.startsWith('openai/gpt-oss')) 'reasoning_effort': 'low',
     if (model.startsWith('qwen/')) 'reasoning_format': 'hidden',
   };
+  // A stuck model is left quickly for the next one (searching the web takes longer).
+  final wait = Duration(seconds: search ? 25 : 10);
+  final headers = {'authorization': 'Bearer $key', 'content-type': 'application/json'};
+  if (onText != null) {
+    body['stream'] = true;
+    final req = http.Request('POST', Uri.parse('$_groqBase/chat/completions'))
+      ..headers.addAll(headers)
+      ..body = jsonEncode(body);
+    http.StreamedResponse sr;
+    try {
+      sr = await _client.send(req).timeout(wait);
+    } on TimeoutException {
+      throw BrainError('busy', 'Groq $model: too slow');
+    } catch (e) {
+      throw BrainError('offline', '$e');
+    }
+    if (sr.statusCode != 200) throw _groqError(await http.Response.fromStream(sr), model);
+    final buf = StringBuffer();
+    try {
+      // Each piece arrives as "data: {...}"; a long silence means it got stuck.
+      await for (final line in sr.stream.transform(utf8.decoder).transform(const LineSplitter()).timeout(wait)) {
+        if (!line.startsWith('data:')) continue;
+        final d = line.substring(5).trim();
+        if (d == '[DONE]') break;
+        try {
+          final c = (jsonDecode(d) as Map)['choices']?[0]?['delta']?['content'];
+          if (c is String && c.isNotEmpty) {
+            buf.write(c);
+            onText(_noThink(buf.toString()));
+          }
+        } catch (_) {}
+      }
+    } on TimeoutException {
+      throw BrainError('busy', 'Groq $model: too slow');
+    } catch (e) {
+      throw BrainError('busy', 'Groq $model: $e');
+    }
+    final content = _noThink(buf.toString()).trim();
+    if (content.isEmpty) throw BrainError('empty', 'Groq $model: empty reply');
+    return content;
+  }
   http.Response res;
   try {
-    res = await _client
-        .post(Uri.parse('$_groqBase/chat/completions'), headers: {'authorization': 'Bearer $key', 'content-type': 'application/json'}, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 45));
+    res = await _client.post(Uri.parse('$_groqBase/chat/completions'), headers: headers, body: jsonEncode(body)).timeout(wait);
   } on TimeoutException {
     throw BrainError('busy', 'Groq $model: too slow');
   } catch (e) {
     throw BrainError('offline', '$e');
   }
-  final text = utf8.decode(res.bodyBytes);
+  if (res.statusCode != 200) throw _groqError(res, model);
   Map<String, dynamic> data = const {};
   try {
-    data = jsonDecode(text) as Map<String, dynamic>;
+    data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   } catch (_) {}
-  if (res.statusCode != 200) {
-    final msg = '${data['error']?['message'] ?? 'HTTP ${res.statusCode}'}';
-    final code = '${data['error']?['code'] ?? ''}';
-    throw switch (res.statusCode) {
-      401 || 403 when !msg.toLowerCase().contains('terms') => BrainError('badkey', 'Groq: $msg'),
-      429 => BrainError('quota', 'Groq $model: $msg', _groqWait(res, msg)),
-      404 => BrainError('model', 'Groq $model: $msg'),
-      _ when code.contains('model') || msg.toLowerCase().contains('decommissioned') => BrainError('model', 'Groq $model: $msg'),
-      _ when res.statusCode >= 500 => BrainError('busy', 'Groq $model: $msg'),
-      _ => BrainError('other', 'Groq $model: $msg'),
-    };
-  }
-  final content = '${data['choices']?[0]?['message']?['content'] ?? ''}'.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
+  final content = _noThink('${data['choices']?[0]?['message']?['content'] ?? ''}').trim();
   if (content.isEmpty) throw BrainError('empty', 'Groq $model: empty reply');
   return content;
+}
+
+/// Hidden thinking (`<think>…</think>`) is not part of her answer.
+String _noThink(String t) {
+  t = t.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '');
+  final open = t.indexOf('<think>');
+  return open < 0 ? t : t.substring(0, open);
+}
+
+BrainError _groqError(http.Response res, String model) {
+  Map<String, dynamic> data = const {};
+  try {
+    data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  } catch (_) {}
+  final msg = '${data['error']?['message'] ?? 'HTTP ${res.statusCode}'}';
+  final code = '${data['error']?['code'] ?? ''}';
+  return switch (res.statusCode) {
+    401 || 403 when !msg.toLowerCase().contains('terms') => BrainError('badkey', 'Groq: $msg'),
+    429 => BrainError('quota', 'Groq $model: $msg', _groqWait(res, msg)),
+    404 => BrainError('model', 'Groq $model: $msg'),
+    _ when code.contains('model') || msg.toLowerCase().contains('decommissioned') => BrainError('model', 'Groq $model: $msg'),
+    _ when res.statusCode >= 500 => BrainError('busy', 'Groq $model: $msg'),
+    _ => BrainError('other', 'Groq $model: $msg'),
+  };
 }
 
 /// Groq models that can see pictures (camera mode).
@@ -207,7 +272,7 @@ Future<String> groqSee(Settings settings, ({String stable, String context}) syst
     try {
       final res = await _client
           .post(Uri.parse('$_groqBase/chat/completions'), headers: {'authorization': 'Bearer ${settings.groqKey}', 'content-type': 'application/json'}, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 40));
+          .timeout(const Duration(seconds: 15));
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       if (res.statusCode != 200) {
         final msg = '${data['error']?['message'] ?? 'HTTP ${res.statusCode}'}';
@@ -237,7 +302,7 @@ Future<String> groqSee(Settings settings, ({String stable, String context}) syst
 /// so his real messages keep the best one (each has its own free limit).
 Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', bool nameOnly = false}) async {
   if (settings.groqKey.isEmpty) return null;
-  for (final model in nameOnly ? const ['whisper-large-v3-turbo'] : const ['whisper-large-v3', 'whisper-large-v3-turbo']) {
+  for (final model in nameOnly ? const ['whisper-large-v3-turbo'] : const ['whisper-large-v3-turbo', 'whisper-large-v3']) {
     if (_groqResting[model]?.isAfter(DateTime.now()) ?? false) continue;
     try {
       final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
@@ -247,7 +312,7 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', b
         ..fields['temperature'] = '0'
         ..fields['prompt'] = 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints'
         ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'hiro.wav'));
-      final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 30)));
+      final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 15)));
       if (res.statusCode == 429) {
         _groqResting[model] = DateTime.now().add(_groqWait(res, res.body) ?? const Duration(hours: 1));
         continue;

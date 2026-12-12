@@ -10,6 +10,8 @@ import 'package:yura/core/brain.dart';
 import 'package:yura/core/news.dart';
 import 'package:yura/core/real_voice.dart';
 import 'package:yura/core/settings.dart';
+import 'package:yura/core/persona.dart';
+import 'package:yura/core/util.dart';
 
 http.Response _json(Object o, [int code = 200]) => http.Response(jsonEncode(o), code, headers: {'content-type': 'application/json'});
 
@@ -196,5 +198,54 @@ void main() {
     seen.clear();
     expect(await look(), contains('I see momos'));
     expect(seen.last, 'gemini');
+  });
+
+  test('fast answers: she streams, and starts on the quick model', () async {
+    final asked = <String>[];
+    final client = MockClient((req) async {
+      if (req.method == 'GET') return _json(_groqModels);
+      final body = jsonDecode(req.body);
+      asked.add(body['model']);
+      expect(body['stream'], true);
+      final words = ['[[mode=normal; mood=tease', ']]\nHumph, you took', ' your time. I was ', 'waiting! Anyway, hi.'];
+      final sse = [for (final w in words) 'data: ${jsonEncode({'choices': [{'delta': {'content': w}}]})}\n\n', 'data: [DONE]\n\n'].join();
+      return http.Response(sse, 200, headers: {'content-type': 'text/event-stream'});
+    });
+    final s = Settings()..groqKey = 'gsk_TEST';
+    final soFar = <String>[];
+    final chunks = SpeechChunker();
+    final said = <String>[];
+    final reply = await http.runWithClient(
+        () => think(settings: s, system: (stable: 'x', context: 'y'), history: [(role: 'hiro', text: 'hello')], onText: (t) {
+              soFar.add(t);
+              said.addAll(chunks.feed(t));
+            }),
+        () => client);
+    expect(asked.first, 'llama-3.3-70b-versatile');
+    expect(reply, contains('Anyway, hi.'));
+    expect(soFar.length, 4);
+    expect(chunks.mood, 'tease');
+    // The first sentence was ready before the reply was done.
+    expect(said, ['Humph, you took your time.', 'I was waiting!']);
+    said.addAll(chunks.finish(parseReply(reply).text));
+    expect(said.last, 'Anyway, hi.');
+    // Hard questions go to the thinking model first.
+    expect(wantsDeepThink('explain how does a rocket engine work'), isTrue);
+    expect(wantsDeepThink('what is 25 * 4'), isTrue);
+    expect(wantsDeepThink('hey yura what are you doing'), isFalse);
+  });
+
+  test('speech chunks: hidden lines never spoken, a long answer stops politely', () {
+    final c = SpeechChunker();
+    expect(c.feed('[[mode=normal; mood=happy]]\nOkay! '), isEmpty); // too short alone
+    expect(c.feed('[[mode=normal; mood=happy]]\nOkay! I set your alarm. [[alarm se'), ['Okay! I set your alarm.']);
+    expect(c.feed('[[mode=normal; mood=happy]]\nOkay! I set your alarm. [[alarm set=7:00]] Sleep well'), isEmpty);
+    expect(c.finish('Okay! I set your alarm.  Sleep well, Hiro.'), ['Sleep well, Hiro.']);
+    final long = SpeechChunker();
+    final text = List.generate(30, (i) => 'This is sentence number $i of a long answer.').join(' ');
+    final got = long.feed('$text More');
+    expect(got.single.length, greaterThan(300));
+    expect(long.feed('$text More words.  And more.'), isEmpty);
+    expect(long.finish('$text More words. And more.'), ['The rest is in the chat, Hiro.']);
   });
 }

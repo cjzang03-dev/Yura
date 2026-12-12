@@ -72,7 +72,7 @@ class SmartEar {
       }
       final silentTooLong = spokeAt == null && now.difference(started) > const Duration(seconds: 8);
       // He stopped: a short pause after a short command, a bit longer after a long sentence.
-      final pause = now.difference(spokeAt ?? now) > const Duration(seconds: 4) ? 1300 : 1000;
+      final pause = now.difference(spokeAt ?? now) > const Duration(seconds: 4) ? 1000 : 800;
       final finished = spokeAt != null && quietSince != null && now.difference(quietSince!) > Duration(milliseconds: pause);
       final tooLong = now.difference(started) > const Duration(seconds: 30);
       if ((silentTooLong || finished || tooLong) && !(_done?.isCompleted ?? true)) _done!.complete();
