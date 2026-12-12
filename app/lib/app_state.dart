@@ -40,6 +40,8 @@ import 'core/world.dart';
 import 'core/scenes.dart';
 import 'core/occasions.dart';
 import 'core/messages.dart';
+import 'core/places.dart';
+import 'core/own_lines.dart';
 
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -200,6 +202,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   final ear = SmartEar();
   @override
   final Extras extras = Extras();
+  /// Her own self-written lines for quick moments.
+  final own = OwnLines();
   @override
   Device get phone => _phone;
   final _phone = Device();
@@ -355,9 +359,62 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   final List<String> _cameraLines = [];
 
+  /// What's around him in camera mode (landmarks + map), refreshed as he walks.
+  String cameraPlaces = '';
+  DateTime _placesAt = DateTime(2000);
+  ({double lat, double lon})? _placesPos;
+  bool _placesBusy = false;
+
+  /// How long ago Hiro's message before this one was ("3 minutes ago").
+  String _lastTalked() {
+    final his = chat.where((c) => c.role == 'hiro').toList();
+    if (his.length < 2) return 'a long time ago (or never)';
+    final m = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(his[his.length - 2].at)).inMinutes;
+    if (m < 1) return 'just now (less than a minute ago)';
+    if (m < 60) return '$m minute${m == 1 ? '' : 's'} ago';
+    final h = m ~/ 60;
+    if (h < 48) return '$h hour${h == 1 ? '' : 's'} ago';
+    return '${h ~/ 24} days ago';
+  }
+
+  /// Her own last spoken lines (chat and quick replies), newest last.
+  List<String> _recentYura() => [
+    for (final c in chat.reversed.where((c) => c.role == 'yura').take(10).toList().reversed) c.text.length > 140 ? '${c.text.substring(0, 140)}…' : c.text,
+  ];
+
+  /// "Home (Thimphu, Bhutan)", or "Thimphu, Bhutan, near Tashichho Dzong".
+  String _whereText() {
+    final near = nearLandmark(here.lat, here.lon);
+    final base = _atPlace.isNotEmpty ? '$_atPlace (${here.place})' : here.place;
+    return near.isEmpty || base.isEmpty ? base : '$base, $near';
+  }
+
+  Future<void> refreshCameraPlaces() async {
+    if (!cameraOn || !settings.followLocation || !isAndroid || _placesBusy) return;
+    _placesBusy = true;
+    try {
+      final p = await here.precise();
+      if (p == null || !cameraOn) return;
+      final last = _placesPos;
+      final moved = last == null || distanceM(last.lat, last.lon, p.lat, p.lon) > 120;
+      if (!moved && DateTime.now().difference(_placesAt).inMinutes < 10 && cameraPlaces.isNotEmpty) return;
+      var osm = <NearPlace>[];
+      try {
+        osm = await osmNear(p.lat, p.lon);
+      } catch (_) {/* offline: the built-in landmarks still work */}
+      if (!cameraOn) return;
+      cameraPlaces = placesText(p.lat, p.lon, osm, town: here.place);
+      _placesPos = p;
+      _placesAt = DateTime.now();
+    } finally {
+      _placesBusy = false;
+    }
+  }
+
   /// Called every few seconds by the camera page: when comments are on, she
   /// looks and says something now and then (or stays quiet if nothing's new).
   Future<void> cameraTick() async {
+    if (cameraOn && DateTime.now().difference(_placesAt).inSeconds >= 45) unawaited(refreshCameraPlaces());
     if (!cameraOn || !cameraComments || busy || listening || speaking || cameraShot == null) return;
     if (DateTime.now().difference(_lastComment).inSeconds < 45) return;
     _lastComment = DateTime.now();
@@ -370,7 +427,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           stable: 'You are Yura, Hiro\'s cute tsundere AI friend (proud, a bit sharp, secretly caring; no *actions*, only words). '
               'You are out with him and see what his phone camera sees. React like a friend walking next to him: ONE short line (max 14 words), playful, sometimes a question. '
               'If nothing interesting is there, reply exactly: SKIP. Do not repeat: ${_cameraLines.join(' | ')}',
-          context: '',
+          context: cameraPlaces,
         ),
         history: [(role: 'hiro', text: 'What do you think of this?')],
         image: shot,
@@ -387,9 +444,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
-  /// Her little tsundere side in quick replies: now and then a jab instead of the plain line.
   final _rand = Random();
-  String _sass(String plain, List<String> sharp) => _rand.nextInt(3) == 0 ? sharp[_rand.nextInt(sharp.length)] : plain;
 
   /// True after "Yura, hide": tiny Yura stays away until "Yura, come back".
   bool tinyHidden = false;
@@ -572,6 +627,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     await life.load();
     await extras.load();
+    await own.load();
+    own.write = _writeOwn;
+    // She writes her quick lines and little sounds in the background.
+    Future.delayed(const Duration(seconds: 25), () async {
+      await own.fillAll();
+      for (final k in ownSounds.keys) {
+        await _stockReactions(k);
+      }
+    });
     await _loadAppSpots();
     _briefDay = await Store.getString('briefDay') ?? '';
     _wrapDay = await Store.getString('wrapDay') ?? '';
@@ -727,32 +791,27 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<void> poke() async {
     if (busy || listening) return;
     touch();
-    final r = Random();
     if (sleeping) {
       wake();
-      const lines = [
-        'Mmh…? Hiro…? *yawn* …you woke me up…',
-        '*rubs eyes* …is it morning already? …no? Humph… what is it, Hiro?',
-        'Nnn… five more minutes… *yawn* …okay, okay, I\'m up. What\'s wrong?',
-        '…Hiro? *yawn* I was having such a nice dream… What do you need?',
-      ];
-      final line = lines[r.nextInt(lines.length)];
+      var line = own.take('woken');
+      if (line == null) {
+        await own.fill('woken');
+        line = own.take('woken') ?? 'Mmh… Hiro?';
+      }
       chat.add(ChatItem('yura', line));
       _saveChat();
       await say(line, mood: 'sleepy');
       return;
     }
     if (speaking) return;
-    final lines = pajamas
-        ? const ['*yawn* …still sleepy, Hiro…', 'Mmh… I\'m awake, I\'m awake…', 'Poking a sleepy girl… so mean~ *yawn*']
-        : const [
-            'Eh?! That tickles! 😳',
-            'Hey! Don\'t poke me, Boss~',
-            'Hm? You need something? 💙',
-            'Humph… I\'m busy being cute here.',
-            'Two taps… are you bored? Want to do something together?',
-          ];
-    final line = lines[r.nextInt(lines.length)];
+    // Her own reaction, never the same one twice (written by her brain).
+    final key = pajamas ? 'poke_sleepy' : 'poke';
+    var line = own.take(key);
+    if (line == null) {
+      await own.fill(key);
+      line = own.take(key);
+    }
+    if (line == null) return; // no brain right now: she just smiles
     chat.add(ChatItem('yura', line));
     _saveChat();
     await say(line, mood: pajamas ? 'sleepy' : 'tease');
@@ -837,7 +896,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     if (audio == null && RegExp(r"\b(stop watching|don.?t watch|stop looking)\b", caseSensitive: false).hasMatch(text)) {
       await stopWatching();
-      const line = "Okay, I stopped watching. Your screen is all yours. 💜";
+      final line = _own('stop_watching', 'Okay, I stopped watching your screen 💜');
       chat.add(ChatItem('yura', line));
       _saveChat();
       busy = false;
@@ -876,16 +935,19 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         mode: mode,
         life: life,
         device: device,
-        location: settings.followLocation ? (_atPlace.isNotEmpty ? '$_atPlace (${here.place})' : here.place) : '',
+        location: settings.followLocation ? _whereText() : '',
         extras: extras,
         battery: battery == null ? '' : '${battery!.level}%${battery!.charging ? ', charging' : ''}',
         outfit: outfitText(sceneNow),
+        lastTalked: _lastTalked(),
+        recentLines: _recentYura(),
         note:
             (inbox.isEmpty ? '' : '$inbox\n') +
             (draft != null && draft!.fresh ? 'A message is waiting for his yes: ${draft!.confirm} (if he changes it, write it again with message send). ' : '') +
             (seen != null
                 ? 'CAMERA MODE: Hiro is showing you what his phone camera sees right now (the attached picture). You are out with him, standing next to him there. '
                       'Answer about what you see when it fits his message (name things, read signs for him, react like a friend), in 1-2 short sentences. Never describe people in a hurtful way. '
+                      '${cameraPlaces.isEmpty ? '' : '\n$cameraPlaces\n'}'
                 : '') +
             (_fromVoice
                 ? 'He is talking to you out loud, so answer fast and short: 1-2 short sentences, unless he asks for more detail or a list. '
@@ -1327,64 +1389,89 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Her tiny first reaction to what he said ("Hmm…" to a question, "Aww…" when
   /// he's tired), in her own voice. Saved on the phone, so it plays at once.
+  /// Each recorded sound plays once and is then thrown away; she writes and
+  /// records new ones in the background, so it's never the same "Hmm…".
   Future<void> _react(String said) async {
     final kind = reactionKind(said);
-    if (kind == null) return;
+    if (kind == null || _rand.nextInt(4) == 0) return; // sometimes she just answers
     try {
-      final all = await _reactionSounds();
-      final mine = all[kind] ?? const [];
-      if (mine.isNotEmpty) await voice.playWav(mine[Random().nextInt(mine.length)]);
+      final dir = await _reactDir();
+      if (dir == null) return;
+      final v = settings.groqVoice;
+      final mine = dir.listSync().whereType<File>().where((f) => f.path.split('/').last.startsWith('${v}_${kind}_')).toList();
+      if (mine.isNotEmpty) {
+        final f = mine[_rand.nextInt(mine.length)];
+        final wav = await f.readAsBytes();
+        await f.delete(); // used: never again
+        unawaited(_stockReactions(kind));
+        await voice.playWav(wav);
+      } else {
+        unawaited(_stockReactions(kind));
+      }
     } catch (_) {}
   }
 
-  Map<String, List<Uint8List>>? _reactWavs;
-  String _reactVoice = '';
-  bool _makingReacts = false;
-
-  Future<Map<String, List<Uint8List>>> _reactionSounds() async {
-    if (kIsWeb || !settings.voiceout || !settings.realVoice || settings.groqKey.isEmpty) return const {};
-    final v = settings.groqVoice;
-    if (_reactWavs != null && _reactVoice == v) return _reactWavs!;
-    _reactVoice = v;
-    final dir = Directory('${(await getApplicationSupportDirectory()).path}/reactions');
-    final found = <String, List<Uint8List>>{};
-    var missing = false;
-    for (final e in reactionWords.entries) {
-      for (var i = 0; i < e.value.length; i++) {
-        final f = File('${dir.path}/${v}_${e.key}_$i.wav');
-        if (await f.exists()) {
-          (found[e.key] ??= []).add(await f.readAsBytes());
-        } else {
-          missing = true;
-        }
-      }
-    }
-    _reactWavs = found;
-    if (missing && !_makingReacts) unawaited(_makeReactions(dir, v));
-    return found;
+  Future<Directory?> _reactDir() async {
+    if (kIsWeb || !settings.voiceout || !settings.realVoice || settings.groqKey.isEmpty) return null;
+    final base = (await getApplicationSupportDirectory()).path;
+    final old = Directory('$base/reactions'); // the old fixed sounds
+    if (await old.exists()) unawaited(old.delete(recursive: true).then((_) {}, onError: (_) {}));
+    return Directory('$base/own_sounds')..createSync(recursive: true);
   }
 
-  /// Made once per voice with Groq's voice (12 tiny sounds), then kept.
-  Future<void> _makeReactions(Directory dir, String v) async {
-    _makingReacts = true;
+  final Set<String> _stocking = {};
+
+  /// Keeps 4 of her own sounds ready for [kind], recorded in her current voice.
+  Future<void> _stockReactions(String kind) async {
+    if (_stocking.contains(kind)) return;
+    _stocking.add(kind);
     try {
-      await dir.create(recursive: true);
-      for (final e in reactionWords.entries) {
-        for (var i = 0; i < e.value.length; i++) {
-          final f = File('${dir.path}/${v}_${e.key}_$i.wav');
-          if (await f.exists()) continue;
-          final wav = await groqVoice.make(settings, e.value[i], e.key == 'soft' ? 'gentle' : 'neutral', voice: v, trial: true);
-          if (wav == null) return;
-          await f.writeAsBytes(wav);
-          final got = _reactWavs;
-          if (_reactVoice == v && got != null) (got[e.key] ??= []).add(wav);
-        }
+      final dir = await _reactDir();
+      if (dir == null) return;
+      final v = settings.groqVoice;
+      for (var n = 0; n < 6; n++) {
+        final have = dir.listSync().where((f) => f.path.split('/').last.startsWith('${v}_${kind}_')).length;
+        if (have >= 4) return;
+        final text = own.take(kind);
+        if (text == null) return; // she's still writing them
+        final wav = await groqVoice.make(settings, text, kind == 'soft' ? 'gentle' : 'neutral', voice: v, trial: true);
+        if (wav == null) return;
+        await File('${dir.path}/${v}_${kind}_${DateTime.now().microsecondsSinceEpoch}.wav').writeAsBytes(wav);
       }
     } catch (_) {
     } finally {
-      _makingReacts = false;
+      _stocking.remove(kind);
     }
   }
+
+  /// Her brain writes fresh lines for one quick moment, in her style.
+  Future<List<String>> _writeOwn(String what, List<String> avoid, {bool sound = false}) async {
+    final ask = sound
+        ? 'Write 10 different tiny sounds or reactions (1 to 3 words) you would make out loud in this moment: $what '
+              'It plays right before your real answer, so keep it tiny and natural. Mix soft sounds and short words; every one different. '
+        : 'Write 10 different short lines you would say out loud in this moment: $what '
+              'Each under 14 words, most much shorter. Every line different in words and in how it starts. About one in four can be a little '
+              'tsundere (proud, a small jab); the rest warm, playful, curious or simply clear. Some can end with one fitting emoji. ';
+    final raw = await think(
+      settings: settings,
+      system: (
+        stable: 'You are Yura, Hiro\'s anime AI friend who lives in his phone in Bhutan: a cute tsundere (proud, a bit sharp, easily flustered, '
+            'secretly caring). Everything you write is spoken by your voice, so no *actions*, no quotes, no hashtags.',
+        context: '',
+      ),
+      history: [
+        (
+          role: 'hiro',
+          text: '$ask${avoid.isEmpty ? '' : 'Do NOT reuse or closely copy any of these, you already said them: ${avoid.join(' | ')}. '}'
+              'Answer with only the lines, one per line, nothing else.',
+        ),
+      ],
+    );
+    return parseOwnLines(raw, sound: sound);
+  }
+
+  /// Her own words for a quick moment; [plain] only until she has written some.
+  String _own(String key, String plain, {String x = ''}) => own.take(key, x: x) ?? plain;
 
   /// She heard Hiro: show it, and a sound so he knows.
   void _heard(String text) {
@@ -1399,7 +1486,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     missedAt = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
     Future.delayed(const Duration(milliseconds: 3600), notifyListeners); // back to what she was doing
-    const line = "Hm? I didn't hear you. Say my name and try again?";
+    final line = _own('missed', "Hm? I didn't catch that. Say my name and try again?");
     if (inBackground) {
       unawaited(mini.say('🙉'));
     } else {
@@ -1608,7 +1695,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final to = d.who.isEmpty ? '' : ' to ${d.who}';
     if (d.how == 'reply') {
       final ok = await phone.replyMessage(d.msgId, d.text);
-      return ok ? _sass('Sent$to ✓', ['Sent$to ✓ You owe me one.', 'Done, sent$to ✓']) : "Hmm, ${d.app} didn't take it. Open the chat and say \"type: ${d.text}\".";
+      return ok ? _own('sent', 'Sent$to ✓', x: d.who.isEmpty ? 'them' : d.who) : "Hmm, ${d.app} didn't take it. Open the chat and say \"type: ${d.text}\".";
     }
     if (!await phone.touchReady()) return "It's written in the chat. Tap Send yourself (my touch helper is off: Settings → Messages).";
     final box = await phone.boxText();
@@ -1616,7 +1703,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     String norm(String x) => x.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (norm(box) != norm(d.text)) return "The words in the box changed, so I won't press Send myself. Tap Send if it looks right.";
     final ok = await phone.tapSend();
-    return ok ? _sass('Sent$to ✓', ['Sent$to ✓ You owe me one.', 'Done, sent$to ✓']) : "I couldn't find the Send button. Tap it yourself, okay?";
+    return ok ? _own('sent', 'Sent$to ✓', x: d.who.isEmpty ? 'them' : d.who) : "I couldn't find the Send button. Tap it yourself, okay?";
   }
 
   /* ---------- instant commands (no brain needed) ---------- */
@@ -1644,10 +1731,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         final kind = mk;
         await musicKey(phone, kind);
         return switch (kind) {
-          'pause' => _sass('Paused ⏸️', ['Paused. Finally, some quiet ⏸️', 'Humph, paused ⏸️']),
-          'play' => _sass('Playing ▶️', ['Fine, back on ▶️', 'Humph, playing ▶️']),
-          'next' => _sass('Next song ⏭️', ['Picky, aren\'t you? Next ⏭️', 'Humph. Next one ⏭️', 'Again? Fine, next ⏭️']),
-          _ => _sass('Previous song ⏮️', ['Make up your mind… going back ⏮️', 'Humph. Back one ⏮️']),
+          'pause' => _own('music_pause', 'Paused ⏸️'),
+          'play' => _own('music_play', 'Playing ▶️'),
+          'next' => _own('music_next', 'Next song ⏭️'),
+          _ => _own('music_prev', 'Previous song ⏮️'),
         };
       }
     }
@@ -1666,8 +1753,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           final near = RegExp(r'Did you mean "(.+?)"\?').firstMatch(n.text);
           return near != null
               ? 'Hmm, I can\'t find "$song" in your songs. Did you mean "${near[1]}"? Say "play ${near[1]}".'
-              : _sass('Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.',
-                  ['Humph. "$song" isn\'t in your songs, you know. Want it from YouTube? The button\'s in the chat.']);
+              : 'Sorry Hiro, "$song" isn\'t in your songs. Want me to find it on YouTube? The button is in the chat.';
         }
         if (n.text.contains('no songs saved')) return "Hmm, I can't find any songs saved on your phone, Hiro.";
         if (!n.text.startsWith('🎵 Playing')) return n.url != null && !n.soft ? "I'll find $name on YouTube for you 🎵" : '';
@@ -1676,7 +1762,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           final playing = n.text.replaceFirst('🎵 Playing: ', '').replaceFirst(also[0]!, '').replaceAll(' · ', ' by ').trim();
           return 'Playing $playing 🎵 There\'s also one by ${also[1]}. Say "next" if you wanted that one.';
         }
-        return _sass('Playing $name 🎵', ['Humph, fine. Playing $name 🎵', 'Playing $name 🎵 …Not bad taste, I guess.', 'Playing $name 🎵 Don\'t say I never do anything for you.']);
+        return _own('play_song', 'Playing $name 🎵', x: name);
       }
     }
     // Camera mode by voice: open/close it, comments on/off.
@@ -1684,22 +1770,22 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       case 'open':
         if (overLock && !await unlockPhone()) return 'Unlock your phone first, then I can look with you.';
         openCamera.value++;
-        return _sass('Okay, show me! 📷', ['Fine, show me. It better be interesting 📷']);
+        return _own('camera_open', 'Okay, show me! 📷');
       case 'close':
         closeCamera.value++;
-        return 'Okay, camera off. That was fun 💙';
+        return _own('camera_close', 'Camera off 💙');
       case 'comments on':
         setCameraComments(true);
-        return _sass("Okay, I'll say something when I see something fun 👀", ["Fine, I'll be your guide. Don't blame me if I talk too much 👀"]);
+        return _own('comments_on', 'Okay, I\'ll comment on what I see 👀');
       case 'comments off':
         setCameraComments(false);
-        return _sass("Okay, I'll be quiet. Ask me anytime 🤐", ['Humph. Fine, quiet mode 🤐']);
+        return _own('comments_off', 'Okay, quiet 🤐');
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {
       tinyHidden = true;
       await mini.hide();
-      return 'Okay, hiding~ Say "Yura, come back" when you want me 💙';
+      return _own('hide', 'Hiding. Say "Yura, come back" when you want me 💙');
     }
     if (RegExp(r'^(?:please )?(come back|come out|show yourself|bring tiny yura back|appear)(?: please)?$').hasMatch(t)) {
       tinyHidden = false;
@@ -1707,28 +1793,28 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         await _showMini();
         await Future.delayed(const Duration(milliseconds: 800));
       }
-      return "I'm back! Did you miss me? 💙";
+      return _own('come_back', "I'm back 💙");
     }
     final theme = RegExp(r'^(?:turn on |switch to |use |go )?(dark|light|night)(?: mode| theme)?(?: on| please)?$').firstMatch(t);
     if (theme != null) {
       settings.theme = theme.group(1) == 'light' ? 'light' : 'dark';
       await saveSettings();
-      return settings.theme == 'dark' ? 'Done, dark mode is on. Easier on your eyes 🌙' : 'Light mode on! ☀️';
+      return settings.theme == 'dark' ? _own('dark_mode', 'Dark mode on 🌙') : _own('light_mode', 'Light mode on ☀️');
     }
     final torch = torchCommand(t);
     if (torch != null && isAndroid) {
       await phone.torch(torch);
-      return torch ? _sass('Torch on 🔦', ['Scared of the dark? Torch on 🔦']) : 'Torch off.';
+      return torch ? _own('torch_on', 'Torch on 🔦') : _own('torch_off', 'Torch off.');
     }
     final vol = volumeCommand(t);
     if (vol != null && isAndroid) {
       await phone.volume(vol);
       return switch (vol) {
-        'up' => _sass('Louder 🔊', ['Louder? Your poor ears… 🔊']),
-        'down' => 'Quieter 🔉',
-        'max' => _sass('Full volume 🔊', ['Full volume?! Fine 🔊']),
-        'mute' => 'Muted 🔇',
-        _ => 'Sound on 🔊',
+        'up' => _own('vol_up', 'Louder 🔊'),
+        'down' => _own('vol_down', 'Quieter 🔉'),
+        'max' => _own('vol_max', 'Full volume 🔊'),
+        'mute' => _own('vol_mute', 'Muted 🔇'),
+        _ => _own('vol_on', 'Sound on 🔊'),
       };
     }
     return null;
@@ -1937,7 +2023,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final h = DateTime.now().hour;
     if ((h >= 23 || h < 2) && active && _lastNight != dayKey()) {
       _lastNight = dayKey();
-      const line = "It's getting late, Hiro… You did enough today. Get some sleep, okay? I'll be here tomorrow.";
+      final line = _own('bedtime', "It's getting late, Hiro. Get some sleep, okay?");
       _addNote(line);
       say(line, mood: 'gentle');
     }

@@ -77,4 +77,21 @@ class Here {
   }
 
   String get town => place.split(',').first.trim();
+
+  /// A precise position (for camera mode, to know which building he's looking at).
+  /// Stays on the phone; updates [lat]/[lon] but doesn't look up the town.
+  Future<({double lat, double lon})?> precise() async {
+    if (!await ensurePermission(ask: false)) return null;
+    try {
+      final p = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
+      );
+      lat = p.latitude;
+      lon = p.longitude;
+      at = DateTime.now();
+      return (lat: p.latitude, lon: p.longitude);
+    } catch (_) {
+      return lat == null ? null : (lat: lat!, lon: lon!);
+    }
+  }
 }

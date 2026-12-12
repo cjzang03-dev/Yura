@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/abilities.dart';
 import 'package:yura/core/song_player.dart';
 import 'package:yura/core/util.dart';
+import 'package:yura/core/own_lines.dart';
 
 void main() {
   test('play requests go straight to music, without the brain', () {
@@ -147,8 +148,9 @@ void main() {
     for (final t in ['next song', 'play Coldplay', 'turn on the torch', 'louder', 'open YouTube', 'hello yura', 'good morning', 'thank you', 'close the camera', 'tell me what you see', 'ok']) {
       expect(r(t), isNull, reason: t);
     }
-    for (final words in reactionWords.values) {
-      expect(words.length, 2);
+    // Every kind of reaction has a moment for her to write her own sounds.
+    for (final t in ['Yura?', 'what is this?', 'set an alarm', "I'm tired", 'guess what', 'I went to the market today']) {
+      expect(ownSounds.containsKey(r(t)), isTrue, reason: t);
     }
   });
 }

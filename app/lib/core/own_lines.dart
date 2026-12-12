@@ -1,0 +1,147 @@
+// Her own words for quick moments (next song, torch on, camera open, a poke…).
+// Her brain writes a batch of lines for each moment ahead of time, in her own
+// style; she uses each line once, and when they run low she writes new ones,
+// different from the ones she already said. So quick replies stay instant but
+// never sound like the same recording.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'settings.dart';
+
+/// Each quick moment and what she should get across. {x} is filled in later
+/// (a song, a name…); her lines must keep {x} exactly where it belongs.
+const ownMoments = <String, String>{
+  'music_pause': 'You just paused the music he was playing.',
+  'music_play': 'You just un-paused his music; it is playing again.',
+  'music_next': 'He asked for the next song, and you skipped to it.',
+  'music_prev': 'He asked for the previous song, and you went back to it.',
+  'play_song': 'You just started playing {x} for him. Mention {x}.',
+  'torch_on': 'You just turned on the phone torch (flashlight) for him.',
+  'torch_off': 'You just turned the phone torch (flashlight) off.',
+  'vol_up': 'You just turned the phone volume up.',
+  'vol_down': 'You just turned the phone volume down.',
+  'vol_max': 'You just put the phone volume to full.',
+  'vol_mute': 'You just muted the phone.',
+  'vol_on': 'You just turned the phone sound back on.',
+  'camera_open': 'He asked you to look through his camera with him, and you are opening it now. Short, curious, excited to see.',
+  'camera_close': 'You are closing camera mode now; you enjoyed looking around with him.',
+  'comments_on': 'He asked you to comment on things you see through his camera by yourself from now on; you agree.',
+  'comments_off': 'He asked you to stop commenting on what the camera sees; you will be quiet unless he asks.',
+  'sent': 'You just sent the message he dictated to {x}. Confirm it was sent to {x}.',
+  'hide': 'He asked tiny Yura to hide; you are hiding now. Tell him to say "Yura, come back" when he wants you.',
+  'come_back': 'He called tiny Yura back out after she was hiding; you are back.',
+  'dark_mode': 'You just switched the app to dark mode.',
+  'light_mode': 'You just switched the app to light mode.',
+  'poke': 'He just tapped or poked you twice on the screen for no reason. React (ticklish, flustered, curious what he wants…).',
+  'woken': 'You were fast asleep in bed at night and he just poked you awake. Sleepy, a yawn sound like Hwaaah…, a little grumpy-cute, then ask what he needs.',
+  'missed': 'You started listening but did not catch what he said. Ask him to say your name and try again.',
+  'bedtime': 'It is getting late at night and he is still up. Gently tell him to rest and go to sleep; you will be here tomorrow.',
+  'stop_watching': 'He asked you to stop watching his screen with him; you stopped, his screen is private again.',
+  'poke_sleepy': 'It is night, you are sleepy in your pajamas, and he just poked you twice on the screen. React sleepily.',
+};
+
+/// Tiny sounds she makes the moment she hears him, before her real answer.
+const ownSounds = <String, String>{
+  'name': 'He just said your name. A tiny "yes, I am here" sound or word.',
+  'think': 'He just asked you a question and you are about to think. A tiny thinking sound.',
+  'okay': 'He just asked you to do something. A tiny "got it" sound or word.',
+  'soft': 'He just said something sad or tired. A tiny gentle, caring sound.',
+  'surprise': 'He just said something surprising or exciting. A tiny surprised sound.',
+  'listen': 'He is telling you something. A tiny "I am listening" sound.',
+};
+
+class OwnLines {
+  final Map<String, List<String>> _fresh = {}, _used = {};
+  final Set<String> _filling = {};
+  final _r = Random();
+
+  /// Writes lines for one moment (her brain). Returns the new lines.
+  Future<List<String>> Function(String what, List<String> avoid, {bool sound})? write;
+
+  Future<void> load() async {
+    try {
+      final raw = await Store.getString('ownLines');
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map;
+      for (final e in (j['fresh'] as Map? ?? {}).entries) {
+        _fresh[e.key as String] = List<String>.from(e.value as List);
+      }
+      for (final e in (j['used'] as Map? ?? {}).entries) {
+        _used[e.key as String] = List<String>.from(e.value as List);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _save() => Store.setString('ownLines', jsonEncode({'fresh': _fresh, 'used': _used}));
+
+  bool _isSound(String key) => ownSounds.containsKey(key);
+  String _what(String key) => ownSounds[key] ?? ownMoments[key] ?? key;
+
+  /// A line she hasn't said yet for [key] (or null while she has none),
+  /// with {x} filled in. Starts writing more when they run low.
+  String? take(String key, {String x = ''}) {
+    final list = _fresh[key] ??= [];
+    if (list.length < 3) unawaited(fill(key));
+    if (list.isEmpty) return null;
+    final line = list.removeAt(_r.nextInt(list.length));
+    final used = _used[key] ??= [];
+    used.add(line);
+    if (used.length > 30) used.removeAt(0);
+    unawaited(_save());
+    return line.replaceAll('{x}', x);
+  }
+
+  /// How many unsaid lines she has for [key].
+  int left(String key) => _fresh[key]?.length ?? 0;
+
+  /// The sound lines she has ready (to record her voice for them).
+  List<String> ready(String key) => List.unmodifiable(_fresh[key] ?? const []);
+
+  /// Has her brain write new lines for [key].
+  Future<void> fill(String key) async {
+    final w = write;
+    if (w == null || _filling.contains(key)) return;
+    _filling.add(key);
+    try {
+      final have = _fresh[key] ?? [];
+      final avoid = [...?_used[key], ...have];
+      final lines = await w(_what(key), avoid, sound: _isSound(key));
+      final needX = _what(key).contains('{x}');
+      final seen = {for (final a in avoid) a.toLowerCase()};
+      for (final l in lines) {
+        if (needX && !l.contains('{x}')) continue;
+        if (seen.add(l.toLowerCase())) have.add(l);
+      }
+      _fresh[key] = have;
+      await _save();
+    } catch (_) {
+      // No internet or brain resting: she tries again next time.
+    } finally {
+      _filling.remove(key);
+    }
+  }
+
+  /// Fills every moment that's running low, one at a time (gentle on the free limit).
+  Future<void> fillAll() async {
+    for (final key in [...ownSounds.keys, ...ownMoments.keys]) {
+      if (left(key) >= 3) continue;
+      await fill(key);
+      await Future.delayed(const Duration(seconds: 3));
+    }
+  }
+}
+
+/// Turns her brain's answer into clean lines (one per line, no numbers or quotes).
+List<String> parseOwnLines(String raw, {bool sound = false}) => raw
+    .split('\n')
+    .map(
+      (l) => l
+          .replaceAll(RegExp(r'\*[^*\n]+\*'), '') // *smiles* and other stage directions
+          .replaceAll(RegExp(r'^\s*(?:[-•]|\d+[.)])\s*'), '')
+          .replaceAll(RegExp(r'^["“”]+|["“”]+$'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
+    )
+    .where((l) => l.isNotEmpty && !l.contains('[[') && !l.contains('*') && l.length <= (sound ? 24 : 140))
+    .toList();

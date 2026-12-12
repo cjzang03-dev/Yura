@@ -410,13 +410,3 @@ String? reactionKind(String said) {
   }
   return x.split(' ').length >= 4 ? 'listen' : null;
 }
-
-/// The words for each reaction (two each, so she doesn't always sound the same).
-const reactionWords = <String, List<String>>{
-  'name': ['Hm?', 'Yes?'],
-  'think': ['Hmm…', 'Let me see…'],
-  'okay': ['Okay!', 'Mm-hm, okay.'],
-  'soft': ['Aww…', 'Hey…'],
-  'surprise': ['Eh?!', 'Oh?'],
-  'listen': ['Mm-hm.', 'Mhm.'],
-};

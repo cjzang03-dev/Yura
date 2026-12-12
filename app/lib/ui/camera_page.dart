@@ -5,11 +5,11 @@
 import 'dart:async';
 import 'dart:io' show File;
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../core/scenes.dart' show outsideOutfit;
-import 'theme.dart';
 
 class CameraPage extends StatefulWidget {
   final YuraState s;
@@ -35,6 +35,8 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
     s.cameraShot = _shot;
     s.closeCamera.addListener(_close);
     _start();
+    s.cameraPlaces = '';
+    unawaited(s.refreshCameraPlaces());
     _tick = Timer.periodic(const Duration(seconds: 5), (_) => s.cameraTick());
   }
 
@@ -114,7 +116,11 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
         listenable: s,
         builder: (context, _) {
           final live = s.listening || s.speaking;
-          final words = s.speaking && s.caption.isNotEmpty ? s.caption : s.listening && s.partial.isNotEmpty ? s.partial : '';
+          final words = s.speaking && s.caption.isNotEmpty
+              ? s.caption
+              : s.listening
+              ? (s.partial.isNotEmpty ? s.partial : 'Listening…')
+              : '';
           return Stack(fit: StackFit.expand, children: [
             // The world
             if (cam != null && cam.value.isInitialized)
@@ -135,12 +141,14 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
                   child: Text(_problem.isEmpty ? 'Opening the camera…' : _problem, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15)),
                 ),
               ),
-            // Yura, standing with him
+            // Yura, standing with him (tap her to talk, or just say "Hey Yura")
             Positioned(
               right: 0,
               bottom: 0,
               height: MediaQuery.of(context).size.height * 0.5,
-              child: IgnorePointer(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: live ? s.stopAll : s.talk,
                 child: AnimatedBuilder(
                   animation: _breath,
                   builder: (_, child) => Transform.scale(
@@ -148,7 +156,11 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
                     alignment: Alignment.bottomCenter,
                     child: child,
                   ),
-                  child: Image.asset(outsideOutfit(DateTime.now()), fit: BoxFit.contain, gaplessPlayback: true),
+                  child: ListeningGlow(
+                    on: s.listening,
+                    color: glow,
+                    child: Image.asset(outsideOutfit(DateTime.now()), fit: BoxFit.contain, gaplessPlayback: true),
+                  ),
                 ),
               ),
             ),
@@ -194,23 +206,79 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
                 ]),
               ),
             ),
-            // Bottom left: talk / stop (or just say "Hey Yura")
-            Positioned(
-              left: 18,
-              bottom: 28,
-              child: SafeArea(
-                child: FloatingActionButton(
-                  heroTag: 'camtalk',
-                  backgroundColor: live ? Colors.redAccent : glow,
-                  foregroundColor: YuraColors.bg,
-                  onPressed: live ? s.stopAll : s.talk,
-                  child: Icon(live ? Icons.stop_rounded : Icons.mic_rounded),
-                ),
-              ),
-            ),
           ]);
         },
       ),
     );
   }
+}
+
+/// A soft glow around her while she listens: a white edge and a dark shadow,
+/// so it shows on bright sky, snow and night alike, gently pulsing.
+class ListeningGlow extends StatefulWidget {
+  final bool on;
+  final Color color;
+  final Widget child;
+  const ListeningGlow({super.key, required this.on, required this.color, required this.child});
+
+  @override
+  State<ListeningGlow> createState() => _ListeningGlowState();
+}
+
+class _ListeningGlowState extends State<ListeningGlow> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.on) _pulse.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(ListeningGlow old) {
+    super.didUpdateWidget(old);
+    if (widget.on && !_pulse.isAnimating) _pulse.repeat(reverse: true);
+    if (!widget.on && _pulse.isAnimating) _pulse.stop();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  Widget _halo(Color c, double blur, double opacity) => Opacity(
+    opacity: opacity,
+    child: ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur, tileMode: TileMode.decal),
+      child: ColorFiltered(colorFilter: ColorFilter.mode(c, BlendMode.srcIn), child: widget.child),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      AnimatedOpacity(
+        opacity: widget.on ? 1 : 0,
+        duration: const Duration(milliseconds: 200),
+        child: AnimatedBuilder(
+          animation: _pulse,
+          builder: (_, _) {
+            final p = 0.75 + 0.25 * Curves.easeInOut.transform(_pulse.value);
+            return Stack(fit: StackFit.passthrough, children: [
+              _halo(Colors.black, 22, 0.9 * p),
+              _halo(Colors.black, 12, 0.8 * p),
+              _halo(Colors.black, 12, 0.6 * p),
+              _halo(widget.color, 14, p),
+              _halo(Colors.white, 5, p),
+              _halo(Colors.white, 3, p),
+              _halo(Colors.white, 2, p),
+            ]);
+          },
+        ),
+      ),
+      widget.child,
+    ],
+  );
 }
