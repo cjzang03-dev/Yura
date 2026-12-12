@@ -1,6 +1,8 @@
 package com.hiro.yura
 
 import android.app.AppOpsManager
+import android.app.KeyguardManager
+import android.view.WindowManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ContentUris
@@ -105,6 +107,34 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "touchReady" -> result.success(YuraTouchService.instance != null)
+                    // Lock-screen Yura (only when Hiro turned it on in Settings).
+                    "isLocked" -> result.success((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)
+                    "showOverLock" -> {
+                        overLock(true)
+                        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                        result.success(true)
+                    }
+                    "leaveLock" -> {
+                        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                        val stillLocked = km.isKeyguardLocked
+                        overLock(false)
+                        if (stillLocked) moveTaskToBack(true) // back to the lock screen
+                        result.success(true)
+                    }
+                    "askUnlock" -> {
+                        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                        if (!km.isKeyguardLocked) {
+                            result.success(true)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                                override fun onDismissSucceeded() { result.success(true) }
+                                override fun onDismissCancelled() { result.success(false) }
+                                override fun onDismissError() { result.success(false) }
+                            })
+                        } else {
+                            result.success(false)
+                        }
+                    }
                     "messagesReady" -> {
                         val on = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
                         result.success(on.contains(packageName))
@@ -230,6 +260,17 @@ class MainActivity : FlutterActivity() {
                 result.error("yura", e.message, null)
             }
         }
+    }
+
+    /** Keeps the screen on while Yura is over the lock screen (or stops).
+     *  (She can show over it at all because of showWhenLocked in the manifest,
+     *  which alarms use too; the app shows only her, never chats, while locked.) */
+    private fun overLock(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     // While Yura listens, other apps' sound (reels, music) pauses, then plays again.

@@ -55,11 +55,48 @@ class YuraApp extends StatelessWidget {
                   ? Onboarding(s: s)
                   : s.locked
                       ? Scaffold(body: PinPad(s: s, reason: 'Hi Hiro! Enter your PIN', onOk: s.unlock))
-                      : Home(s: s),
+                      : s.overLock
+                          ? _LockView(s: s)
+                          : Home(s: s),
         );
       },
     );
   }
+}
+
+/// Over the lock screen: just Yura and her words. No chat, no settings, no
+/// apps until Hiro unlocks the phone.
+class _LockView extends StatelessWidget {
+  final YuraState s;
+  const _LockView({required this.s});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Stack(fit: StackFit.expand, children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => s.listening || s.speaking ? s.stopAll() : s.talk(),
+            child: YuraView(s: s),
+          ),
+          if (s.settings.wordsOnScreen) Positioned(left: 0, right: 0, top: 0, bottom: 120, child: SafeArea(top: false, child: _Talk(s: s, avatarX: 0.5))),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: SafeArea(
+              top: false,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 8, children: [
+                  FilledButton.icon(onPressed: () => s.listening ? s.stopAll() : s.talk(), icon: Icon(s.listening ? Icons.stop : Icons.mic), label: Text(s.listening ? 'Stop' : 'Talk')),
+                  OutlinedButton.icon(onPressed: s.unlockPhone, icon: const Icon(Icons.lock_open), label: const Text('Unlock')),
+                  TextButton(onPressed: s.leaveLock, child: const Text('Close')),
+                ]),
+                const SizedBox(height: 8),
+                Text('🔒 Phone locked: chats, apps and messages need unlocking', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: YuraColors.muted)),
+              ]),
+            ),
+          ),
+        ]),
+      );
 }
 
 class _Splash extends StatelessWidget {

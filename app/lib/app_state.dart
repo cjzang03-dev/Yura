@@ -229,7 +229,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Tapped tiny Yura or said "Hey Yura": she listens right away, where Hiro is.
     // (In another app she stays there as tiny Yura, so reels keep playing.)
     if (listening || busy) return;
-    unawaited(talk()); // no beep: her listening pose is the sign
+    unawaited(() async {
+      await _overLockIfLocked();
+      await talk(); // no beep: her listening pose is the sign
+    }());
   }
 
   Future<void> startWakeWord() async {
@@ -242,9 +245,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       voice: voice,
       lang: settings.listen,
       onWake: _called,
-      onCommand: (t) {
+      onCommand: (t) async {
         _heard(t);
-        send(t, fromVoice: true);
+        await _overLockIfLocked();
+        await send(t, fromVoice: true);
       },
       busy: () => listening || busy || speaking || _saying || locked,
       // Groq's ears check short sounds for her name: no beeps, and it hears
@@ -267,6 +271,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (!tinyHidden) unawaited(_showMini());
     } else if (state == AppLifecycleState.resumed) {
       inBackground = false;
+      // Shown while the phone is locked (an alarm, or the screen came back on):
+      // only Yura, never the chat, until he unlocks.
+      if (isAndroid && !overLock) {
+        unawaited(phone.isLocked().then((l) {
+          if (l && !overLock) {
+            overLock = true;
+            _lockActive = DateTime.now();
+            _watchLock();
+            notifyListeners();
+          }
+        }));
+      }
       _asleepIfLate();
       _welcomeBack();
       _stopAutoScroll();
@@ -829,7 +845,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return;
     }
     // Fast lane: "open Insta" opens straight away, without waiting for her brain.
-    final quickApp = isAndroid && audio == null ? openRequest(text) : null;
+    var quickApp = isAndroid && audio == null ? openRequest(text) : null;
+    if (quickApp != null && overLock && !await unlockPhone()) quickApp = null; // (she'll say it needs unlocking)
     if (quickApp != null) {
       final r = await launcher.openApp(quickApp);
       if (r.error == null && r.url == null) {
@@ -852,7 +869,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final news = audio == null && wantsNews(text) ? headlinesText(await headlines()) : '';
     try {
       // His messages go to her brain only when he asks about them.
-      final inbox = isAndroid && audio == null && asksAboutMessages(text) && await phone.messagesReady() ? messagesForBrain(await phone.messages(), DateTime.now()) : '';
+      final inbox = isAndroid && audio == null && !overLock && asksAboutMessages(text) && await phone.messagesReady() ? messagesForBrain(await phone.messages(), DateTime.now()) : '';
       final persona = buildPersona(
         settings: settings,
         mode: mode,
@@ -957,6 +974,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         reply.actions.add((id: 'open app', value: askedApp));
       }
       final searched = List.of(lastSources);
+      // Over the lock screen: apps, messages and copying wait for his unlock.
+      if (overLock && reply.actions.any((a) => _needsUnlock(a.id)) && !await unlockPhone()) {
+        reply.actions.removeWhere((a) => _needsUnlock(a.id));
+        reply.text = '${reply.text.trim()} Unlock your phone first, then ask me again.';
+      }
       _draftSay = null;
       final notes = await runAbilities(reply.actions, this);
       // A message waiting for his yes: she reads out exactly what will be sent.
@@ -1380,6 +1402,68 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
+  /* ---------- lock-screen Yura ---------- */
+  /// She's showing while the phone is locked: only her, no chats or settings.
+  bool overLock = false;
+  Timer? _lockTimer;
+  DateTime _lockActive = DateTime(2000);
+
+  static bool _needsUnlock(String id) => id.startsWith('open ') || id.startsWith('message ') || id == 'copy text' || id == 'phone settings';
+
+  /// "Hey Yura" with the phone locked (and Lock-screen Yura on): the screen
+  /// lights up and she shows over the lock screen.
+  Future<void> _overLockIfLocked() async {
+    if (!isAndroid || !settings.lockYura || !inBackground || !await phone.isLocked()) return;
+    overLock = true;
+    _lockActive = DateTime.now();
+    notifyListeners();
+    await phone.showOverLock();
+    _watchLock();
+    await Future.delayed(const Duration(milliseconds: 700)); // the screen comes on
+  }
+
+  void _watchLock() {
+    _lockTimer?.cancel();
+    _lockTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (!overLock) return _lockTimer?.cancel();
+      if (!await phone.isLocked()) {
+        // He unlocked: the whole app again.
+        overLock = false;
+        _lockTimer?.cancel();
+        notifyListeners();
+        return;
+      }
+      if (listening || busy || speaking || _saying || inBackground) {
+        _lockActive = DateTime.now();
+        return;
+      }
+      if (DateTime.now().difference(_lockActive).inSeconds >= 12) await leaveLock(); // done talking: back to the lock screen
+    });
+  }
+
+  /// Back to the lock screen.
+  Future<void> leaveLock() async {
+    overLock = false;
+    _lockTimer?.cancel();
+    notifyListeners();
+    await phone.leaveLock();
+  }
+
+  /// Apps, messages…: Android asks for his PIN/fingerprint first.
+  DateTime _unlockSaidNo = DateTime(2000);
+  Future<bool> unlockPhone() async {
+    if (!overLock) return true;
+    if (DateTime.now().difference(_unlockSaidNo).inSeconds < 15) return false; // don't ask twice in a row
+    final ok = await phone.askUnlock();
+    if (!ok) _unlockSaidNo = DateTime.now();
+    if (ok) {
+      overLock = false;
+      _lockTimer?.cancel();
+      notifyListeners();
+    }
+    return ok;
+  }
+
   /* ---------- messages ---------- */
   /// A message waiting for Hiro's "yes" (nothing is sent before that).
   Draft? draft;
@@ -1466,6 +1550,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     }
     final words = typeWords(text);
+    if (words != null && overLock && !await unlockPhone()) return 'Unlock your phone first, then I can type for you.';
     if (words != null) {
       _draftSay = null;
       return typeInChat(words);
@@ -1561,6 +1646,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Camera mode by voice: open/close it, comments on/off.
     switch (cameraCommand(t, cameraOn: cameraOn)) {
       case 'open':
+        if (overLock && !await unlockPhone()) return 'Unlock your phone first, then I can look with you.';
         openCamera.value++;
         return _sass('Okay, show me! 📷', ['Fine, show me. It better be interesting 📷']);
       case 'close':

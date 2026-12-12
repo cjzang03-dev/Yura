@@ -744,6 +744,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 s.settings.tellMessages = v;
                 _save();
               }, sub: 'She says the name only ("Hiro, Karma messaged you on WhatsApp"), never the message, so people around you don\'t hear it.'),
+              _switch('🔒 Lock-screen Yura', s.settings.lockYura, (v) {
+                s.settings.lockYura = v;
+                _save();
+              }, sub: 'Say "Hey Yura" while your phone is locked: the screen lights up and she answers over the lock screen. Only Yura shows (no chats); apps and messages ask you to unlock first. Off: she still answers by voice, with the screen off.'),
             ],
             _switch('👀 Watch with me', s.watching, (v) async {
               if (v) {

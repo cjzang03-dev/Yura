@@ -97,6 +97,15 @@ class Device {
   /// he asks; it never reads the screen.
   Future<bool> touchReady() async => await _call<bool>('touchReady') ?? false;
 
+  // ---- lock-screen Yura ----
+  Future<bool> isLocked() async => await _call<bool>('isLocked') ?? false;
+  /// Lights the screen and shows Yura over the lock screen.
+  Future<void> showOverLock() => _call('showOverLock');
+  /// Stops showing over the lock screen (back to it if the phone is still locked).
+  Future<void> leaveLock() => _call('leaveLock');
+  /// Android asks for his PIN/fingerprint. True once the phone is unlocked.
+  Future<bool> askUnlock() async => await _call<bool>('askUnlock') ?? false;
+
   // ---- messages (only after Hiro allows Notification access) ----
   Future<bool> messagesReady() async => await _call<bool>('messagesReady') ?? false;
   Future<void> openMessageAccess() => _call('openMessageAccess');
