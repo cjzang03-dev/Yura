@@ -32,6 +32,7 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
     WidgetsBinding.instance.addObserver(this);
     s.cameraOn = true;
     s.cameraShot = _shot;
+    s.closeCamera.addListener(_close);
     _start();
     _tick = Timer.periodic(const Duration(seconds: 5), (_) => s.cameraTick());
   }
@@ -85,8 +86,13 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
     if (state == AppLifecycleState.paused && mounted) Navigator.of(context).maybePop();
   }
 
+  void _close() {
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
   @override
   void dispose() {
+    s.closeCamera.removeListener(_close);
     WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _breath.dispose();

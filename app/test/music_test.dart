@@ -81,4 +81,28 @@ void main() {
     expect(closestSong(all, 'tashi delik song')?.id, 3);
     expect(closestSong(all, 'despacito'), isNull);
   });
+
+  test('camera mode: many ways to say on, off, open and close', () {
+    String? on(String t) => cameraCommand(quickText(t), cameraOn: true);
+    String? off(String t) => cameraCommand(quickText(t), cameraOn: false);
+    for (final t in ['Turn on comments', 'Yura, tell me what you see', 'be my guide', 'Keep an eye out for cool stuff',
+        'start commenting', 'comment on everything', 'describe what you see', 'talk about what you see', 'guide me please']) {
+      expect(on(t), 'comments on', reason: t);
+    }
+    for (final t in ['Stop commenting', 'be quiet', 'shh', 'turn off comments', "don't comment", 'enough talking',
+        'I don\'t need your commentary', 'quiet please', 'mute the comments']) {
+      expect(on(t), 'comments off', reason: t);
+    }
+    for (final t in ['close the camera', 'exit camera mode', 'turn off the camera', 'camera off', 'no more camera']) {
+      expect(on(t), 'close', reason: t);
+      expect(off(t), isNull, reason: t);
+    }
+    for (final t in ['open the camera', 'Yura, look at this!', 'let me show you something', 'camera mode', 'see what I see']) {
+      expect(off(t), 'open', reason: t);
+    }
+    for (final t in ['what is this', 'hello yura', 'did you see this news about the football match yesterday', 'how are you today']) {
+      expect(on(t), isNull, reason: t);
+      expect(off(t), isNull, reason: t);
+    }
+  });
 }

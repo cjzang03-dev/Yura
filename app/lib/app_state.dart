@@ -325,6 +325,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   bool cameraComments = false;
   /// Set when Hiro asks to open the camera by voice; the screen opens it.
   final ValueNotifier<int> openCamera = ValueNotifier(0);
+  final ValueNotifier<int> closeCamera = ValueNotifier(0);
   DateTime _lastComment = DateTime(2000);
   void setCameraComments(bool on) {
     cameraComments = on;
@@ -1241,21 +1242,20 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         return _sass('Playing $name 🎵', ['Humph, fine. Playing $name 🎵', 'Playing $name 🎵 …Not bad taste, I guess.', 'Playing $name 🎵 Don\'t say I never do anything for you.']);
       }
     }
-    // Camera mode by voice.
-    if (RegExp(r'\b(open (the |your )?camera|camera mode|look with me|come (out )?with me|see (this|what i see))\b').hasMatch(t) && !cameraOn) {
-      openCamera.value++;
-      return _sass('Okay, show me! 📷', ['Fine, show me. It better be interesting 📷']);
-    }
-    if (cameraOn && RegExp(r'\b(comment|keep (talking|commenting)|talk about (what you see|things)|tell me what you see)\b').hasMatch(t) && !RegExp(r'\b(stop|don.?t|no more)\b').hasMatch(t)) {
-      cameraComments = true;
-      _lastComment = DateTime(2000);
-      notifyListeners();
-      return "Okay, I'll say something when I see something fun 👀";
-    }
-    if (cameraOn && RegExp(r'\b(stop|don.?t|no more) (commenting|comments|talking about)').hasMatch(t)) {
-      cameraComments = false;
-      notifyListeners();
-      return 'Okay, I\'ll be quiet. Ask me anytime 🤐';
+    // Camera mode by voice: open/close it, comments on/off.
+    switch (cameraCommand(t, cameraOn: cameraOn)) {
+      case 'open':
+        openCamera.value++;
+        return _sass('Okay, show me! 📷', ['Fine, show me. It better be interesting 📷']);
+      case 'close':
+        closeCamera.value++;
+        return 'Okay, camera off. That was fun 💙';
+      case 'comments on':
+        setCameraComments(true);
+        return _sass("Okay, I'll say something when I see something fun 👀", ["Fine, I'll be your guide. Don't blame me if I talk too much 👀"]);
+      case 'comments off':
+        setCameraComments(false);
+        return _sass("Okay, I'll be quiet. Ask me anytime 🤐", ['Humph. Fine, quiet mode 🤐']);
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {

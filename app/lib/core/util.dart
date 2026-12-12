@@ -209,3 +209,40 @@ String? musicCommand(String t) {
   if (RegExp(r"^(?:please )?(?:previous|go back|back|last|play the last|play the previous)(?: (?:one|song|track|music))?$").hasMatch(t)) return 'previous';
   return null;
 }
+
+
+/// Camera mode by voice: 'open', 'close', 'comments on', 'comments off' or null.
+/// [cameraOn]: camera mode is open now ("look at this" then just shows her).
+String? cameraCommand(String t, {required bool cameraOn}) {
+  final off = RegExp(
+      r"\b(stop|no more|don'?t|do not|enough|quit|cancel|pause|mute) (the )?(comment|commenting|comments|commentary|talking|describing|narrating|narration|reacting|telling me)\b|"
+      r"\b(turn|switch|shut) (off|down) (the )?(comments?|commentary)\b|\b(comments?|commentary) off\b|"
+      r"\b(be|stay|keep) quiet\b|\bquiet( please| now)?\b|\b(shh+|shush|hush|silence)\b|"
+      r"\bi don'?t (need|want) (your )?(comments?|commentary)\b|\b(stop talking|zip it)\b");
+  final on = RegExp(
+      r"\b(start|keep|begin|continue|go on) (the )?(comment|commenting|comments|commentary|talking about|describing|narrating|reacting)\b|"
+      r"\b(turn|switch|put) on (the )?(comments?|commentary)\b|\b(comments?|commentary) on\b|\bauto ?comments?\b|"
+      r"\b(comment|react) on (things|stuff|everything|what you see|it all)\b|\bcomment (when|if) you\b|"
+      r"\b(talk|chat|tell me) about (things|stuff|everything|what you see|what we see|it all)\b|"
+      r"\btell me (what|whatever|anything|everything|if|when) (you see|you notice|you find|interesting|fun|cool)\b|"
+      r"\b(describe|narrate|explain) (things|stuff|everything|what you see|the place|around)\b|"
+      r"\bsay something (when|if|about)\b|\b(be my|like a) (tour )?guide\b|\bguide me\b|"
+      r"\b(point out|look out for|keep an eye out|watch out for) (things|stuff|anything|cool|interesting)\b|\bkeep (an eye|watching|looking)\b|"
+      r"\b(give me|do (a|the)) (commentary|running commentary)\b");
+  final close = RegExp(
+      r"\b(close|exit|leave|stop|turn off|switch off|shut) (the |your )?camera( mode)?\b|\b(camera off|no more camera|put the camera away|go back (home|inside))\b");
+  final open = RegExp(
+      r"\b(open|start|turn on|switch on|use) (the |your |my )?(back )?camera\b|\bcamera (mode|on)\b|"
+      r"\b(look|see) (with|through) (me|my (phone|camera|eyes))\b|\b(come|go) (out )?(with me|outside with me)\b|"
+      r"\bsee (this|what i see|what i'?m seeing)\b|\b(look at|check out) (this|that|here)\b|\b(i want to|let me|can i) show you\b|\bshow you something\b");
+  if (cameraOn) {
+    if (close.hasMatch(t)) return 'close';
+    if (off.hasMatch(t)) return 'comments off';
+    if (on.hasMatch(t)) return 'comments on';
+    return null;
+  }
+  // Only short asks open it, so "did you see this news about…" stays a chat.
+  if (close.hasMatch(t) || t.split(' ').length > 8) return null;
+  if (open.hasMatch(t)) return 'open';
+  return null;
+}
