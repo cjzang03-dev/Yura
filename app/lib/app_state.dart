@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -296,6 +297,17 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       lang: settings.listen,
       onWake: _called,
       onCommand: (t) async {
+        // Only his voice: the words are obeyed only when that sound was surely him.
+        if (_voiceLock) {
+          final v = DateTime.now().difference(_burstAt) < const Duration(seconds: 15) ? _burstVerdict : null;
+          _burstVerdict = null;
+          if (v == VoiceVerdict.stranger) return unawaited(_turnAway());
+          if (v != VoiceVerdict.him) {
+            // Not sure (or no recording to check): he says it again, and she checks that.
+            await _overLockIfLocked();
+            return _notSure();
+          }
+        }
         _heard(t);
         await _overLockIfLocked();
         await send(t, fromVoice: true);
@@ -305,11 +317,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       isHim: _isHim,
       // "Yura, stop" / "Yura, wait" while she talks: she stops and listens.
       talking: () => (speaking || _saying) && !listening,
-      // "Only answer my voice": someone else (or the TV) saying "Yura" is ignored.
+      // "Only answer my voice": someone else (or the TV) saying "Yura" gets no
+      // orders through; if they called her, she turns them away herself.
       notHim: (pcm, clearDb) async {
-        if (!settings.onlyMyVoice || !voiceId.learned) return false;
-        return await voiceId.isHim(pcm, clearDb: clearDb) == false;
+        _burstVerdict = null;
+        if (!_voiceLock) return false;
+        _burstVerdict = await voiceId.check(pcm, clearDb: clearDb);
+        _burstAt = DateTime.now();
+        return _burstVerdict == VoiceVerdict.stranger;
       },
+      onStranger: (_) => unawaited(_turnAway()),
       onStop: () async {
         await stopAll();
         await Future.delayed(const Duration(milliseconds: 300));
@@ -444,8 +461,41 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Without her name: only when it's clearly his voice (if she knows it).
   Future<bool> _isHim(Uint8List pcm) async {
-    if (!settings.onlyMyVoice || !voiceId.learned) return true;
+    if (!_voiceLock) return true;
     return await voiceId.isHim(pcm, clearDb: 20) == true; // no name: only when sure
+  }
+
+  /// "Only answer my voice" is on, and she knows his voice.
+  bool get _voiceLock => settings.onlyMyVoice && voiceId.learned;
+  VoiceVerdict? _burstVerdict; // what she made of the last "Yura…" she heard
+  DateTime _burstAt = DateTime(2000);
+  int _strangerTries = 0;
+  DateTime _strangerAt = DateTime(2000);
+
+  /// Someone who isn't Hiro tried to give her an order: she says no, in her
+  /// own words (firmer if they keep trying), and tells Hiro later.
+  Future<void> _turnAway() async {
+    final now = DateTime.now();
+    if (now.difference(_strangerAt) > const Duration(minutes: 10)) _strangerTries = 0;
+    if (now.difference(_strangerAt) < const Duration(seconds: 3)) return; // already answered them
+    _strangerAt = now;
+    _strangerTries++;
+    if (_strangerTries == 1) _addNote('🔒 Someone who isn\'t you tried to give me an order at ${DateFormat('h:mm a').format(now)}. I said no.');
+    if (_strangerTries == 3) _addNote('🔒 They kept trying (3 times). I didn\'t do anything they asked.');
+    final line = _strangerTries == 1
+        ? _own('stranger', "Hm? You're not Hiro. Sorry, I only take orders from him 🔒")
+        : _own('stranger_again', "I already said no. Only Hiro gives me orders, and I'll tell him you tried 😤");
+    if (inBackground) unawaited(mini.say(line));
+    if (!listening) await say(line, mood: _strangerTries == 1 ? 'tease' : 'serious');
+  }
+
+  /// She couldn't tell it was him (wind, too short, too far): she asks him to
+  /// say it again, once, and checks that. Nothing is done meanwhile.
+  Future<void> _notSure() async {
+    final line = _own('not_sure', "Hm, I couldn't tell it was you. Say it again, a bit closer?");
+    if (inBackground) unawaited(mini.say(line));
+    await say(line, mood: 'gentle');
+    await talk(continuing: true, again: true);
   }
 
   final List<String> _cameraLines = [];
@@ -851,10 +901,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     _asleepIfLate(fresh: true);
     // Once: teach her his voice, so only he can give her orders.
     if (!voiceId.learned) {
-      unawaited(Store.getString('voiceTip').then((done) {
+      // (After her ears got sharper, his old voiceprint doesn't fit: once more.)
+      final tip = voiceId.relearn ? 'voiceTip2' : 'voiceTip';
+      unawaited(Store.getString(tip).then((done) {
         if (done != null) return;
-        unawaited(Store.setString('voiceTip', '1'));
-        _addNote('🎙️ Want me to listen only to you? Settings → "Only answer my voice": read 5 short lines once.');
+        unawaited(Store.setString(tip, '1'));
+        _addNote(voiceId.relearn
+            ? '🎙️ My ears got sharper! Teach me your voice once more, so I obey only you: Settings → "Only answer my voice" (8 short lines).'
+            : '🎙️ Want me to listen only to you? Settings → "Only answer my voice": read 8 short lines once.');
       }));
     }
     unawaited(startWakeWord()); // "Hey Yura" (starts while the app is open, so Android allows the microphone)
@@ -1426,7 +1480,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Tap Yura / mic / Space: listen, then send what was heard.
   /// `continuing`: she's listening again by herself in a hands-free conversation.
-  Future<void> talk({bool continuing = false, bool chime = false}) async {
+  Future<void> talk({bool continuing = false, bool chime = false, bool again = false}) async {
     touch();
     wake();
     if (listening) {
@@ -1486,15 +1540,22 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       notifyListeners();
       // Only his voice: always, however she was called (his name, a tap on
       // her or tiny Yura, the mic button): someone else is turned away.
-      if (audio != null && settings.onlyMyVoice && voiceId.learned) {
-        if (await voiceId.isHim(audio, wav: true, clearDb: ear.lastClearDb) == false) {
-          const sorry = '🔒 I only listen to Hiro';
-          if (inBackground) {
-            unawaited(mini.say(sorry));
-          } else {
-            _showCaption(sorry, hideAfter: const Duration(milliseconds: 2500));
-          }
+      if (audio != null && _voiceLock) {
+        final v = await voiceId.check(audio, wav: true, clearDb: ear.lastClearDb);
+        if (v == VoiceVerdict.stranger) {
           notifyListeners();
+          await _turnAway();
+          return;
+        }
+        if (v != VoiceVerdict.him) {
+          notifyListeners();
+          if (!again && v == VoiceVerdict.unsure) return _notSure();
+          // Still can't tell (or her voice checker isn't working): nothing is done.
+          final why = voiceId.problem.isNotEmpty
+              ? "🔒 My voice checker isn't working, so I can't take voice orders. Type to me for now."
+              : _own('still_not_sure', "🔒 Sorry, I still couldn't tell it was you, so I did nothing. Try somewhere quieter, or type to me.");
+          if (inBackground) unawaited(mini.say(why));
+          _showCaption(why, hideAfter: const Duration(seconds: 4));
           return;
         }
       }
@@ -1509,7 +1570,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     // Only his voice, but no internet: the phone's own ears give her no
     // recording to check, so she doesn't take orders by voice now.
-    if (settings.onlyMyVoice && voiceId.learned) {
+    if (_voiceLock) {
       listening = false;
       partial = '';
       unawaited(wakeWords.resume());

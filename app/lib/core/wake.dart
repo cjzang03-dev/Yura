@@ -52,6 +52,7 @@ class WakeWord {
     bool Function()? talking,
     Future<void> Function()? onStop,
     Future<bool> Function(Uint8List pcm, double clearDb)? notHim,
+    void Function(String said)? onStranger,
   }) async {
     if (!isAndroid) return false;
     await stop();
@@ -73,6 +74,7 @@ class WakeWord {
         talking: talking,
         onStop: onStop,
         notHim: notHim,
+        onStranger: onStranger,
       );
       if (await ear.start()) {
         _ear = ear;

@@ -155,7 +155,10 @@ class NameEar {
   /// Right after they talked: he can talk without her name ([isHim]: and it's his voice).
   final bool Function()? openTalk;
   final Future<bool> Function(Uint8List pcm)? isHim;
-  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop, this.notHim, this.openTalk, this.isHim});
+  /// Someone else called her by name: she turns them away (her words).
+  final void Function(String said)? onStranger;
+  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop, this.notHim, this.openTalk, this.isHim, this.onStranger});
+  DateTime _lastStranger = DateTime(2000);
 
   /// Someone else (or the TV): checked on the phone first, so their words
   /// never go to the ears and use up the free limit.
@@ -268,6 +271,15 @@ class NameEar {
     try {
       if (await _someoneElse(pcm)) {
         _misses.add(DateTime.now());
+        // Not him. Did they call her? Then she answers them herself (no
+        // orders taken). Checked only now and then, so chatter nearby
+        // doesn't use up the ears.
+        final turnAway = onStranger;
+        if (turnAway != null && !busy() && now.difference(_lastStranger) > const Duration(seconds: 8)) {
+          _lastStranger = now;
+          final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
+          if (said != null && hasName(said) && !busy()) turnAway(said);
+        }
         return;
       }
       checks++;

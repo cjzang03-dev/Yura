@@ -1,4 +1,4 @@
-// Knows Hiro's voice: a small speaker model (CAM++, via sherpa-onnx) turns a
+// Knows Hiro's voice: a small speaker model (TitaNet, via sherpa-onnx) turns a
 // clip into a voiceprint, on the phone (offline, nothing leaves it). His own
 // voiceprint is kept in the phone's secure vault, never in backups.
 import 'dart:convert';
@@ -13,6 +13,8 @@ import 'voice_match.dart';
 class VoiceId {
   static const _vault = FlutterSecureStorage();
   static const _key = 'hiro_voiceprint';
+  /// Which speaker model made the saved voiceprint (a print from another model doesn't fit).
+  static const model = 'titanet-s';
   so.SpeakerEmbeddingExtractor? _x;
   bool _broken = false;
   String problem = '';
@@ -21,16 +23,28 @@ class VoiceId {
   List<double> saved = const [];
   bool get learned => saved.isNotEmpty;
 
+  /// She knew his voice with her old ears: he has to read the lines once more.
+  bool relearn = false;
+
   Future<void> load() async {
     try {
       final raw = await _vault.read(key: _key);
-      if (raw != null) saved = (jsonDecode(raw) as List).map((v) => (v as num).toDouble()).toList();
+      if (raw == null) return;
+      final j = jsonDecode(raw);
+      if (j is Map && j['model'] == model) {
+        saved = (j['print'] as List).map((v) => (v as num).toDouble()).toList();
+      } else {
+        relearn = true; // an older voiceprint
+      }
     } catch (_) {}
   }
 
+  String _encode(List<double> p) => jsonEncode({'model': model, 'print': p});
+
   Future<void> save(List<double> p) async {
     saved = p;
-    await _vault.write(key: _key, value: jsonEncode(p));
+    relearn = false;
+    await _vault.write(key: _key, value: _encode(p));
   }
 
   Future<void> forget() async {
@@ -45,7 +59,7 @@ class VoiceId {
     try {
       so.initBindings();
       final dir = await getApplicationSupportDirectory();
-      final f = File('${dir.path}/speaker.onnx');
+      final f = File('${dir.path}/speaker-$model.onnx');
       if (!await f.exists() || await f.length() < 1000000) {
         final data = await rootBundle.load('assets/models/speaker.onnx');
         await f.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
@@ -76,19 +90,25 @@ class VoiceId {
     }
   }
 
-  /// The last few checks (shown in Settings): how alike, and whether it was him.
-  final List<({double score, bool him})> recent = [];
+  /// The last few checks (shown in Settings): how alike, and what she decided.
+  final List<({double score, VoiceVerdict verdict})> recent = [];
   int _learnedSince = 0;
 
   /// Is this Hiro? true / false, or null when she can't tell (too short, or
   /// the checker isn't working: then she doesn't block anyone).
   Future<bool?> isHim(Uint8List pcm, {bool wav = false, required double clearDb}) async {
+    final v = await check(pcm, wav: wav, clearDb: clearDb);
+    return v == null ? null : v == VoiceVerdict.him;
+  }
+
+  /// Him, not sure, or someone else; null when she can't tell at all.
+  Future<VoiceVerdict?> check(Uint8List pcm, {bool wav = false, required double clearDb}) async {
     if (!learned) return null;
     final p = await printOf(pcm, wav: wav);
     if (p == null) return null;
     final score = voiceLikeness(p, saved);
-    final him = soundsLikeHim(score, clearDb: clearDb);
-    recent.add((score: score, him: him));
+    final verdict = voiceVerdict(score, clearDb: clearDb);
+    recent.add((score: score, verdict: verdict));
     if (recent.length > 6) recent.removeAt(0);
     // Surely him: learn a little from it (saved now and then).
     if (goodToLearn(score)) {
@@ -96,10 +116,10 @@ class VoiceId {
       if (++_learnedSince >= 5) {
         _learnedSince = 0;
         try {
-          await _vault.write(key: _key, value: jsonEncode(saved));
+          await _vault.write(key: _key, value: _encode(saved));
         } catch (_) {}
       }
     }
-    return him;
+    return verdict;
   }
 }

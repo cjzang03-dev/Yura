@@ -12,6 +12,7 @@ import '../core/brain.dart';
 import '../core/launcher.dart' show isAndroid;
 import '../core/real_voice.dart';
 import '../core/settings.dart';
+import '../core/voice_match.dart' show VoiceVerdict;
 import '../core/world.dart';
 import 'pin.dart';
 import 'theme.dart';
@@ -45,7 +46,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return '${int.parse(p[1])} ${months[int.parse(p[0]) - 1]}';
   }
 
-  /// "Learn my voice": he reads 5 short lines; she makes his voiceprint.
+  /// "Learn my voice": he reads 8 short lines; she makes his voiceprint.
   Future<void> _learnVoice() async {
     const lines = [
       'Yura, it\'s me, Hiro. Good morning!',
@@ -53,6 +54,9 @@ class _SettingsPageState extends State<SettingsPage> {
       'Kuzuzangpo la. How is the weather in Thimphu today?',
       'Yura, remind me to call my mom at six.',
       'Thanks Yura, you\'re the best assistant in Bhutan.',
+      'Yura, what\'s on my list for today? Read it to me slowly.',
+      'Turn on the torch, Yura, it\'s getting dark outside.',
+      'Yura, play the next song and turn the volume up a little.',
     ];
     final clips = <Uint8List>[];
     var status = 'Somewhere quiet, phone in your hand like normal. Tap Record and read the line.';
@@ -374,8 +378,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   : 'Just say her name anytime, in other apps too: "Yura", "Good morning Yura", "Thanks Yura", "Yura, open YouTube". No key needed.',
             ),
             if (_wakeMsg.isNotEmpty) _note(_wakeMsg),
+            if (s.voiceId.relearn && !s.voiceId.learned)
+              _note('🎙️ Yura got sharper ears! Teach her your voice once more (8 short lines), so she knows it the new way.'),
             _switch('🎙️ Only answer my voice', st.onlyMyVoice && s.voiceId.learned, (v) async {
               if (v && !s.voiceId.learned) {
+                // After an update she re-learns: still only Hiro (his PIN).
+                if (s.voiceId.relearn && !await askPin(context, s, 'PIN to teach her your voice')) return;
                 await _learnVoice();
               } else {
                 // Turning it off: only Hiro (his PIN).
@@ -385,11 +393,11 @@ class _SettingsPageState extends State<SettingsPage> {
               }
             },
                 sub: s.voiceId.learned
-                    ? 'She knows your voice: others (and the TV) saying "Yura" are ignored. In very noisy places she answers anyway, so you\'re never shut out.'
-                    : 'She learns your voice once (read 5 short lines), then ignores others saying "Yura". It stays on this phone.'),
+                    ? 'She knows your voice and obeys only you: others are turned away (and she tells you). If she isn\'t sure, she asks you to say it again.'
+                    : 'She learns your voice once (read 8 short lines), then obeys only you. It stays on this phone.'),
             if (s.voiceId.learned && s.voiceId.problem.isNotEmpty) _note('⚠️ The voice checker isn\'t working: ${s.voiceId.problem}'),
             if (s.voiceId.learned && s.voiceId.recent.isNotEmpty)
-              _note('Last voice checks (you score about 0.4 and up): ${s.voiceId.recent.map((r) => '${r.score.toStringAsFixed(2)} ${r.him ? '✓' : '✗'}').join('  ·  ')}'),
+              _note('Last voice checks (you score about 0.4 and up): ${s.voiceId.recent.map((r) => '${r.score.toStringAsFixed(2)} ${switch (r.verdict) { VoiceVerdict.him => '✓', VoiceVerdict.unsure => '?', VoiceVerdict.stranger => '✗' }}').join('  ·  ')}'),
             if (s.voiceId.learned)
               Align(
                 alignment: Alignment.centerLeft,

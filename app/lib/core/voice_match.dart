@@ -4,8 +4,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-/// How alike two voiceprints are: about 0.5–0.8 for the same person, about
-/// 0–0.35 for someone else (less sure on short or noisy clips).
+/// How alike two voiceprints are: about 0.4–0.8 for the same person, about
+/// 0–0.3 for someone else (less sure on short or noisy clips).
 double voiceLikeness(List<double> a, List<double> b) {
   if (a.isEmpty || a.length != b.length) return 0;
   var dot = 0.0, na = 0.0, nb = 0.0;
@@ -40,19 +40,30 @@ List<double> averagePrint(List<List<double>> clips) {
   return n == 0 ? out : [for (final v in out) v / n];
 }
 
-/// Is it his voice? She answers only when she's sure. [clearDb]: how much
+/// What she makes of a voice: him, not sure (she asks him to say it again),
+/// or someone else (she turns them away).
+enum VoiceVerdict { him, unsure, stranger }
+
+/// Is it his voice? She obeys only when she's sure. [clearDb]: how much
 /// louder the voice was than the place; in wind or a crowd his voice matches
-/// less well, so she's a little less strict there.
-/// (Tested on 20 real voices: his clips scored about 0.45–0.8, other people
-/// about 0–0.35.)
-bool soundsLikeHim(double likeness, {required double clearDb}) => likeness >= (clearDb < 12 ? 0.30 : 0.38);
+/// less well, so she's a little less strict there (and asks again when torn).
+/// (TitaNet, tested on 20 real voices, with and without wind: his clips
+/// scored about 0.4–0.8, other people almost never above 0.33.)
+VoiceVerdict voiceVerdict(double likeness, {required double clearDb}) {
+  final noisy = clearDb < 12;
+  if (likeness >= (noisy ? 0.35 : 0.40)) return VoiceVerdict.him;
+  if (likeness < (noisy ? 0.25 : 0.30)) return VoiceVerdict.stranger;
+  return VoiceVerdict.unsure;
+}
+
+bool soundsLikeHim(double likeness, {required double clearDb}) => voiceVerdict(likeness, clearDb: clearDb) == VoiceVerdict.him;
 
 /// Sure enough to learn from: his voiceprint slowly follows how he sounds
 /// through his own phone, in his own places.
-bool goodToLearn(double likeness) => likeness >= 0.5;
+bool goodToLearn(double likeness) => likeness >= 0.55;
 
 /// His voiceprint moved a little toward a clip that was surely him.
-List<double> nudgePrint(List<double> print, List<double> clip, {double weight = 0.1}) =>
+List<double> nudgePrint(List<double> print, List<double> clip, {double weight = 0.05}) =>
     clip.length == print.length ? _mix(print, clip, weight) : print;
 
 List<double> _mix(List<double> a, List<double> b, double w) {
