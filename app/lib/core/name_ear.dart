@@ -149,8 +149,9 @@ class NameEar {
 
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _sub;
-  // She decides he's done after a short pause (quicker answer to "Hey Yura").
-  final _bursts = BurstDetector(endPause: const Duration(milliseconds: 450));
+  // She decides he's done after a short pause, but long enough that
+  // "Yura, … open YouTube" with a little pause after her name stays one piece.
+  final _bursts = BurstDetector(endPause: const Duration(milliseconds: 650), maxLen: const Duration(seconds: 7));
   Uint8List? _next; // a sound that came while another was being checked
   bool running = false, _checking = false;
   DateTime _lastCheck = DateTime(2000);

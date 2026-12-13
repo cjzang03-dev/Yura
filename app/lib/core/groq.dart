@@ -302,8 +302,12 @@ Future<String> groqSee(Settings settings, ({String stable, String context}) syst
 /// [nameOnly]: just a check for her name ("Hey Yura") (counted separately).
 Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', bool nameOnly = false}) async {
   if (settings.groqKey.isEmpty) return null;
-  // (Her name: the quick model, and the other one when it rests, so she never goes deaf.)
-  for (final model in const ['whisper-large-v3-turbo', 'whisper-large-v3']) {
+  // Her name: the quick model first. What he says to her: the most accurate
+  // one first (better with his accent). Each takes over when the other rests,
+  // and when one hears nothing the other gets one more try.
+  final models = nameOnly ? const ['whisper-large-v3-turbo', 'whisper-large-v3'] : const ['whisper-large-v3', 'whisper-large-v3-turbo'];
+  String? heard;
+  for (final model in models) {
     if (_groqResting[model]?.isAfter(DateTime.now()) ?? false) continue;
     try {
       final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
@@ -311,6 +315,9 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', b
         ..fields['model'] = model
         ..fields['response_format'] = 'verbose_json'
         ..fields['temperature'] = '0'
+        // English: with his accent Whisper sometimes guesses Hindi or Nepali and
+        // writes in that script (Dzongkha words still come out in English letters).
+        ..fields['language'] = 'en'
         // For her name: only how it's spelled (a sentence about calling her makes
         // the ears "hear" it in plain noise).
         ..fields['prompt'] = nameOnly ? 'Yura, Hiro.' : 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints'
@@ -326,12 +333,13 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', b
       }
       unawaited(_countUse(nameOnly ? 'groq name check' : 'groq ears'));
       final j = jsonDecode(utf8.decode(res.bodyBytes));
-      return realSpeech(j, strict: nameOnly);
+      heard = realSpeech(j, strict: nameOnly);
+      if (heard.isNotEmpty || nameOnly) return heard;
     } catch (_) {
-      return null; // offline: Gemini (or the phone) listens instead
+      return heard; // offline: Gemini (or the phone) listens instead
     }
   }
-  return null;
+  return heard;
 }
 
 /// What Whisper heard, or '' when it was only noise: it reports how sure it is
