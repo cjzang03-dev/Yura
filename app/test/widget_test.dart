@@ -4,6 +4,7 @@ import 'package:yura/core/real_voice.dart';
 import 'package:yura/core/scenes.dart';
 import 'package:yura/core/occasions.dart';
 import 'package:yura/app_state.dart';
+import 'package:yura/core/settings.dart';
 import 'package:yura/core/device.dart';
 import 'package:yura/core/persona.dart';
 import 'package:yura/core/util.dart';
@@ -306,5 +307,15 @@ void main() {
     expect(outsideOutfit(DateTime(2026, 12, 12)), 'assets/yura/coat_stand_cut.webp');
     expect(outsideOutfit(DateTime(2027, 3, 1)), 'assets/yura/coat_stand_cut.webp');
     expect(outsideOutfit(DateTime(2027, 7, 1)), 'assets/yura/stand_cut.webp');
+  });
+
+  testWidgets('always purple and dark; mood colours only while she talks', (t) async {
+    final s = YuraState()..settings = Settings();
+    s.settings.fromJson({'glow': 'blue', 'theme': 'light'}); // an old save
+    expect(s.dark, isTrue);
+    expect(s.settings.glow, 'purple');
+    expect(s.glow, glowColors['purple']);
+    expect(s.moodGlow, s.glow); // quiet: her mode colour
+    expect(moodColors.keys, containsAll(['happy', 'laugh', 'tease', 'gentle', 'serious', 'thinking', 'sleepy']));
   });
 }

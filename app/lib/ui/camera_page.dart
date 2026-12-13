@@ -157,8 +157,8 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
                     child: child,
                   ),
                   child: ListeningGlow(
-                    on: s.listening,
-                    color: glow,
+                    on: s.listening || (s.speaking && moodColors.containsKey(s.talkMood)),
+                    color: s.listening ? glow : s.moodGlow,
                     child: Image.asset(outsideOutfit(DateTime.now()), fit: BoxFit.contain, gaplessPlayback: true),
                   ),
                 ),
@@ -172,7 +172,7 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
                 bottom: MediaQuery.of(context).size.height * 0.5 + 8,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14), border: Border.all(color: glow.withValues(alpha: 0.6))),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14), border: Border.all(color: s.moodGlow.withValues(alpha: 0.6))),
                   child: Text(words, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
               ),

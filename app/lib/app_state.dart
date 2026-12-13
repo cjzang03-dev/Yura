@@ -65,6 +65,17 @@ const modeColors = {
   'dnd': Color(0xFF8A85A0),
 };
 
+/// Her glow while she talks in a mood; back to the mode colour after.
+const moodColors = {
+  'happy': Color(0xFFFF7EC8), // pink
+  'laugh': Color(0xFFFFC857), // warm gold
+  'tease': Color(0xFFFF4FA3), // hot pink
+  'gentle': Color(0xFFC9B6FF), // soft lavender
+  'serious': Color(0xFF7B4DFF), // deep violet
+  'thinking': Color(0xFF7FE3F0), // pale cyan
+  'sleepy': Color(0xFF6F5A99), // dim purple
+};
+
 class ChatItem {
   final String role; // hiro | yura | note
   String text;
@@ -174,6 +185,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   List<String> get visitable => places.values.where((p) => p.canVisit(time)).map((p) => p.id).toList();
 
   Color get glow => modeColors[mode] ?? glowColors[settings.glow] ?? glowColors['purple']!;
+
+  /// The mood she's talking in right now ('' when quiet).
+  String _talkMood = '';
+  String get talkMood => _talkMood;
+
+  /// Her glow this moment: the mood's colour while she talks, else the mode's.
+  Color get moodGlow => (_saying ? moodColors[_talkMood] : null) ?? glow;
 
   bool setPlace(String id, {bool hold = false}) {
     final p = places[id];
@@ -1183,6 +1201,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     _sayAt = DateTime.now();
     final my = ++_sayToken;
     _saying = true;
+    _talkMood = mood;
+    notifyListeners();
     try {
       if (settings.realVoice && (settings.key.isNotEmpty || settings.groqKey.isNotEmpty)) {
         // Piece by piece: she starts talking as soon as the first one is
@@ -1240,6 +1260,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } finally {
       if (my == _sayToken) {
         _saying = false;
+        _talkMood = '';
         speaking = false;
         notifyListeners();
       }

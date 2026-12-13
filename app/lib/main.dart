@@ -327,7 +327,7 @@ class _TopBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(phone ? 12 : 16, 10, 10, 0),
           child: Row(children: [
-            Icon(Icons.spa_outlined, color: s.glow, shadows: [Shadow(color: s.glow, blurRadius: 10)]),
+            Icon(Icons.spa_outlined, color: s.moodGlow, shadows: [Shadow(color: s.moodGlow, blurRadius: 10)]),
             if (!phone) ...[
               const SizedBox(width: 8),
               const Text('Yura', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, shadows: [Shadow(color: Colors.black54, blurRadius: 10)])),
@@ -438,11 +438,18 @@ class _Talk extends StatelessWidget {
               AnimatedOpacity(
                 opacity: s.captionOn && !s.listening ? 1 : 0,
                 duration: const Duration(milliseconds: 300),
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 500),
                   margin: const EdgeInsets.only(top: 6),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   constraints: const BoxConstraints(maxHeight: 140),
-                  decoration: BoxDecoration(color: YuraColors.glass, borderRadius: BorderRadius.circular(16), border: Border.all(color: YuraColors.line)),
+                  // Her mood's colour while she talks (pink when happy, gold laughing…).
+                  decoration: BoxDecoration(
+                    color: YuraColors.glass,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: s.moodGlow.withValues(alpha: 0.8), width: 1.5),
+                    boxShadow: [BoxShadow(color: s.moodGlow.withValues(alpha: 0.35), blurRadius: 18)],
+                  ),
                   child: Text(s.caption, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.35)),
                 ),
               ),
