@@ -29,8 +29,13 @@ class SmartEar {
   }
 
   /// Records until Hiro stops talking. Returns WAV bytes, or null if he said nothing.
+  /// True when he talked again after the last [onPause] (so its early guess is old).
+  bool spokeSincePause = false;
+
   /// [onNoisy]: called once when the place turns out to be loud (wind, a bus, a market).
-  Future<Uint8List?> listen({void Function(double level)? onLevel, void Function()? onNoisy}) async {
+  /// [onPause]: he paused (maybe done): what he said so far, so the ears can
+  /// start writing it down while she waits to be sure (faster answers).
+  Future<Uint8List?> listen({void Function(double level)? onLevel, void Function()? onNoisy, void Function(Uint8List wav)? onPause}) async {
     if (recording) return null;
     final Stream<Uint8List> stream;
     try {
@@ -61,6 +66,8 @@ class SmartEar {
     var samples = 0;
     var peak = -60.0; // loudest sound at all (even if it never counted as talking)
     final recent = <double>[]; // the last second of loudness
+    var paused = false;
+    spokeSincePause = false;
 
     void step(double db) {
       level = ((db + 55) / 45).clamp(0.0, 1.0);
@@ -84,8 +91,17 @@ class SmartEar {
         spokeAt ??= now;
         if (db > loudest) loudest = db;
         quietSince = null;
+        if (paused) {
+          paused = false;
+          spokeSincePause = true; // he went on: the early guess is out of date
+        }
       } else if (spokeAt != null) {
         quietSince ??= now;
+        if (!paused && onPause != null && now.difference(quietSince!) > const Duration(milliseconds: 400)) {
+          paused = true;
+          spokeSincePause = false;
+          onPause(pcmToWav(all.toBytes(), rate: 16000));
+        }
       }
       final silentTooLong = spokeAt == null && now.difference(started) > const Duration(seconds: 8);
       // He stopped: a pause long enough that a breath mid-sentence doesn't cut

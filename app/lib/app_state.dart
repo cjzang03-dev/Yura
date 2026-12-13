@@ -883,10 +883,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   bool _fromVoice = false;
 
-  Future<void> send(String text, {bool fromVoice = false, Uint8List? audio}) async {
+  /// Words the ears should expect (names, Dzongkha he uses).
+  String get _hearHints => 'Words: Yura, Hiro, Boss, kuzuzangpo, kadrinchey, la, Thimphu, Paro${extras.words.isEmpty ? '' : ', ${extras.words.take(20).map((w) => w.dz).join(', ')}'}.';
+
+  /// [early]: his words already being written down (started when he paused).
+  Future<void> send(String text, {bool fromVoice = false, Uint8List? audio, Future<String?>? early}) async {
     if (audio != null && settings.groqKey.isNotEmpty && !busy) {
       // Groq's Whisper writes down what he said (free, and saves Gemini messages).
-      final words = await groqHear(settings, audio, hints: 'Words: Yura, Hiro, Boss, kuzuzangpo, kadrinchey, la, Thimphu, Paro${extras.words.isEmpty ? '' : ', ${extras.words.take(20).map((w) => w.dz).join(', ')}'}.');
+      var words = early == null ? null : await early;
+      if (words == null || words.isEmpty) words = await groqHear(settings, audio, hints: _hearHints);
       final phantom = words != null && RegExp(r'^\W*(you|thanks for watching!?|subtitles by .*)\W*$', caseSensitive: false).hasMatch(words);
       if (words != null && words.isNotEmpty && !phantom) {
         _heard(words);
@@ -1371,7 +1376,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // (with the phone's noise remover on). Needs internet and the Gemini key.
     if (isAndroid && settings.clearHearing && (settings.groqKey.isNotEmpty || (settings.key.isNotEmpty && !geminiOut)) && !offline) {
       var noisy = false;
+      Future<String?>? early; // his words, written down while she waits to be sure he's done
       final audio = await ear.listen(
+        onPause: settings.groqKey.isEmpty ? null : (wav) => early = groqHear(settings, wav, hints: _hearHints),
         onLevel: (l) {
           hearLevel = l;
           partial = noisy ? "🌬️ It's loud here: hold me close, tap me when you're done" : '🎤 ${'●' * (1 + (l * 5).round())}';
@@ -1395,7 +1402,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       notifyListeners();
       if (audio != null) {
         _heard('🎤 …');
-        await send('', fromVoice: true, audio: audio);
+        await send('', fromVoice: true, audio: audio, early: ear.spokeSincePause ? null : early);
       } else if (!continuing) {
         _addNote("I didn't hear anything. Tap me and talk a bit closer? 💜");
         await _missed();

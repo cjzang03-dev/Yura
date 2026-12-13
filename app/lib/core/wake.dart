@@ -155,7 +155,7 @@ class WakeWord {
     // Let go of the microphone right away, so her proper listening can use it.
     await _ear?.stop();
     await _voice?.stopListening();
-    await Future.delayed(const Duration(milliseconds: 250));
+    await Future.delayed(const Duration(milliseconds: 120));
   }
 
   Future<void> resume() async {
