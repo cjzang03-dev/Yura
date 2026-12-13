@@ -41,7 +41,7 @@ class YuraApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final glow = s.loaded ? s.glow : const Color(0xFF5B8CFF);
+        final glow = s.loaded ? s.glow : const Color(0xFFA66BFF);
         YuraColors.light = s.loaded && !s.dark;
         return MaterialApp(
           title: 'Yura',
