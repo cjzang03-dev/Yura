@@ -152,7 +152,10 @@ class NameEar {
   /// "Only answer my voice": true when the sound is clearly someone else
   /// ([clearDb]: how much louder than the place it was).
   final Future<bool> Function(Uint8List pcm, double clearDb)? notHim;
-  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop, this.notHim});
+  /// Right after they talked: he can talk without her name ([isHim]: and it's his voice).
+  final bool Function()? openTalk;
+  final Future<bool> Function(Uint8List pcm)? isHim;
+  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop, this.notHim, this.openTalk, this.isHim});
 
   /// Someone else (or the TV): checked on the phone first, so their words
   /// never go to the ears and use up the free limit.
@@ -271,6 +274,8 @@ class NameEar {
       final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
       if (said != null && hasName(said) && !busy()) {
         found(said);
+      } else if (said != null && !busy() && (openTalk?.call() ?? false) && talkedToHer(said) && (isHim == null || await isHim!(pcm))) {
+        found(said); // still talking with her: no name needed
       } else if (said != null) {
         _misses.add(DateTime.now());
       }
@@ -281,4 +286,12 @@ class NameEar {
       if (next != null && running && !busy()) unawaited(_check(next));
     }
   }
+}
+
+/// Without her name, is this something said to her? Not a lone "hmm" or "okay".
+bool talkedToHer(String said) {
+  final words = said.toLowerCase().replaceAll(RegExp(r"[^a-z' ]"), ' ').split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.length < 2) return false;
+  const filler = {'hmm', 'hm', 'um', 'uh', 'ah', 'oh', 'okay', 'ok', 'yeah', 'yes', 'no', 'mm', 'huh', 'wow', 'haha', 'ha'};
+  return words.any((w) => !filler.contains(w));
 }

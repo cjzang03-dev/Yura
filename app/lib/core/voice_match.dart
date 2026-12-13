@@ -62,3 +62,6 @@ Float32List pcmToSamples(Uint8List bytes, {bool wav = false}) {
   }
   return out;
 }
+
+/// Without her name she must be sure it's him (stricter than [clearlySomeoneElse]).
+bool sureItsHim(double likeness) => likeness >= 0.35;

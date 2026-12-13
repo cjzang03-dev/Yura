@@ -77,4 +77,12 @@ void main() {
     final w = wind.db(tone(60)), v = voice.db(tone(1000));
     expect(v - w, greaterThan(12)); // same loudness, but the wind is mostly gone
   });
+
+  test('without her name: real words to her, not a lone "hmm"', () {
+    expect(talkedToHer('Open YouTube'), isTrue);
+    expect(talkedToHer('What about tomorrow?'), isTrue);
+    expect(talkedToHer('Hmm.'), isFalse);
+    expect(talkedToHer('Okay okay'), isFalse);
+    expect(talkedToHer('Wow'), isFalse);
+  });
 }

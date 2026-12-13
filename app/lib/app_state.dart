@@ -302,6 +302,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       },
       busy: () => listening || busy || speaking || _saying || locked,
       openTalk: () => openTalk,
+      isHim: _isHim,
       // "Yura, stop" / "Yura, wait" while she talks: she stops and listens.
       talking: () => (speaking || _saying) && !listening,
       // "Only answer my voice": someone else (or the TV) saying "Yura" is ignored.
@@ -427,10 +428,26 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// In camera mode they're out together, talking: for a while after she or
   /// he last spoke, he can just talk, without "Yura" first.
+  ///
+  /// Not only in camera mode: right after they talked, she knows he's still
+  /// talking to her. With his voice learned: a minute, anywhere, and only his
+  /// voice counts. Without it: 25 s, and only with Yura on screen (videos in
+  /// other apps would set her off).
   bool get openTalk {
-    if (!cameraOn || inBackground) return false;
     final last = DateTime.fromMillisecondsSinceEpoch(max(_sayAt.millisecondsSinceEpoch, _lastActive));
-    return DateTime.now().difference(last) < const Duration(seconds: 90);
+    final since = DateTime.now().difference(last);
+    if (cameraOn && !inBackground) return since < const Duration(seconds: 90);
+    if (mode == 'dnd' || locked) return false;
+    final knowsHim = settings.onlyMyVoice && voiceId.learned;
+    if (!knowsHim && inBackground) return false;
+    return since < Duration(seconds: knowsHim ? 60 : 25);
+  }
+
+  /// Without her name: only when it's clearly his voice (if she knows it).
+  Future<bool> _isHim(Uint8List pcm) async {
+    if (!settings.onlyMyVoice || !voiceId.learned) return true;
+    final l = await voiceId.likeness(pcm);
+    return l != null && sureItsHim(l);
   }
 
   final List<String> _cameraLines = [];

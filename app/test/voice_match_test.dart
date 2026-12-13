@@ -27,4 +27,9 @@ void main() {
     expect(pcmToSamples(pcm), [0.5, -1.0]);
     expect(pcmToSamples(Uint8List.fromList([...List.filled(44, 0), ...pcm]), wav: true), [0.5, -1.0]);
   });
+
+  test('without her name she must be sure it is him', () {
+    expect(sureItsHim(0.6), isTrue);
+    expect(sureItsHim(0.3), isFalse);
+  });
 }

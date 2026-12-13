@@ -48,6 +48,7 @@ class WakeWord {
     Future<void> Function()? beforeListen,
     Future<String?> Function(Uint8List wav)? check,
     bool Function()? openTalk,
+    Future<bool> Function(Uint8List pcm)? isHim,
     bool Function()? talking,
     Future<void> Function()? onStop,
     Future<bool> Function(Uint8List pcm, double clearDb)? notHim,
@@ -63,8 +64,10 @@ class WakeWord {
     if (check != null) {
       final ear = NameEar(
         check: check,
-        // (In camera mode, while they're talking, he doesn't need her name.)
-        hasName: (said) => saysName(said) || (openTalk?.call() ?? false),
+        hasName: saysName,
+        // (Right after they talked, he doesn't need her name.)
+        openTalk: openTalk,
+        isHim: isHim,
         busy: () => paused || busy(),
         found: (said) => saysName(said) ? _act(said, onWake, onCommand) : onCommand(said.trim()),
         talking: talking,
