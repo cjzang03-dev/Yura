@@ -153,4 +153,14 @@ void main() {
       expect(ownSounds.containsKey(r(t)), isTrue, reason: t);
     }
   });
+
+  test('every way of turning the camera off closes it', () {
+    for (final t in ['turn off the camera', 'off the camera', 'Yura, off the camera', 'turn it off', 'switch it off', 'close it', 'camera close',
+        'turn off the camra', 'off the kamra', 'turn the camera off', 'shut down the camera', 'stop the camera', 'exit camera', 'close the cam']) {
+      expect(cameraCommand(quickText(t), cameraOn: true), 'close', reason: t);
+    }
+    // Camera closed: these don't open or close anything.
+    expect(cameraCommand(quickText('turn it off'), cameraOn: false), isNull);
+    expect(cameraCommand(quickText('off the camera'), cameraOn: false), isNull);
+  });
 }

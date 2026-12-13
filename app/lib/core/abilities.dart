@@ -44,6 +44,8 @@ abstract class AbilityContext {
   Future<String> draftMessage(String app, String who, String text);
   /// Writes words into the chat he has open (sent only after his "yes").
   Future<String> typeInChat(String text);
+  /// Camera mode: open, close, comments on, comments off.
+  Future<String> cameraDo(String what);
 }
 
 class Ability {
@@ -162,6 +164,13 @@ final List<Ability> abilities = [
     if (v.trim().isEmpty) return null;
     return Note(await ctx.typeInChat(v), soft: true);
   }, raw: true),
+  Ability('camera do', '[[camera do=<open|close|comments on|comments off>]]',
+      'camera mode: open it to look through his camera together, close it when he asks to turn it off / stop / exit, or turn your own comments on or off', (v, ctx) async {
+    final w = v.trim().toLowerCase();
+    if (!const ['open', 'close', 'comments on', 'comments off'].contains(w)) return null;
+    await ctx.cameraDo(w);
+    return null;
+  }),
   Ability('contact add', '[[contact add=<name> | <phone with country code> | <email, optional>]]', 'save a contact Hiro gives you', (v, ctx) async {
     final p = _split(v);
     if (p.isEmpty || p[0].isEmpty || (p.length < 2)) return null;

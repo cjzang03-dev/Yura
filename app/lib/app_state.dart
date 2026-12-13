@@ -947,6 +947,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
             (seen != null
                 ? 'CAMERA MODE: Hiro is showing you what his phone camera sees right now (the attached picture). You are out with him, standing next to him there. '
                       'Answer about what you see when it fits his message (name things, read signs for him, react like a friend), in 1-2 short sentences. Never describe people in a hurtful way. '
+                      'If he asks in any way to close, stop, exit or turn off the camera, add [[camera do=close]] (only saying it does nothing). '
                       '${cameraPlaces.isEmpty ? '' : '\n$cameraPlaces\n'}'
                 : '') +
             (_fromVoice
@@ -1462,6 +1463,33 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
+  /// Her brain's [[camera do=…]] (when he said it in a way the quick rules missed).
+  @override
+  Future<String> cameraDo(String what) async {
+    if (what == 'open' && cameraOn) return '';
+    if (what != 'open' && !cameraOn) return '';
+    return await _cameraAsk(what) ?? '';
+  }
+
+  Future<String?> _cameraAsk(String ask) async {
+    switch (ask) {
+      case 'open':
+        if (overLock && !await unlockPhone()) return 'Unlock your phone first, then I can look with you.';
+        openCamera.value++;
+        return _own('camera_open', 'Okay, show me! 📷');
+      case 'close':
+        closeCamera.value++;
+        return _own('camera_close', 'Camera off 💙');
+      case 'comments on':
+        setCameraComments(true);
+        return _own('comments_on', 'Okay, I\'ll comment on what I see 👀');
+      case 'comments off':
+        setCameraComments(false);
+        return _own('comments_off', 'Okay, quiet 🤐');
+    }
+    return null;
+  }
+
   /// Her brain writes fresh lines for one quick moment, in her style.
   Future<List<String>> _writeOwn(String what, List<String> avoid, {bool sound = false}) async {
     final ask = sound
@@ -1784,21 +1812,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     }
     // Camera mode by voice: open/close it, comments on/off.
-    switch (cameraCommand(t, cameraOn: cameraOn)) {
-      case 'open':
-        if (overLock && !await unlockPhone()) return 'Unlock your phone first, then I can look with you.';
-        openCamera.value++;
-        return _own('camera_open', 'Okay, show me! 📷');
-      case 'close':
-        closeCamera.value++;
-        return _own('camera_close', 'Camera off 💙');
-      case 'comments on':
-        setCameraComments(true);
-        return _own('comments_on', 'Okay, I\'ll comment on what I see 👀');
-      case 'comments off':
-        setCameraComments(false);
-        return _own('comments_off', 'Okay, quiet 🤐');
-    }
+    final camAsk = cameraCommand(t, cameraOn: cameraOn);
+    if (camAsk != null) return _cameraAsk(camAsk);
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {
       tinyHidden = true;

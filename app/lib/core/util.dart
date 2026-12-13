@@ -272,8 +272,12 @@ String? cameraCommand(String t, {required bool cameraOn}) {
       r"\bsay something (when|if|about)\b|\b(be my|like a) (tour )?guide\b|\bguide me\b|"
       r"\b(point out|look out for|keep an eye out|watch out for) (things|stuff|anything|cool|interesting)\b|\bkeep (an eye|watching|looking)\b|"
       r"\b(give me|do (a|the)) (commentary|running commentary)\b");
+  // ("camra", "kamra", "camara": how speech-to-text often hears "camera".)
   final close = RegExp(
-      r"\b(close|exit|leave|stop|turn off|switch off|shut) (the |your )?camera( mode)?\b|\b(camera off|no more camera|put the camera away|go back (home|inside))\b");
+      r"\b(close|exit|leave|stop|turn off|turn of|switch off|shut|off|shut down|end) (the |your |this |my )?(?:camera|camra|kamra|camara|kamera|cam)( mode)?\b|"
+      r"\b(turn|switch|shut) (the |your |this )?(?:camera|camra|kamra|camara|kamera|cam) (off|of|down)\b|\b(?:camera|camra|kamra|camara|kamera|cam) (off|close|closed)\b|"
+      r"\bno more (?:camera|camra|kamra|camara|kamera|cam)\b|\bput the (?:camera|camra|kamra|camara|kamera|cam) away\b|\bgo back (home|inside)\b|"
+      r"^(turn|switch|shut) (it|this) (off|of|down)( please)?$|^(close|exit) (it|this)( please)?$|^(off|close) (it|this)( please)?$");
   final open = RegExp(
       r"\b(open|start|turn on|switch on|use) (the |your |my )?(back )?camera\b|\bcamera (mode|on)\b|"
       r"\b(look|see) (with|through) (me|my (phone|camera|eyes))\b|\b(come|go) (out )?(with me|outside with me)\b|"
