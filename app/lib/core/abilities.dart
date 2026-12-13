@@ -278,11 +278,6 @@ final List<Ability> abilities = [
     ctx.settings.wordsOnScreen = _on(v);
     return Note('⚙️ Words on screen ${ctx.settings.wordsOnScreen ? 'on' : 'off (in the Chat)'}');
   }),
-  Ability('set theme', '[[set theme=dark|light|auto]]', 'dark mode, light mode, or auto (dark from 7 pm to 7 am)', (v, ctx) {
-    if (!['dark', 'light', 'auto'].contains(v)) return null;
-    ctx.settings.theme = v;
-    return Note('🌙 ${v == 'auto' ? 'Auto (dark from 7 pm to 7 am)' : v == 'dark' ? 'Dark mode on' : 'Light mode on'}');
-  }),
   Ability('set brief', '[[set brief=on|off]]', 'the morning brief at 7 am (weather and news)', (v, ctx) {
     ctx.settings.morningBrief = _on(v);
     return Note('☀️ Morning brief ${ctx.settings.morningBrief ? 'on' : 'off'}');
@@ -337,11 +332,6 @@ final List<Ability> abilities = [
     if (!['on', 'light', 'off'].contains(v)) return null;
     ctx.settings.fx = v;
     return Note('⚙️ Weather effects → $v');
-  }),
-  Ability('set glow', '[[set glow=${glowNames.join('|')}]]', 'your colour in normal mode (purple is default)', (v, ctx) {
-    if (!glowNames.contains(v)) return null;
-    ctx.settings.glow = v;
-    return Note('⚙️ Glow colour → $v');
   }),
   Ability('set city', '[[set city=<city name>]]', 'the city for weather', (v, ctx) async {
     try {

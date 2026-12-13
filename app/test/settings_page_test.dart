@@ -31,11 +31,11 @@ void main() {
       await reveal(t, find.text(card));
       expect(t.takeException(), isNull, reason: card);
     }
-    final adv = find.text('Advanced ▸');
+    final adv = find.text('More ▸');
     await reveal(t, adv);
     await t.tap(adv);
     await t.pump(const Duration(milliseconds: 400));
-    for (final title in ['🧠 Brain model', '🗣️ Voice & hearing', '💙 Personality', '📚 What she knows', '🌦️ Weather & background']) {
+    for (final title in ['💙 Personality', '📦 Backup for a new phone', '📚 What she knows', '🌦️ Weather & background']) {
       final f = find.text(title);
       await reveal(t, f);
       await t.tap(f);

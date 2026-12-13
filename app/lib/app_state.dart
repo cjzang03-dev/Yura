@@ -124,7 +124,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /* ---------- big Yura's picture, dark mode ---------- */
   final Activity activity = Activity();
   double hearLevel = 0; // how loud Hiro is while she listens (edge glow)
-  bool get dark => darkFor(settings.theme, DateTime.now());
+  bool get dark => true; // Yura is always in dark mode
   String get sceneNow => chooseScene(
     now: DateTime.now(),
     sleeping: sleeping,
@@ -1972,11 +1972,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return _own('come_back', "I'm back 💙");
     }
     final theme = RegExp(r'^(?:turn on |switch to |use |go )?(dark|light|night)(?: mode| theme)?(?: on| please)?$').firstMatch(t);
-    if (theme != null) {
-      settings.theme = theme.group(1) == 'light' ? 'light' : 'dark';
-      await saveSettings();
-      return settings.theme == 'dark' ? _own('dark_mode', 'Dark mode on 🌙') : _own('light_mode', 'Light mode on ☀️');
-    }
+    if (theme != null) return _own('dark_mode', 'I always stay in dark mode 🌙');
     final torch = torchCommand(t);
     if (torch != null && isAndroid) {
       await phone.torch(torch);

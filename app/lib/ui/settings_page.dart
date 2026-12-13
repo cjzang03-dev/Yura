@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../app_state.dart';
-import '../core/abilities.dart' show glowNames;
 import '../core/backup.dart';
 import '../core/brain.dart';
 import '../core/launcher.dart' show isAndroid;
@@ -30,123 +29,14 @@ class _SettingsPageState extends State<SettingsPage> {
   final _cName = TextEditingController(), _cPhone = TextEditingController();
   final _rule = TextEditingController();
   final _pin = TextEditingController();
-  final _geminiKey = TextEditingController(), _claudeKey = TextEditingController(), _groqKey = TextEditingController();
-  String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '', _backupMsg = '', _tryMsg = '';
-  bool _trying = false;
-
-  /// The same line in each of her voices, one after another, so Hiro can pick.
-  Future<void> _tryVoices() async {
-    const line = "Hi Hiro! It's me, Yura. Do you like this voice?";
-    final st = s.settings;
-    setState(() => _trying = true);
-    Future<void> show(String t) async {
-      if (mounted) setState(() => _tryMsg = t);
-    }
-    try {
-      if (st.key.isNotEmpty) {
-        await show('▶ Google: ${realVoices[st.realVoiceName] ?? st.realVoiceName}');
-        final wav = await s.realVoice.make(st, line, 'happy');
-        if (wav == null || !await s.voice.playWav(wav)) await show('Google voice is resting right now.');
-      }
-      if (st.groqKey.isNotEmpty) {
-        for (final v in groqVoices.entries) {
-          await show('▶ Groq: ${v.value}');
-          final wav = await s.groqVoice.make(st, line, 'happy', voice: v.key);
-          if (wav == null || !await s.voice.playWav(wav)) {
-            await show('Groq voice is resting${s.groqVoice.lastProblem.contains('terms') ? ': accept its terms in the Groq console first' : ''}.');
-            break;
-          }
-        }
-      }
-      await show('▶ Phone voice');
-      await s.voice.speak(line, voice: st.voice, rate: st.rate, pitch: st.pitch, mood: 'happy');
-      await show('Pick the one you like above. 💙');
-    } finally {
-      if (mounted) setState(() => _trying = false);
-    }
-  }
-
-  /// Laugh, giggle, humph, sigh…: Hiro listens to each way Groq's voice can make
-  /// the sound and taps the one that sounds real. "Word" = she just says it.
-  Future<void> _testSounds() async {
-    String? playing;
-    var note = '';
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
-        Future<void> play(String key, String option) async {
-          final snd = groqSoundList[key]!;
-          set(() {
-            playing = '$key$option';
-            note = '';
-          });
-          try {
-            final text = option.isEmpty ? '${snd.writes} ${snd.line}' : '$option ${snd.line}';
-            final wav = await s.groqVoice.make(st, text, '', trial: true);
-            if (wav == null || !await s.voice.playWav(wav)) {
-              note = s.groqVoice.resting ? 'Groq voice is resting right now, try later.' : "Groq didn't accept that one, so it can't be used.";
-              return;
-            }
-          } finally {
-            if (ctx.mounted) set(() => playing = null);
-          }
-          if (option.isEmpty) {
-            st.groqSounds.remove(key);
-          } else {
-            st.groqSounds[key] = option;
-          }
-          await _save();
-          if (ctx.mounted) set(() {});
-        }
-
-        return SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.75,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
-              const Text('Her sounds', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              const Text('Tap each one to hear it. The one you tap last is what she uses. '
-                  '"Word" means she just says it (like "Haha"). Pick Sound 1 or 2 only if it sounds like a real laugh, sigh…'),
-              if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note, style: const TextStyle(color: Colors.redAccent))),
-              const SizedBox(height: 8),
-              for (final e in groqSoundList.entries)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${e.value.name}  ·  "${e.value.writes}"', style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Wrap(spacing: 8, children: [
-                      for (final (i, option) in ['', ...e.value.tags].indexed)
-                        ChoiceChip(
-                          label: Text(playing == '${e.key}$option' ? '▶ …' : i == 0 ? 'Word' : 'Sound $i'),
-                          selected: (st.groqSounds[e.key] ?? '') == option,
-                          onSelected: playing != null ? null : (_) => play(e.key, option),
-                        ),
-                    ]),
-                  ]),
-                ),
-            ]),
-          ),
-        );
-      }),
-    );
-    if (mounted) setState(() {});
-  }
+  final _geminiKey = TextEditingController(), _groqKey = TextEditingController();
+  String _cityMsg = '', _keyMsg = '', _pinMsg = '', _wakeMsg = '', _backupMsg = '';
 
   @override
   void initState() {
     super.initState();
     _city.text = st.city;
-    s.loadVoices();
-    if (st.key.isNotEmpty) {
-      listGeminiModels(st.key).then((m) {
-        if (mounted) setState(() => _models = m);
-      });
-    }
   }
-
-  List<String> _models = [];
 
   static String _niceBirthday(String md) {
     const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -328,7 +218,6 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final glow = s.glow;
-    final voices = {for (final v in s.voiceList) v['name']!: '${v['name']} (${v['locale']})'};
     return Scaffold(
       appBar: AppBar(title: const Text('Settings'), backgroundColor: YuraColors.bg),
       body: ListView(
@@ -338,7 +227,7 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: glow.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
             child: Text(
-              '💡 You don\'t need this page much. Just tell her: "speak slower", "dark mode", "turn off Hey Yura", "keep scrolling every 20 seconds"… Keys, PIN and Android permissions stay here.',
+              '💡 You don\'t need this page much. Just tell her: "speak slower", "turn off Hey Yura", "keep scrolling every 20 seconds"… Keys, PIN and phone permissions stay here.',
               style: TextStyle(fontSize: 13.5, color: YuraColors.text),
             ),
           ),
@@ -365,32 +254,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.groqVoice = v ?? 'hannah';
                 _save();
               }),
-            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-              TextButton.icon(
-                onPressed: _trying ? null : _tryVoices,
-                icon: const Icon(Icons.record_voice_over_outlined, size: 18),
-                label: const Text('Hear all her voices'),
-              ),
-              if (st.groqKey.isNotEmpty)
-                TextButton.icon(
-                  onPressed: _trying ? null : _testSounds,
-                  icon: const Icon(Icons.graphic_eq_rounded, size: 18),
-                  label: Text('Test her sounds${st.groqSounds.isEmpty ? '' : ' (${st.groqSounds.length} on)'}'),
-                ),
-              if (_tryMsg.isNotEmpty) Text(_tryMsg, style: const TextStyle(fontSize: 13)),
-            ]),
-            Row(
-              children: [
-                Expanded(child: Text('Talking speed ${st.rate.toStringAsFixed(1)}')),
-                TextButton.icon(
-                  onPressed: () async {
-                    await s.say("Hi Hiro! This is how I sound. Not bad, right? Humph, of course not.", mood: 'happy');
-                    if (mounted) setState(() {});
-                  },
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text('Test'),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('Talking speed ${st.rate.toStringAsFixed(1)}'),
             ),
             Slider(
               value: st.rate.clamp(0.7, 1.3),
@@ -442,32 +308,14 @@ class _SettingsPageState extends State<SettingsPage> {
               st.nightWrap = v;
               _save();
             }, sub: 'At 9:30 pm: your day in a few lines (tasks, focus, money, habits) and plans for tomorrow.'),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  const Expanded(child: Text('🌙 Dark mode')),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'auto', label: Text('Auto')),
-                      ButtonSegment(value: 'dark', label: Text('Dark')),
-                      ButtonSegment(value: 'light', label: Text('Light')),
-                    ],
-                    selected: {st.theme},
-                    onSelectionChanged: (v) {
-                      st.theme = v.first;
-                      _save();
-                    },
-                  ),
-                ],
-              ),
-            ),
-            _note('Auto: light in the day, dark from 7 pm to 7 am.'),
             _switch('Show her words on screen', st.wordsOnScreen, (v) {
               st.wordsOnScreen = v;
               _save();
             }, sub: 'Off: her screen stays clean; everything she says is in 💬 Chat.'),
+            _switch('🔊 Speak out loud', st.voiceout, (v) {
+              st.voiceout = v;
+              _save();
+            }, sub: 'Off: she only writes her answers.'),
             _dropdown('Her kira', st.outfit, const {'auto': 'On special days', 'kira': 'Always', 'usual': 'Never'}, (v) {
               st.outfit = v ?? 'auto';
               _save();
@@ -623,11 +471,6 @@ class _SettingsPageState extends State<SettingsPage> {
           // ---------------- 3. Privacy & permissions ----------------
           _card('🔒 PRIVACY & PERMISSIONS', [
             if (isAndroid) ...[
-              _switch('📱 Also turn off in phone settings', st.phoneToo, (v) async {
-                st.phoneToo = v;
-                await _save();
-                setState(() {});
-              }, sub: 'When you turn something off here, Yura opens the phone\'s own page so you can take the permission away there too.'),
               OutlinedButton.icon(
                 icon: const Icon(Icons.settings_rounded, size: 18),
                 label: const Text('All of Yura\'s phone permissions'),
@@ -775,95 +618,14 @@ class _SettingsPageState extends State<SettingsPage> {
               child: TextButton.icon(
                 onPressed: () => setState(() => _advanced = !_advanced),
                 icon: Icon(_advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-                label: Text(_advanced ? 'Hide advanced' : 'Advanced ▸'),
+                label: Text(_advanced ? 'Show less' : 'More ▸'),
               ),
             ),
           ),
           if (_advanced) ...[
-            _section('🧠 Brain model', [
-              _dropdown('Which brain', st.brain, const {'gemini': 'Gemini (free)', 'claude': 'Claude (paid, smarter)'}, (v) {
-                st.brain = v ?? 'gemini';
-                _save();
-              }),
-              _dropdown(
-                'Gemini model',
-                st.model,
-                {
-                  st.model: st.model,
-                  for (final m in _models)
-                    m: m.contains('pro')
-                        ? '$m (smarter, small free limit)'
-                        : m.contains('lite')
-                        ? '$m (fastest)'
-                        : m,
-                },
-                (v) {
-                  st.model = v ?? st.model;
-                  _save();
-                },
-              ),
-              _sub('Claude brain (paid)'),
-              _note('Claude key: ${_masked(st.claudeKey)}. From console.anthropic.com; pay per message from prepaid credits.'),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(controller: _claudeKey, obscureText: true, decoration: inputStyle('sk-ant-…', glow)),
-                  ),
-                  const SizedBox(width: 6),
-                  OutlinedButton(onPressed: () => _setKey('claude', _claudeKey.text), child: const Text('Save')),
-                ],
-              ),
-              _dropdown('Claude model', st.claudeModel, claudeModels, (v) {
-                st.claudeModel = v ?? st.claudeModel;
-                _save();
-              }),
-              _dropdown('Thinking effort', st.effort, const {'low': 'Low (fast, cheapest)', 'medium': 'Medium', 'high': 'High (deep, slower)'}, (v) {
-                st.effort = v ?? 'low';
-                _save();
-              }),
-            ], summary: '${st.brain == 'claude' ? 'Claude' : 'Gemini'} · ${st.model}'),
-            _section('🗣️ Voice & hearing', [
-              _dropdown('Phone voice (backup)', st.voice, {'': 'Default voice', ...voices}, (v) {
-                st.voice = v ?? '';
-                _save();
-              }),
-              Text('Pitch ${st.pitch.toStringAsFixed(2)} (phone voice)'),
-              Slider(
-                value: st.pitch.clamp(0.7, 1.5),
-                min: 0.7,
-                max: 1.5,
-                divisions: 16,
-                activeColor: glow,
-                onChanged: (v) {
-                  st.pitch = v;
-                  _save();
-                },
-              ),
-              _dropdown(
-                'I speak in',
-                st.listen,
-                const {'en-US': 'English (US)', 'en-IN': 'English (India)', 'dz-BT': 'Dzongkha (experimental)', 'hi-IN': 'Hindi'},
-                (v) {
-                  st.listen = v ?? 'en-US';
-                  _save();
-                },
-              ),
-              _switch('🎧 Clear hearing', st.clearHearing, (v) {
-                st.clearHearing = v;
-                _save();
-              }, sub: 'Groq (or Gemini) listens to your voice itself, with the phone\'s noise remover. Best for accents and Dzongkha-English.'),
-              _switch('Speak out loud', st.voiceout, (v) {
-                st.voiceout = v;
-                _save();
-              }),
-            ], summary: st.listen),
             _section('💙 Personality', [
               _dropdown('Roast level', st.roast, const {'mild': '🌶️ Mild', 'medium': '🌶️🌶️ Medium', 'nomercy': '🌶️🌶️🌶️ No mercy'}, (v) {
                 st.roast = v ?? 'medium';
-                _save();
-              }),
-              _dropdown('Her colour (normal mode)', st.glow, {for (final g in glowNames) g: g[0].toUpperCase() + g.substring(1)}, (v) {
-                st.glow = v ?? 'blue';
                 _save();
               }),
               _sub('📝 Your rules for Yura'),
@@ -897,14 +659,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   st.wishlist.removeAt(i);
                   _save();
                 }),
-              if (st.wishlist.isNotEmpty)
-                TextButton(
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: [for (final (i, w) in st.wishlist.indexed) '${i + 1}. $w'].join('\n')));
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wishlist copied')));
-                  },
-                  child: const Text('Copy list'),
-                ),
             ], summary: 'Roast ${st.roast} · ${st.rules.length} rules · ${st.wishlist.length} wishes'),
             _section('📦 Backup for a new phone', [
               _note('Saves your chats, reminders, money, habits, memories, places and settings in one file. '
@@ -1031,33 +785,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.fx = v ?? 'on';
                 _save();
               }),
-              _sub('Try weather, season and time'),
-              _dropdown(
-                'Weather',
-                s.testWeather,
-                const {'': 'Live', 'clear': 'clear', 'cloudy': 'cloudy', 'rain': 'rain', 'storm': 'storm', 'snow': 'snow', 'fog': 'fog'},
-                (v) {
-                  s.testWeather = v ?? '';
-                  _save();
-                },
-              ),
-              _dropdown('Season', s.testSeason, const {'': 'Live', 'spring': 'spring', 'summer': 'summer', 'autumn': 'autumn', 'winter': 'winter'}, (v) {
-                s.testSeason = v ?? '';
-                _save();
-              }),
-              _dropdown('Time', s.testTime, const {'': 'Live', 'day': 'day', 'night': 'night'}, (v) {
-                s.testTime = v ?? '';
-                _save();
-              }),
-              _dropdown(
-                'Special day',
-                s.testFestive,
-                const {'': 'Live', 'christmas': 'Christmas', 'newyear': 'New Year', 'bhutan': 'National Day', 'losar': 'Losar', 'tshechu': 'Tshechu', 'dashain': 'Dashain', 'birthday': 'Birthday'},
-                (v) {
-                  s.testFestive = v ?? '';
-                  _save();
-                },
-              ),
             ], summary: "${st.followLocation ? 'Follows your location' : (st.city.isEmpty ? 'Thimphu' : st.city)} · effects ${st.fx}"),
           ],
           const SizedBox(height: 20),

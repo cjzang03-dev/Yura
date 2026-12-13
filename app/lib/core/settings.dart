@@ -45,7 +45,7 @@ class Settings {
   String roast = 'medium';
   String glow = 'purple';
   String outfit = 'auto'; // auto: kira on special days · kira · usual
-  String theme = 'auto'; // auto: dark from 7 pm to 7 am · dark · light
+  String theme = 'dark'; // always dark (Hiro's choice)
   bool wordsOnScreen = false; // her words stay in the Chat, not on her
   String musicApp = ''; // '' auto, spotify, ytmusic, youtube
   bool nightWrap = true; // 9:30 pm "how was your day?"
@@ -107,8 +107,7 @@ class Settings {
     birthday = j['birthday'] ?? birthday;
     festive = j['festive'] ?? festive;
     roast = j['roast'] ?? roast;
-    glow = j['glow'] ?? glow;
-    theme = j['theme'] ?? theme;
+    // Always purple and always dark now, whatever an old save says.
     wordsOnScreen = j['wordsOnScreen'] ?? wordsOnScreen;
     phoneToo = j['phoneToo'] ?? phoneToo;
     nightWrap = j['nightWrap'] ?? nightWrap;
