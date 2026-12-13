@@ -275,13 +275,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } catch (_) {}
   }
 
-  void _called({bool byVoice = false}) {
+  void _called() {
     // Tapped tiny Yura or said "Hey Yura": she listens right away, where Hiro is.
     // (In another app she stays there as tiny Yura, so reels keep playing.)
     if (listening || busy) return;
     unawaited(() async {
       await _overLockIfLocked();
-      await talk(checkVoice: byVoice); // no beep: her listening pose is the sign
+      await talk(); // no beep: her listening pose is the sign
     }());
   }
 
@@ -294,7 +294,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       beforeListen: () => phone.quietBeep(),
       voice: voice,
       lang: settings.listen,
-      onWake: () => _called(byVoice: true),
+      onWake: _called,
       onCommand: (t) async {
         _heard(t);
         await _overLockIfLocked();
@@ -1418,9 +1418,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Tap Yura / mic / Space: listen, then send what was heard.
   /// `continuing`: she's listening again by herself in a hands-free conversation.
-  /// [checkVoice]: called by voice (not a tap), so with "only my voice" on,
-  /// what's said next must be his voice too.
-  Future<void> talk({bool continuing = false, bool chime = false, bool checkVoice = false}) async {
+  Future<void> talk({bool continuing = false, bool chime = false}) async {
     touch();
     wake();
     if (listening) {
@@ -1478,10 +1476,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       listening = false;
       partial = '';
       notifyListeners();
-      // Only his voice: someone else talking after "Yura" (or in a hands-free
-      // chat) is ignored quietly.
-      if (audio != null && (checkVoice || continuing) && settings.onlyMyVoice && voiceId.learned) {
+      // Only his voice: always, however she was called (his name, a tap on
+      // her or tiny Yura, the mic button): someone else is turned away.
+      if (audio != null && settings.onlyMyVoice && voiceId.learned) {
         if (await voiceId.isHim(audio, wav: true, clearDb: ear.lastClearDb) == false) {
+          const sorry = '🔒 I only listen to Hiro';
+          if (inBackground) {
+            unawaited(mini.say(sorry));
+          } else {
+            _showCaption(sorry, hideAfter: const Duration(milliseconds: 2500));
+          }
           notifyListeners();
           return;
         }
