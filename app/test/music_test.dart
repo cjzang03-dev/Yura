@@ -187,4 +187,17 @@ void main() {
       expect(k(t), isNull, reason: t);
     }
   });
+
+  test('her screens and "Yura, stop" by voice', () {
+    for (final (t, want) in [
+      ('open the chat', 'chat'), ('show me my tasks', 'today'), ('open today', 'today'), ('open settings', 'settings'),
+      ('close the chat', 'close'), ('close settings', 'close'), ('open youtube', null), ('close the camera', null),
+    ]) {
+      expect(screenCommand(quickText(t)), want, reason: t);
+    }
+    expect(stopCall('Yura, stop.'), isTrue);
+    expect(stopCall('Wait Yura'), isTrue);
+    expect(stopCall('Stop the music'), isFalse); // no name: her own words don't count
+    expect(stopCall('Yura, you look great'), isFalse);
+  });
 }

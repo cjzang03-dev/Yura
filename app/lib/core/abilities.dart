@@ -290,6 +290,19 @@ final List<Ability> abilities = [
     ctx.settings.wakeWord = _on(v);
     return Note('🎙️ "Hey Yura" ${ctx.settings.wakeWord ? 'on' : 'off'}');
   }),
+  Ability('set lockyura', '[[set lockyura=on|off]]', 'answering over the lock screen when he says "Hey Yura" with the phone locked', (v, ctx) {
+    ctx.settings.lockYura = _on(v);
+    return Note('🔒 Lock-screen Yura ${ctx.settings.lockYura ? 'on' : 'off'}');
+  }),
+  Ability('set tellmessages', '[[set tellmessages=on|off]]', 'saying who messaged him (only the name, never the message)', (v, ctx) {
+    ctx.settings.tellMessages = _on(v);
+    return Note('💬 Tell who messaged ${ctx.settings.tellMessages ? 'on' : 'off'}');
+  }),
+  Ability('set location', '[[set location=on|off]]', 'following his location (for weather, "near me" and places)', (v, ctx) async {
+    ctx.settings.followLocation = _on(v);
+    await ctx.refreshWeather();
+    return Note('📍 Follow my location ${ctx.settings.followLocation ? 'on' : 'off'}');
+  }),
   Ability('set tiny', '[[set tiny=on|off]]', 'tiny Yura over other apps', (v, ctx) {
     ctx.settings.miniYura = _on(v);
     return Note('🧸 Tiny Yura ${ctx.settings.miniYura ? 'on' : 'off'}');

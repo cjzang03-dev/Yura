@@ -7,6 +7,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:record/record.dart';
 import 'real_voice.dart' show pcmToWav;
+import 'util.dart' show stopCall;
 
 /// Loudness of the voice part of the sound only: a gentle filter takes out
 /// the deep rumble below about 300 Hz (wind, traffic, a fan's hum), which
@@ -145,7 +146,10 @@ class NameEar {
   final bool Function(String said) hasName;
   final void Function(String said) found;
   final bool Function() busy;
-  NameEar({required this.check, required this.hasName, required this.found, required this.busy});
+  /// She's talking (not listening): only "Yura, stop" counts then.
+  final bool Function()? talking;
+  final Future<void> Function()? onStop;
+  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop});
 
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _sub;
@@ -203,9 +207,29 @@ class NameEar {
   void _onSound(Uint8List pcm) {
     lastSound = DateTime.now();
     final bursts = _bursts.add(pcm);
-    if (busy()) return; // she's talking or listening: her own voice mustn't count
+    if (busy()) {
+      // While she talks he can still cut in with "Yura, stop" (her own
+      // words never count for anything else).
+      if (onStop != null && (talking?.call() ?? false)) {
+        for (final b in bursts) {
+          unawaited(_checkStop(b));
+        }
+      }
+      return;
+    }
     for (final b in bursts) {
       unawaited(_check(b));
+    }
+  }
+
+  Future<void> _checkStop(Uint8List pcm) async {
+    if (_checking) return; // one at a time (her own voice makes many sounds)
+    _checking = true;
+    try {
+      final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
+      if (said != null && stopCall(said) && (talking?.call() ?? false)) await onStop!();
+    } finally {
+      _checking = false;
     }
   }
 

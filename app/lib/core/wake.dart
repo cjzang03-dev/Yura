@@ -48,6 +48,8 @@ class WakeWord {
     Future<void> Function()? beforeListen,
     Future<String?> Function(Uint8List wav)? check,
     bool Function()? openTalk,
+    bool Function()? talking,
+    Future<void> Function()? onStop,
   }) async {
     if (!isAndroid) return false;
     await stop();
@@ -64,6 +66,8 @@ class WakeWord {
         hasName: (said) => saysName(said) || (openTalk?.call() ?? false),
         busy: () => paused || busy(),
         found: (said) => saysName(said) ? _act(said, onWake, onCommand) : onCommand(said.trim()),
+        talking: talking,
+        onStop: onStop,
       );
       if (await ear.start()) {
         _ear = ear;

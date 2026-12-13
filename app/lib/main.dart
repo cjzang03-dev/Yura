@@ -134,13 +134,39 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     s.openCamera.addListener(_camera); // "Yura, open the camera"
+    s.screenAsk.addListener(_screen); // "Yura, open the chat / show today / close settings"
   }
 
   @override
   void dispose() {
     s.openCamera.removeListener(_camera);
+    s.screenAsk.removeListener(_screen);
     _hideControls?.cancel();
     super.dispose();
+  }
+
+  bool _settingsOpen = false;
+
+  /// Screens by voice: 'chat', 'today', 'settings', 'close'.
+  void _screen() {
+    final ask = s.screenAsk.value;
+    if (!mounted || ask.isEmpty || s.cameraOn) return;
+    switch (ask) {
+      case 'chat' || 'today':
+        setState(() {
+          _controls = false;
+          s.tab = ask == 'today' ? 1 : 0;
+          _typing = false;
+          _chatOpen = true;
+          _extent = ask == 'today' ? 0.75 : 0.5;
+        });
+      case 'settings':
+        if (!_settingsOpen) unawaited(_openSettings(context));
+      case 'close':
+        if (_settingsOpen) Navigator.of(context).maybePop();
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() => _chatOpen = false);
+    }
   }
 
   void _camera() {
@@ -151,7 +177,12 @@ class _HomeState extends State<Home> {
   Future<void> _openSettings(BuildContext context) async {
     if (!await askPin(context, s, 'PIN to open Settings')) return;
     if (!context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ListenableBuilder(listenable: s, builder: (_, _) => SettingsPage(s: s))));
+    _settingsOpen = true;
+    try {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ListenableBuilder(listenable: s, builder: (_, _) => SettingsPage(s: s))));
+    } finally {
+      _settingsOpen = false;
+    }
   }
 
   @override

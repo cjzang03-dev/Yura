@@ -442,3 +442,18 @@ String? reactionKind(String said) {
   if (sw != null && okName(sw.group(1)!)) return (kind: 'switch', name: sw.group(1)!);
   return null;
 }
+
+/// Her own screens by voice: 'chat', 'today', 'settings', 'close' or null.
+String? screenCommand(String t) {
+  if (RegExp(r'^(open|show)( me)? (the |our |my )?(chat|chats|conversation|chat history)$').hasMatch(t)) return 'chat';
+  if (RegExp(r"^(open|show)( me)? (the |my )?(today|today page|today'?s (page|plan|tasks)|tasks|task list|to ?do( list)?|plan for today)$").hasMatch(t)) return 'today';
+  if (RegExp(r'^(open|show)( me)? (the |your |my )?(settings|setting|settings page)$').hasMatch(t)) return 'settings';
+  if (RegExp(r"^(close|hide|exit) (the |your |my )?(chat|chats|today|today page|tasks|settings|setting|settings page)$|^close (this|that) page$").hasMatch(t)) return 'close';
+  return null;
+}
+
+/// "Yura, stop" / "Yura, wait" / "shut up Yura" while she talks.
+bool stopCall(String said) {
+  final t = said.toLowerCase();
+  return saysName(t) && RegExp(r"\b(stop|wait|hold on|enough|quiet|shut up|shh+|pause|listen|hang on)\b").hasMatch(t);
+}

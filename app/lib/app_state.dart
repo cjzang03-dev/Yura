@@ -274,6 +274,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       },
       busy: () => listening || busy || speaking || _saying || locked,
       openTalk: () => openTalk,
+      // "Yura, stop" / "Yura, wait" while she talks: she stops and listens.
+      talking: () => (speaking || _saying) && !listening,
+      onStop: () async {
+        await stopAll();
+        await Future.delayed(const Duration(milliseconds: 300));
+        await talk(continuing: true);
+      },
       // Groq's ears check short sounds for her name: no beeps, and it hears
       // "Yura" with his accent far better than the phone's speech recognition.
       check: settings.groqKey.isEmpty
@@ -370,6 +377,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /// Set when Hiro asks to open the camera by voice; the screen opens it.
   final ValueNotifier<int> openCamera = ValueNotifier(0);
   final ValueNotifier<int> closeCamera = ValueNotifier(0);
+  /// Screens by voice ('chat', 'today', 'settings', 'close'): the home screen does it.
+  final ValueNotifier<String> screenAsk = ValueNotifier('');
+  void _askScreen(String what) {
+    screenAsk.value = '';
+    screenAsk.value = what;
+  }
   DateTime _lastComment = DateTime(2000);
   void setCameraComments(bool on) {
     settings.cameraComments = on;
@@ -1994,6 +2007,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Camera mode by voice: open/close it, comments on/off.
     final camAsk = cameraCommand(t, cameraOn: cameraOn);
     if (camAsk != null) return _cameraAsk(camAsk);
+    // Her own screens: chat, Today, Settings (instant, silent).
+    final screen = screenCommand(t);
+    if (screen != null && !cameraOn && !inBackground) {
+      _askScreen(screen);
+      return '';
+    }
     // Switching and closing apps (instant, no brain).
     final appAsk = isAndroid && !cameraOn ? appCommand(t) : null;
     if (appAsk != null) {
