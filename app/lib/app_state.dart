@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/abilities.dart';
+import 'core/abilities.dart' as abilities_note show Note;
 import 'core/song_player.dart';
 import 'core/alarms.dart';
 import 'core/brain.dart';
@@ -1047,6 +1048,24 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         feed = null;
         _liveFeed = null;
       }
+      // Actions happen the moment they appear in her reply (the app opens while
+      // she's still talking), not after the whole reply is in.
+      final ranEarly = <String>[];
+      final earlyNotes = <Future<List<abilities_note.Note>>>[];
+      void runEarly(String soFar) {
+        for (final a in parseReply(soFar).actions) {
+          final k = '${a.id}=${a.value}';
+          // (Messages wait: she reads them out first. Locked phone: unlock first.)
+          if (ranEarly.contains(k) || a.id.startsWith('message ') || (overLock && _needsUnlock(a.id))) continue;
+          ranEarly.add(k);
+          earlyNotes.add(runAbilities([a], this).then((notes) {
+            final open = notes.where((n) => n.url != null && !n.soft).firstOrNull;
+            if (open != null) unawaited(launcher.openUrl(open.url!));
+            return notes;
+          }));
+        }
+      }
+
       try {
         final model = settings.model;
         raw = await think(
@@ -1055,9 +1074,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           history: turns,
           audio: audio,
           image: seen,
-          onText: chunker == null
-              ? null
-              : (soFar) {
+          onText: (soFar) {
+                  if (soFar.contains(']]')) runEarly(soFar);
+                  if (chunker == null) return;
                   final got = chunker.feed(soFar);
                   if (got.isEmpty || (feed != null && feed!.done)) return;
                   if (feed == null) {
@@ -1107,7 +1126,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         reply.text = '${reply.text.trim()} Unlock your phone first, then ask me again.';
       }
       _draftSay = null;
-      final notes = await runAbilities(reply.actions, this);
+      // The ones not done yet (most were done while her reply came in).
+      final rest = List.of(reply.actions);
+      for (final k in ranEarly) {
+        final i = rest.indexWhere((a) => '${a.id}=${a.value}' == k);
+        if (i >= 0) rest.removeAt(i);
+      }
+      final lateNotes = await runAbilities(rest, this);
+      final notes = [for (final f in earlyNotes) ...await f, ...lateNotes];
       // A message waiting for his yes: she reads out exactly what will be sent.
       if (_draftSay != null) reply.text = '${reply.text.trim()} $_draftSay'.trim();
       chat.add(ChatItem('yura', reply.text));
@@ -1125,7 +1151,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       busy = false;
       notifyListeners();
       // Open the first thing she was asked to open (a button stays in the chat too).
-      final toOpen = notes.where((n) => n.url != null && !n.soft).firstOrNull;
+      final toOpen = lateNotes.where((n) => n.url != null && !n.soft).firstOrNull;
       if (toOpen != null) unawaited(launcher.openUrl(toOpen.url!));
       if (reply.mood == 'happy' || reply.mood == 'laugh') _smile(reply.mood == 'laugh' ? 2200 : 1400);
       if (reelOnly) {
