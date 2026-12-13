@@ -73,7 +73,7 @@ const moodColors = {
   'gentle': Color(0xFFC9B6FF), // soft lavender
   'serious': Color(0xFF7B4DFF), // deep violet
   'thinking': Color(0xFF7FE3F0), // pale cyan
-  'sleepy': Color(0xFF6F5A99), // dim purple
+  'sleepy': Color(0xFF9483C8), // dim purple (still easy to see)
 };
 
 class ChatItem {
