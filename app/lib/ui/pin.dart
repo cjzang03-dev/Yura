@@ -21,12 +21,29 @@ class _PinPadState extends State<PinPad> {
   String _entered = '';
   String? _msg;
   bool _hearing = false;
+  int _tries = 0;
 
-  /// His voice instead of the PIN.
+  bool get _voice => widget.voiceOk && widget.s.voiceId.learned;
+
+  @override
+  void initState() {
+    super.initState();
+    // Hands-free: she listens for his voice at once, no tap needed.
+    if (_voice) WidgetsBinding.instance.addPostFrameCallback((_) => _byVoice());
+  }
+
+  @override
+  void dispose() {
+    if (_hearing) widget.s.ear.finish(); // the PIN was typed: stop listening
+    super.dispose();
+  }
+
+  /// His voice instead of the PIN (she tries a few times by herself).
   Future<void> _byVoice() async {
+    if (!mounted || _hearing) return;
     setState(() {
       _hearing = true;
-      _msg = '🎤 Listening… say anything, like "Yura, it\'s me"';
+      _msg = '🎤 Just talk: say anything, like "Yura, it\'s me"';
     });
     final ok = await widget.s.voiceUnlock();
     if (!mounted) return;
@@ -34,11 +51,17 @@ class _PinPadState extends State<PinPad> {
       widget.onOk();
       return;
     }
-    HapticFeedback.heavyImpact();
+    _tries++;
     setState(() {
       _hearing = false;
-      _msg = "That didn't sound like you. Try again, or use the PIN.";
+      _msg = _tries < 3 ? "Hm, say it again?" : "That didn't sound like you. Use the PIN, or tap the mic to try again.";
     });
+    if (_tries < 3) {
+      await Future.delayed(const Duration(milliseconds: 400));
+      await _byVoice();
+    } else {
+      HapticFeedback.heavyImpact();
+    }
   }
   final _focus = FocusNode();
 
@@ -131,11 +154,16 @@ class _PinPadState extends State<PinPad> {
                     ),
                   ),
               ]),
-            if (widget.voiceOk && widget.s.voiceId.learned)
+            if (_voice)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: FilledButton.icon(
-                  onPressed: _hearing ? null : _byVoice,
+                  onPressed: _hearing
+                      ? null
+                      : () {
+                          _tries = 0;
+                          _byVoice();
+                        },
                   icon: const Icon(Icons.mic),
                   label: Text(_hearing ? 'Listening…' : 'Use my voice'),
                 ),
