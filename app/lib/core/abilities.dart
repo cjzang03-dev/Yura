@@ -44,6 +44,8 @@ abstract class AbilityContext {
   Future<String> draftMessage(String app, String who, String text);
   /// Writes words into the chat he has open (sent only after his "yes").
   Future<String> typeInChat(String text);
+  /// "Call Mom": asks first; rings only after his "yes".
+  Future<String> draftCall(String who, String number);
   /// Camera mode: open, close, comments on, comments off.
   Future<String> cameraDo(String what);
   /// Apps: back (to the last app), home, recents, `close NAME`, close this, close all.
@@ -136,7 +138,7 @@ const _openers = {
   'spotify': 'search a song/artist on Spotify',
   'whatsapp': '<contact name or number> | <message>: opens WhatsApp with the message written; Hiro taps Send',
   'sms': '<contact name or number> | <message>: opens SMS with the message written; Hiro taps Send',
-  'call': '<contact name or number>: opens the phone dialer',
+  'call': '<contact name or number>: asks "Call X?" and rings when he says yes',
   'email': '<contact name or email> | <subject> | <body>: opens email written; Hiro taps Send',
 };
 
@@ -150,6 +152,11 @@ final List<Ability> abilities = [
       }
       final r = ctx.launcher.build(e.key, v, ctx.settings.contacts);
       if (r.error != null) return Note('⚠️ ${r.error}');
+      if (e.key == 'call' && r.url != null) {
+        // Hands-free: she asks first and rings on his "yes".
+        final who = r.label.replaceFirst('📞 Call ', '');
+        return Note(await ctx.draftCall(who, r.url!.replaceFirst('tel:', '')), soft: true);
+      }
       if (r.needsContact != null) {
         return Note("💬 WhatsApp is ready, but I don't have ${r.needsContact}'s number, so pick the chat yourself (or tell me the number to save it).",
             url: r.url, buttonLabel: r.label);

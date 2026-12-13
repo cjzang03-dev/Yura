@@ -97,6 +97,20 @@ class Device {
   /// he asks; it never reads the screen.
   Future<bool> touchReady() async => await _call<bool>('touchReady') ?? false;
 
+  // ---- calls (only after his "yes") ----
+  /// Rings [number] (asks for the phone permission the first time). False:
+  /// only the dialer opened, and he taps the green button.
+  Future<bool> call(String number) async {
+    if (!await Permission.phone.isGranted) await Permission.phone.request();
+    return await _call<bool>('call', {'number': number}) ?? false;
+  }
+
+  // ---- after a phone restart ----
+  /// True once if Android opened Yura because the phone restarted.
+  Future<bool> startedAtBoot() async => await _call<bool>('startedAtBoot') ?? false;
+  /// Yura goes to the background (she keeps listening; tiny Yura shows).
+  Future<void> toBack() => _call('toBack');
+
   // ---- lock-screen Yura ----
   Future<bool> isLocked() async => await _call<bool>('isLocked') ?? false;
   /// Lights the screen and shows Yura over the lock screen.

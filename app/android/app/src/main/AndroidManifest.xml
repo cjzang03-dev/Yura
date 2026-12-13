@@ -33,6 +33,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <!-- Closing apps he leaves, so they don't keep running in the background. -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
+    <!-- "Call Mom" → "yes": she rings (never without his yes) -->
+    <uses-permission android:name="android.permission.CALL_PHONE"/>
 
     <application
         android:requestLegacyExternalStorage="true"
@@ -59,6 +61,13 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- After a restart: Yura starts listening for "Hey Yura" by herself -->
+        <receiver android:exported="true" android:name=".BootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
         <!-- Alarms for reminders (from flutter_local_notifications) -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />

@@ -60,4 +60,10 @@ void main() {
     expect(appName('sms'), 'Messages');
     expect(appName('any'), '');
   });
+
+  test('calls wait for his yes', () {
+    final d = Draft('call', '', 'Mom', '97517123456');
+    expect(d.confirm, 'Call Mom?');
+    expect(yesSend.hasMatch('yes'), isTrue);
+  });
 }

@@ -14,6 +14,8 @@ class FakeCtx implements AbilityContext {
   Future<String> draftMessage(String app, String who, String text) async => 'draft $app|$who|$text';
   @override
   Future<String> typeInChat(String text) async => 'typed $text';
+  @override
+  Future<String> draftCall(String who, String number) async => 'call $who|$number';
   String camera = '';
   String app = '';
   @override

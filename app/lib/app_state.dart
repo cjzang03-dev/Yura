@@ -716,6 +716,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await alarms.schedule(r);
     }
     loaded = true;
+    // Opened by a phone restart: once she's listening she slips away
+    // (with a PIN she waits for it first).
+    _bootStart = isAndroid && await phone.startedAtBoot();
     // Opening the app after a while: she waves at the door.
     final away = int.tryParse(await Store.getString('awaySince') ?? '');
     if (away != null) _awaySince = DateTime.fromMillisecondsSinceEpoch(away);
@@ -791,9 +794,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
+  bool _bootStart = false;
+
   void unlock() {
     _asleepIfLate(fresh: true);
     unawaited(startWakeWord()); // "Hey Yura" (starts while the app is open, so Android allows the microphone)
+    if (_bootStart) {
+      _bootStart = false;
+      Future.delayed(const Duration(seconds: 4), () => phone.toBack());
+    }
     locked = false;
     unawaited(updateLocation());
     if (chat.isEmpty || DateTime.now().millisecondsSinceEpoch - chat.last.at > 3 * 3600 * 1000) {
@@ -1926,9 +1935,21 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     return 'Written: “${d.text}” Send it?';
   }
 
+  @override
+  Future<String> draftCall(String who, String number) async {
+    draft = Draft('call', '', who, number);
+    _draftSay = draft!.confirm;
+    return '📞 ${draft!.confirm}\nSay "yes" to call, or "no".';
+  }
+
   Future<String> _sendDraft() async {
     final d = draft!;
     draft = null;
+    if (d.how == 'call') {
+      if (overLock && !await unlockPhone()) return 'Unlock your phone first, then I can call ${d.who}.';
+      final rang = await phone.call(d.text);
+      return rang ? 'Calling ${d.who} 📞' : 'The number is ready: tap the green button to call ${d.who}.';
+    }
     final to = d.who.isEmpty ? '' : ' to ${d.who}';
     if (d.how == 'reply') {
       final ok = await phone.replyMessage(d.msgId, d.text);

@@ -17,7 +17,8 @@ ChatMsg chatMsgFrom(Map m) => (
 
 /// A message waiting for Hiro's "yes".
 /// how: 'reply' (through the notification), 'typed' (written in the chat box,
-/// Send is tapped on yes), 'open' (he opens the chat, then says "type it").
+/// Send is tapped on yes), 'open' (he opens the chat, then says "type it"),
+/// 'call' (text is the number; she rings on yes).
 class Draft {
   final String how, app, who, text;
   final int msgId;
@@ -27,7 +28,7 @@ class Draft {
   bool get fresh => DateTime.now().difference(at) < const Duration(minutes: 5);
 
   /// What she says/shows before sending: the exact words that will go out.
-  String get confirm => '${who.isEmpty ? 'Message' : 'To $who'}${app.isEmpty ? '' : ' on $app'}: “$text” Send it?';
+  String get confirm => how == 'call' ? 'Call $who?' : '${who.isEmpty ? 'Message' : 'To $who'}${app.isEmpty ? '' : ' on $app'}: “$text” Send it?';
 }
 
 /// Only the words for the other person. Takes away "tell Karma (that)",

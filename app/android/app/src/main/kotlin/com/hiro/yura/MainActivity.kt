@@ -39,6 +39,13 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val captureRequest = 4721
     private var pendingCapture: MethodChannel.Result? = null
+    // Opened by the phone restarting (BootReceiver), not by Hiro.
+    private var startedAtBoot = false
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        startedAtBoot = intent?.getBooleanExtra("boot", false) ?: false
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -49,6 +56,14 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "hasUsageAccess" -> result.success(hasUsageAccess())
+                    "startedAtBoot" -> {
+                        result.success(startedAtBoot)
+                        startedAtBoot = false
+                    }
+                    "toBack" -> {
+                        moveTaskToBack(true)
+                        result.success(true)
+                    }
                     "openUsageAccess" -> {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(true)
@@ -256,6 +271,16 @@ class MainActivity : FlutterActivity() {
                     }
                     // Quietly closes an app that's in the background (Android lets apps do
                     // this before Android 14). Never Yura herself.
+                    "call" -> {
+                        // Only after Hiro said yes. With the phone permission it rings
+                        // straight away; without it, the dialer opens with the number.
+                        val num = call.argument<String>("number") ?: ""
+                        if (num.isEmpty()) result.success(false) else {
+                            val can = checkSelfPermission(android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+                            startActivity(Intent(if (can) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$num")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(can)
+                        }
+                    }
                     "closeApp" -> {
                         val pkg = call.argument<String>("pkg") ?: ""
                         if (pkg.isEmpty() || pkg == packageName) result.success(false) else {
