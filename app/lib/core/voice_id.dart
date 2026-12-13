@@ -94,6 +94,11 @@ class VoiceId {
   final List<({double score, VoiceVerdict verdict})> recent = [];
   int _learnedSince = 0;
 
+  /// When she last heard surely him: his voice is his key for a little while
+  /// (no PIN needed for everyday things then).
+  DateTime lastHim = DateTime(2000);
+  bool get heardHimLately => learned && DateTime.now().difference(lastHim) < const Duration(minutes: 3);
+
   /// Is this Hiro? true / false, or null when she can't tell (too short, or
   /// the checker isn't working: then she doesn't block anyone).
   Future<bool?> isHim(Uint8List pcm, {bool wav = false, required double clearDb}) async {
@@ -109,6 +114,7 @@ class VoiceId {
     final score = voiceLikeness(p, saved);
     final verdict = voiceVerdict(score, clearDb: clearDb);
     recent.add((score: score, verdict: verdict));
+    if (verdict == VoiceVerdict.him) lastHim = DateTime.now();
     if (recent.length > 6) recent.removeAt(0);
     // Surely him: learn a little from it (saved now and then).
     if (goodToLearn(score)) {

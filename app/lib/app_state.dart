@@ -234,6 +234,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
+  /// "Use my voice" on the PIN pad: he says anything; true if it's surely him.
+  Future<bool> voiceUnlock() async {
+    if (!voiceId.learned) return false;
+    final clip = await recordForVoice();
+    if (clip == null) return false;
+    return await voiceId.check(clip, wav: true, clearDb: ear.lastClearDb) == VoiceVerdict.him;
+  }
+
   /// Learns his voice from a few clips (WAV). Null when done, or what went wrong.
   Future<String?> learnVoice(List<Uint8List> clips) async {
     final prints = <List<double>>[];

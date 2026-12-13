@@ -10,7 +10,9 @@ class PinPad extends StatefulWidget {
   final String reason;
   final VoidCallback onOk;
   final VoidCallback? onCancel;
-  const PinPad({super.key, required this.s, required this.reason, required this.onOk, this.onCancel});
+  /// His voice can open it instead of the PIN (not for the most serious things).
+  final bool voiceOk;
+  const PinPad({super.key, required this.s, required this.reason, required this.onOk, this.onCancel, this.voiceOk = true});
   @override
   State<PinPad> createState() => _PinPadState();
 }
@@ -18,6 +20,26 @@ class PinPad extends StatefulWidget {
 class _PinPadState extends State<PinPad> {
   String _entered = '';
   String? _msg;
+  bool _hearing = false;
+
+  /// His voice instead of the PIN.
+  Future<void> _byVoice() async {
+    setState(() {
+      _hearing = true;
+      _msg = '🎤 Listening… say anything, like "Yura, it\'s me"';
+    });
+    final ok = await widget.s.voiceUnlock();
+    if (!mounted) return;
+    if (ok) {
+      widget.onOk();
+      return;
+    }
+    HapticFeedback.heavyImpact();
+    setState(() {
+      _hearing = false;
+      _msg = "That didn't sound like you. Try again, or use the PIN.";
+    });
+  }
   final _focus = FocusNode();
 
   void _press(String k) {
@@ -109,6 +131,15 @@ class _PinPadState extends State<PinPad> {
                     ),
                   ),
               ]),
+            if (widget.voiceOk && widget.s.voiceId.learned)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: FilledButton.icon(
+                  onPressed: _hearing ? null : _byVoice,
+                  icon: const Icon(Icons.mic),
+                  label: Text(_hearing ? 'Listening…' : 'Use my voice'),
+                ),
+              ),
             if (widget.onCancel != null) TextButton(onPressed: widget.onCancel, child: const Text('Cancel')),
           ]),
         ),
@@ -118,12 +149,16 @@ class _PinPadState extends State<PinPad> {
 }
 
 /// Shows the PIN pad as a dialog. Returns true if the PIN was right (or no PIN set).
-Future<bool> askPin(BuildContext context, YuraState s, String reason) async {
+/// [voiceOk]: his voice is enough (she heard him in the last few minutes, or
+/// he says something now). The most serious things (letting others give
+/// orders, teaching her a voice) always need the PIN.
+Future<bool> askPin(BuildContext context, YuraState s, String reason, {bool voiceOk = true}) async {
   if (s.settings.pinHash == null) return true;
+  if (voiceOk && s.voiceId.heardHimLately) return true;
   final ok = await showDialog<bool>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (ctx) => PinPad(s: s, reason: reason, onOk: () => Navigator.pop(ctx, true), onCancel: () => Navigator.pop(ctx, false)),
+    builder: (ctx) => PinPad(s: s, reason: reason, voiceOk: voiceOk, onOk: () => Navigator.pop(ctx, true), onCancel: () => Navigator.pop(ctx, false)),
   );
   return ok ?? false;
 }

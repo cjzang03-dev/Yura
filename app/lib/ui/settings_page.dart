@@ -383,11 +383,11 @@ class _SettingsPageState extends State<SettingsPage> {
             _switch('🎙️ Only answer my voice', st.onlyMyVoice && s.voiceId.learned, (v) async {
               if (v && !s.voiceId.learned) {
                 // After an update she re-learns: still only Hiro (his PIN).
-                if (s.voiceId.relearn && !await askPin(context, s, 'PIN to teach her your voice')) return;
+                if (s.voiceId.relearn && !await askPin(context, s, 'PIN to teach her your voice', voiceOk: false)) return;
                 await _learnVoice();
               } else {
                 // Turning it off: only Hiro (his PIN).
-                if (!v && !await askPin(context, s, 'PIN to let others talk to Yura')) return;
+                if (!v && !await askPin(context, s, 'PIN to let others talk to Yura', voiceOk: false)) return;
                 st.onlyMyVoice = v;
                 await _save();
               }
@@ -404,7 +404,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: TextButton(
                   // (Only Hiro: otherwise someone could teach her their own voice.)
                   onPressed: () async {
-                    if (await askPin(context, s, 'PIN to teach her your voice again')) await _learnVoice();
+                    if (await askPin(context, s, 'PIN to teach her your voice again', voiceOk: false)) await _learnVoice();
                   },
                   child: const Text('Learn my voice again'),
                 ),
