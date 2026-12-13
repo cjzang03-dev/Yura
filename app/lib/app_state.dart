@@ -273,6 +273,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         await send(t, fromVoice: true);
       },
       busy: () => listening || busy || speaking || _saying || locked,
+      openTalk: () => openTalk,
       // Groq's ears check short sounds for her name: no beeps, and it hears
       // "Yura" with his accent far better than the phone's speech recognition.
       check: settings.groqKey.isEmpty
@@ -363,16 +364,26 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /// True while the camera page is open; [cameraShot] takes a picture from it.
   bool cameraOn = false;
   Future<Uint8List?> Function()? cameraShot;
-  /// She comments by herself now and then (off until Hiro asks her).
-  bool cameraComments = false;
+  /// She comments by herself now and then (on, until Hiro says "comments off";
+  /// remembered for next time).
+  bool get cameraComments => settings.cameraComments;
   /// Set when Hiro asks to open the camera by voice; the screen opens it.
   final ValueNotifier<int> openCamera = ValueNotifier(0);
   final ValueNotifier<int> closeCamera = ValueNotifier(0);
   DateTime _lastComment = DateTime(2000);
   void setCameraComments(bool on) {
-    cameraComments = on;
+    settings.cameraComments = on;
     _lastComment = DateTime(2000);
+    unawaited(saveSettings());
     notifyListeners();
+  }
+
+  /// In camera mode they're out together, talking: for a while after she or
+  /// he last spoke, he can just talk, without "Yura" first.
+  bool get openTalk {
+    if (!cameraOn || inBackground) return false;
+    final last = DateTime.fromMillisecondsSinceEpoch(max(_sayAt.millisecondsSinceEpoch, _lastActive));
+    return DateTime.now().difference(last) < const Duration(seconds: 90);
   }
 
   final List<String> _cameraLines = [];
@@ -434,7 +445,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<void> cameraTick() async {
     if (cameraOn && DateTime.now().difference(_placesAt).inSeconds >= 45) unawaited(refreshCameraPlaces());
     if (!cameraOn || !cameraComments || busy || listening || speaking || cameraShot == null) return;
-    if (DateTime.now().difference(_lastComment).inSeconds < 45) return;
+    if (DateTime.now().difference(_lastComment).inSeconds < 40) return;
     _lastComment = DateTime.now();
     final shot = await cameraShot!();
     if (shot == null || !cameraOn) return;
@@ -444,7 +455,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         system: (
           stable: 'You are Yura, Hiro\'s cute tsundere AI friend (proud, a bit sharp, secretly caring; no *actions*, only words). '
               'You are out with him and see what his phone camera sees. React like a friend walking next to him: ONE short line (max 14 words), playful, sometimes a question. '
-              'If nothing interesting is there, reply exactly: SKIP. Do not repeat: ${_cameraLines.join(' | ')}',
+              'Find something to say about almost anything (a colour, the sky, a sign, a dog, the road, the mood). Reply exactly SKIP only if the picture is dark, blurry, or the same view as your last line. Do not repeat: ${_cameraLines.join(' | ')}',
           context: cameraPlaces,
         ),
         history: [(role: 'hiro', text: 'What do you think of this?')],

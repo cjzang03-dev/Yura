@@ -87,11 +87,12 @@ void main() {
     String? on(String t) => cameraCommand(quickText(t), cameraOn: true);
     String? off(String t) => cameraCommand(quickText(t), cameraOn: false);
     for (final t in ['Turn on comments', 'Yura, tell me what you see', 'be my guide', 'Keep an eye out for cool stuff',
-        'start commenting', 'comment on everything', 'describe what you see', 'talk about what you see', 'guide me please']) {
+        'start commenting', 'comment on everything', 'describe what you see', 'talk about what you see', 'guide me please',
+        'Comment on.', 'Yura, comment on', 'Comments on', 'Common on', 'Come on.', 'Comments', 'turn on the comment', 'Commend on']) {
       expect(on(t), 'comments on', reason: t);
     }
     for (final t in ['Stop commenting', 'be quiet', 'shh', 'turn off comments', "don't comment", 'enough talking',
-        'I don\'t need your commentary', 'quiet please', 'mute the comments']) {
+        'I don\'t need your commentary', 'quiet please', 'mute the comments', 'Comment off', 'Common off', 'No comments']) {
       expect(on(t), 'comments off', reason: t);
     }
     for (final t in ['close the camera', 'exit camera mode', 'turn off the camera', 'camera off', 'no more camera']) {

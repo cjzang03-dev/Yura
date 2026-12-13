@@ -261,7 +261,9 @@ String? cameraCommand(String t, {required bool cameraOn}) {
       r"\b(stop|no more|don'?t|do not|enough|quit|cancel|pause|mute) (the )?(comment|commenting|comments|commentary|talking|describing|narrating|narration|reacting|telling me)\b|"
       r"\b(turn|switch|shut) (off|down) (the )?(comments?|commentary)\b|\b(comments?|commentary) off\b|"
       r"\b(be|stay|keep) quiet\b|\bquiet( please| now)?\b|\b(shh+|shush|hush|silence)\b|"
-      r"\bi don'?t (need|want) (your )?(comments?|commentary)\b|\b(stop talking|zip it)\b");
+      r"\bi don'?t (need|want) (your )?(comments?|commentary)\b|\b(stop talking|zip it)\b|"
+      // (How "comment" gets misheard with his accent.)
+      r"\b(commons?|commend|kament|comet) off\b|^no comments?$");
   final on = RegExp(
       r"\b(start|keep|begin|continue|go on) (the )?(comment|commenting|comments|commentary|talking about|describing|narrating|reacting)\b|"
       r"\b(turn|switch|put) on (the )?(comments?|commentary)\b|\b(comments?|commentary) on\b|\bauto ?comments?\b|"
@@ -271,7 +273,8 @@ String? cameraCommand(String t, {required bool cameraOn}) {
       r"\b(describe|narrate|explain) (things|stuff|everything|what you see|the place|around)\b|"
       r"\bsay something (when|if|about)\b|\b(be my|like a) (tour )?guide\b|\bguide me\b|"
       r"\b(point out|look out for|keep an eye out|watch out for) (things|stuff|anything|cool|interesting)\b|\bkeep (an eye|watching|looking)\b|"
-      r"\b(give me|do (a|the)) (commentary|running commentary)\b");
+      r"\b(give me|do (a|the)) (commentary|running commentary)\b|"
+      r"\b(commons?|commend|kament|comet) on\b|^(comments?|commenting|commentary|come on|common|commons)( mode)?( on)?$");
   // ("camra", "kamra", "camara": how speech-to-text often hears "camera".)
   final close = RegExp(
       r"\b(close|exit|leave|stop|turn off|turn of|switch off|shut|off|shut down|end) (the |your |this |my )?(?:camera|camra|kamra|camara|kamera|cam)( mode)?\b|"

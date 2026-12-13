@@ -101,7 +101,6 @@ class _CameraPageState extends State<CameraPage> with SingleTickerProviderStateM
     _breath.dispose();
     s.cameraOn = false;
     s.cameraShot = null;
-    s.cameraComments = false;
     _cam?.dispose();
     super.dispose();
   }
