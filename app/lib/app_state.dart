@@ -849,6 +849,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   void unlock() {
     _asleepIfLate(fresh: true);
+    // Once: teach her his voice, so only he can give her orders.
+    if (!voiceId.learned) {
+      unawaited(Store.getString('voiceTip').then((done) {
+        if (done != null) return;
+        unawaited(Store.setString('voiceTip', '1'));
+        _addNote('🎙️ Want me to listen only to you? Settings → "Only answer my voice": read 5 short lines once.');
+      }));
+    }
     unawaited(startWakeWord()); // "Hey Yura" (starts while the app is open, so Android allows the microphone)
     if (_bootStart) {
       _bootStart = false;
@@ -1497,6 +1505,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         _addNote("I didn't hear anything. Tap me and talk a bit closer? 💜");
         await _missed();
       }
+      return;
+    }
+    // Only his voice, but no internet: the phone's own ears give her no
+    // recording to check, so she doesn't take orders by voice now.
+    if (settings.onlyMyVoice && voiceId.learned) {
+      listening = false;
+      partial = '';
+      unawaited(wakeWords.resume());
+      unawaited(phone.duck(false));
+      unawaited(songPlayer.hold(false));
+      notifyListeners();
+      _showCaption("🔒 No internet: I can't check it's you. Type to me for now.", hideAfter: const Duration(seconds: 4));
       return;
     }
     var heard = await voice.listen(lang: settings.listen, onPartial: onPartial, onError: (e) => problem = e);

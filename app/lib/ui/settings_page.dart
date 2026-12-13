@@ -378,6 +378,8 @@ class _SettingsPageState extends State<SettingsPage> {
               if (v && !s.voiceId.learned) {
                 await _learnVoice();
               } else {
+                // Turning it off: only Hiro (his PIN).
+                if (!v && !await askPin(context, s, 'PIN to let others talk to Yura')) return;
                 st.onlyMyVoice = v;
                 await _save();
               }
@@ -391,7 +393,13 @@ class _SettingsPageState extends State<SettingsPage> {
             if (s.voiceId.learned)
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(onPressed: _learnVoice, child: const Text('Learn my voice again')),
+                child: TextButton(
+                  // (Only Hiro: otherwise someone could teach her their own voice.)
+                  onPressed: () async {
+                    if (await askPin(context, s, 'PIN to teach her your voice again')) await _learnVoice();
+                  },
+                  child: const Text('Learn my voice again'),
+                ),
               ),
             _switch('Hands-free talking', st.handsFree, (v) {
               st.handsFree = v;
