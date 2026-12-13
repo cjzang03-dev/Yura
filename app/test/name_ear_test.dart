@@ -61,4 +61,20 @@ void main() {
     }
     expect(out.length, 1);
   });
+
+  test('wind filter: deep rumble counts much less than a voice', () {
+    Uint8List tone(double hz) {
+      final b = ByteData(3200);
+      for (var i = 0; i < 1600; i++) {
+        b.setInt16(i * 2, (8000 * sin(2 * pi * hz * i / 16000)).round(), Endian.little);
+      }
+      return b.buffer.asUint8List();
+    }
+
+    final wind = VoiceLevel(), voice = VoiceLevel();
+    wind.db(tone(60));
+    voice.db(tone(1000));
+    final w = wind.db(tone(60)), v = voice.db(tone(1000));
+    expect(v - w, greaterThan(12)); // same loudness, but the wind is mostly gone
+  });
 }

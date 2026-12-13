@@ -8,6 +8,30 @@ import 'dart:typed_data';
 import 'package:record/record.dart';
 import 'real_voice.dart' show pcmToWav;
 
+/// Loudness of the voice part of the sound only: a gentle filter takes out
+/// the deep rumble below about 300 Hz (wind, traffic, a fan's hum), which
+/// would otherwise sound like someone talking. One per stream (it remembers
+/// the last sample, so the pieces join smoothly).
+class VoiceLevel {
+  static const _a = 0.894; // 300 Hz at 16 kHz
+  double _px = 0, _py = 0;
+
+  double db(Uint8List f) {
+    final d = ByteData.sublistView(f);
+    var sum = 0.0;
+    final n = f.length ~/ 2;
+    for (var k = 0; k < n; k++) {
+      final x = d.getInt16(k * 2, Endian.little).toDouble();
+      final y = _a * (_py + x - _px);
+      _px = x;
+      _py = y;
+      sum += y * y;
+    }
+    final rms = sqrt(sum / max(1, n));
+    return rms <= 1 ? -90 : 20 * log(rms / 32768) / ln10;
+  }
+}
+
 /// Finds short bursts of speech in a stream of sound (16 kHz, 16-bit mono).
 class BurstDetector {
   static const rate = 16000;
@@ -23,6 +47,7 @@ class BurstDetector {
   double _sum = 0; // the burst's loudness, added up (to learn music as "the room")
   bool _tooLong = false;
   double floor = -50, loudest = -60;
+  final _voice = VoiceLevel();
 
   /// Feed sound; returns finished bursts (PCM) ready to check.
   List<Uint8List> add(Uint8List pcm) {
@@ -52,7 +77,7 @@ class BurstDetector {
   }
 
   Uint8List? _frame(Uint8List f) {
-    final level = db(f);
+    final level = _voice.db(f);
     _seen++;
     final talking = _burst != null;
     // Learn the room's own noise while nobody talks (slowly, so speech doesn't count).

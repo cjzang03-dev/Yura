@@ -253,9 +253,11 @@ void main() {
     Map seg(double noSpeech, double sure) => {'no_speech_prob': noSpeech, 'avg_logprob': sure};
     expect(realSpeech({'text': ' Hey Yura, open WhatsApp.', 'segments': [seg(0.05, -0.3)]}), 'Hey Yura, open WhatsApp.');
     expect(realSpeech({'text': 'Hey Yura.', 'segments': [seg(0.85, -0.4)]}, strict: true), ''); // the ears were sure nobody spoke
-    expect(realSpeech({'text': 'Hey Yura.', 'segments': [seg(0.6, -0.9)]}, strict: true), ''); // probably silence and an unsure guess
+    expect(realSpeech({'text': 'Hey Yura.', 'segments': [seg(0.7, -1.1)]}, strict: true), ''); // probably silence and an unsure guess
     expect(realSpeech({'text': 'Hey Yura.', 'segments': [seg(0.3, -0.85)]}, strict: true), 'Hey Yura.'); // an accent makes her less sure, but it was speech
-    expect(realSpeech({'text': 'Yura.', 'segments': [seg(0.2, -1.4)]}, strict: true), ''); // a wild guess
+    expect(realSpeech({'text': 'Yura.', 'segments': [seg(0.2, -1.8)]}, strict: true), ''); // a wild guess
+    expect(realSpeech({'text': 'Yura.', 'segments': [seg(0.2, -1.4)]}, strict: true), 'Yura.'); // his accent: unsure, but he said it
+    expect(realSpeech({'text': 'Open YouTube and play anime', 'segments': [seg(0.3, -1.6)]}), 'Open YouTube and play anime'); // never drop real words
     expect(realSpeech({'text': 'Thank you.', 'segments': [seg(0.1, -0.2)]}), ''); // what noise usually "says"
     expect(realSpeech({'text': 'Thanks for watching!'}), '');
     expect(realSpeech({'text': 'Yura, Hiro.'}, strict: true), ''); // the spelling hint echoed back

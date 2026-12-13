@@ -342,12 +342,13 @@ String realSpeech(Map j, {bool strict = false}) {
   final segs = (j['segments'] as List?) ?? const [];
   if (segs.isNotEmpty) {
     // Whisper's own rule for silence (likely no speech AND an unsure guess),
-    // plus very unsure guesses; a bit stricter for her name.
+    // plus wild guesses. Kept gentle: his accent makes Whisper less "sure"
+    // of real words, and dropping what he said is worse than one odd guess.
     final voiced = segs.where((s) {
       final noSpeech = (s['no_speech_prob'] as num?)?.toDouble() ?? 0;
       final sure = (s['avg_logprob'] as num?)?.toDouble() ?? 0;
-      final silent = noSpeech > (strict ? 0.5 : 0.6) && sure < (strict ? -0.8 : -1.0);
-      return !silent && sure > (strict ? -1.2 : -1.5) && noSpeech < (strict ? 0.8 : 0.9);
+      final silent = noSpeech > 0.6 && sure < -1.0;
+      return !silent && sure > (strict ? -1.6 : -2.0) && noSpeech < (strict ? 0.8 : 0.95);
     });
     if (voiced.isEmpty) return '';
   }
