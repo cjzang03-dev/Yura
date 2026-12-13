@@ -1,6 +1,7 @@
 // Settings: brain, voice, personality, memory, contacts, rules, world, PIN.
 
 import 'dart:io' show exit;
+import 'dart:math' show min;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -42,6 +43,87 @@ class _SettingsPageState extends State<SettingsPage> {
     const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     final p = md.split('-');
     return '${int.parse(p[1])} ${months[int.parse(p[0]) - 1]}';
+  }
+
+  /// "Learn my voice": he reads 5 short lines; she makes his voiceprint.
+  Future<void> _learnVoice() async {
+    const lines = [
+      'Yura, it\'s me, Hiro. Good morning!',
+      'Hey Yura, open YouTube and play some anime.',
+      'Kuzuzangpo la. How is the weather in Thimphu today?',
+      'Yura, remind me to call my mom at six.',
+      'Thanks Yura, you\'re the best assistant in Bhutan.',
+    ];
+    final clips = <Uint8List>[];
+    var status = 'Somewhere quiet, phone in your hand like normal. Tap Record and read the line.';
+    var recording = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      isDismissible: false,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        final i = clips.length;
+        Future<void> record() async {
+          set(() {
+            recording = true;
+            status = '🎤 Listening… read the line, then stop.';
+          });
+          final wav = await s.recordForVoice();
+          if (wav == null || wav.length < 44 + 16000 * 2) {
+            set(() {
+              recording = false;
+              status = "That was too short or too quiet. Tap Record and read the whole line.";
+            });
+            return;
+          }
+          clips.add(wav);
+          if (clips.length < lines.length) {
+            set(() {
+              recording = false;
+              status = 'Got it ✓ Next line.';
+            });
+            return;
+          }
+          set(() => status = 'Learning your voice…');
+          final err = await s.learnVoice(clips);
+          if (err != null) {
+            clips.clear();
+            set(() {
+              recording = false;
+              status = err;
+            });
+            return;
+          }
+          if (ctx.mounted) Navigator.of(ctx).pop();
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('✓ She knows your voice now')));
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Learn my voice  ${min(i + 1, lines.length)} / ${lines.length}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 14),
+              Text('“${lines[min(i, lines.length - 1)]}”', style: const TextStyle(fontSize: 20, height: 1.35)),
+              const SizedBox(height: 14),
+              Text(status, style: TextStyle(color: YuraColors.muted)),
+              const SizedBox(height: 16),
+              Row(children: [
+                FilledButton.icon(
+                  onPressed: recording ? null : record,
+                  icon: const Icon(Icons.mic_rounded),
+                  label: Text(recording ? 'Listening…' : 'Record'),
+                ),
+                const SizedBox(width: 10),
+                TextButton(onPressed: recording ? null : () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+              ]),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _save() async {
@@ -292,6 +374,22 @@ class _SettingsPageState extends State<SettingsPage> {
                   : 'Just say her name anytime, in other apps too: "Yura", "Good morning Yura", "Thanks Yura", "Yura, open YouTube". No key needed.',
             ),
             if (_wakeMsg.isNotEmpty) _note(_wakeMsg),
+            _switch('🎙️ Only answer my voice', st.onlyMyVoice && s.voiceId.learned, (v) async {
+              if (v && !s.voiceId.learned) {
+                await _learnVoice();
+              } else {
+                st.onlyMyVoice = v;
+                await _save();
+              }
+            },
+                sub: s.voiceId.learned
+                    ? 'She knows your voice: others (and the TV) saying "Yura" are ignored. In very noisy places she answers anyway, so you\'re never shut out.'
+                    : 'She learns your voice once (read 5 short lines), then ignores others saying "Yura". It stays on this phone.'),
+            if (s.voiceId.learned)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(onPressed: _learnVoice, child: const Text('Learn my voice again')),
+              ),
             _switch('Hands-free talking', st.handsFree, (v) {
               st.handsFree = v;
               _save();

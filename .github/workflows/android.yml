@@ -59,7 +59,7 @@ jobs:
         env:
           YURA_KEYSTORE_PASSWORD: ${{ secrets.YURA_KEYSTORE_PASSWORD }}
         run: |
-          flutter build apk --release --build-number=${{ github.run_number }}
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/yura.apk"
 
       - name: Keep a copy with this build

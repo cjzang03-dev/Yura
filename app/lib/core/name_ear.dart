@@ -149,7 +149,22 @@ class NameEar {
   /// She's talking (not listening): only "Yura, stop" counts then.
   final bool Function()? talking;
   final Future<void> Function()? onStop;
-  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop});
+  /// "Only answer my voice": true when the sound is clearly someone else
+  /// ([clearDb]: how much louder than the place it was).
+  final Future<bool> Function(Uint8List pcm, double clearDb)? notHim;
+  NameEar({required this.check, required this.hasName, required this.found, required this.busy, this.talking, this.onStop, this.notHim});
+
+  /// Someone else (or the TV): checked on the phone first, so their words
+  /// never go to the ears and use up the free limit.
+  Future<bool> _someoneElse(Uint8List pcm) async {
+    final gate = notHim;
+    if (gate == null) return false;
+    try {
+      return await gate(pcm, VoiceLevel().db(pcm) - _bursts.floor);
+    } catch (_) {
+      return false; // can't tell: never shut him out
+    }
+  }
 
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _sub;
@@ -226,6 +241,7 @@ class NameEar {
     if (_checking) return; // one at a time (her own voice makes many sounds)
     _checking = true;
     try {
+      if (await _someoneElse(pcm)) return; // her own voice, or someone else
       final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
       if (said != null && stopCall(said) && (talking?.call() ?? false)) await onStop!();
     } finally {
@@ -247,6 +263,10 @@ class NameEar {
     _checking = true;
     _lastCheck = now;
     try {
+      if (await _someoneElse(pcm)) {
+        _misses.add(DateTime.now());
+        return;
+      }
       checks++;
       final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
       if (said != null && hasName(said) && !busy()) {

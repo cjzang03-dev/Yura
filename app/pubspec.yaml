@@ -58,6 +58,7 @@ dependencies:
   record: ^7.2.0
   video_player: ^2.14.1
   camera: ^0.12.2
+  sherpa_onnx: ^2.0.4
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -79,6 +80,7 @@ flutter:
     - assets/yura/
     - assets/yura/clips/
     - assets/tiny/
+    - assets/models/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

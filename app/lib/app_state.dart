@@ -24,6 +24,8 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart' show Overlay
 
 import 'core/wake.dart';
 import 'core/hear.dart';
+import 'core/voice_id.dart';
+import 'core/voice_match.dart';
 import 'core/news.dart';
 import 'core/device.dart';
 import 'core/extras.dart';
@@ -219,6 +221,31 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   final mini = Mini();
   final wakeWords = WakeWord();
   final ear = SmartEar();
+  final voiceId = VoiceId();
+
+  /// One clip of his voice for learning it (she isn't listening for "Yura" meanwhile).
+  Future<Uint8List?> recordForVoice() async {
+    await wakeWords.pause();
+    try {
+      return await ear.listen();
+    } finally {
+      unawaited(wakeWords.resume());
+    }
+  }
+
+  /// Learns his voice from a few clips (WAV). Null when done, or what went wrong.
+  Future<String?> learnVoice(List<Uint8List> clips) async {
+    final prints = <List<double>>[];
+    for (final c in clips) {
+      final p = await voiceId.printOf(c, wav: true);
+      if (p != null) prints.add(p);
+    }
+    if (prints.length < 3) return voiceId.problem.isNotEmpty ? "My voice checker didn't start: ${voiceId.problem}" : "I couldn't hear enough. Let's try again somewhere quiet.";
+    await voiceId.save(averagePrint(prints));
+    settings.onlyMyVoice = true;
+    await saveSettings();
+    return null;
+  }
   @override
   final Extras extras = Extras();
   /// Her own self-written lines for quick moments.
@@ -277,6 +304,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       openTalk: () => openTalk,
       // "Yura, stop" / "Yura, wait" while she talks: she stops and listens.
       talking: () => (speaking || _saying) && !listening,
+      // "Only answer my voice": someone else (or the TV) saying "Yura" is ignored.
+      notHim: (pcm, clearDb) async {
+        if (!settings.onlyMyVoice || !voiceId.learned) return false;
+        final l = await voiceId.likeness(pcm);
+        return l != null && clearlySomeoneElse(l, clearDb: clearDb);
+      },
       onStop: () async {
         await stopAll();
         await Future.delayed(const Duration(milliseconds: 300));
@@ -717,6 +750,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await alarms.schedule(r);
     }
     loaded = true;
+    await voiceId.load();
+    if (settings.onlyMyVoice && voiceId.learned) unawaited(voiceId.ready()); // the model ready before the first "Yura"
     // Opened by a phone restart: once she's listening she slips away
     // (with a PIN she waits for it first).
     _bootStart = isAndroid && await phone.startedAtBoot();

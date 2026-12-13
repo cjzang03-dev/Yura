@@ -50,6 +50,7 @@ class WakeWord {
     bool Function()? openTalk,
     bool Function()? talking,
     Future<void> Function()? onStop,
+    Future<bool> Function(Uint8List pcm, double clearDb)? notHim,
   }) async {
     if (!isAndroid) return false;
     await stop();
@@ -68,6 +69,7 @@ class WakeWord {
         found: (said) => saysName(said) ? _act(said, onWake, onCommand) : onCommand(said.trim()),
         talking: talking,
         onStop: onStop,
+        notHim: notHim,
       );
       if (await ear.start()) {
         _ear = ear;

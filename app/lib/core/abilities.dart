@@ -310,6 +310,10 @@ final List<Ability> abilities = [
     await ctx.refreshWeather();
     return Note('📍 Follow my location ${ctx.settings.followLocation ? 'on' : 'off'}');
   }),
+  Ability('set myvoice', '[[set myvoice=on|off]]', 'answering only his voice (others saying "Yura" are ignored; needs Settings → Learn my voice once)', (v, ctx) {
+    ctx.settings.onlyMyVoice = _on(v);
+    return Note('🎙️ Only your voice ${ctx.settings.onlyMyVoice ? 'on (if I haven\'t learned it yet: Settings → Learn my voice)' : 'off'}');
+  }),
   Ability('set tiny', '[[set tiny=on|off]]', 'tiny Yura over other apps', (v, ctx) {
     ctx.settings.miniYura = _on(v);
     return Note('🧸 Tiny Yura ${ctx.settings.miniYura ? 'on' : 'off'}');
