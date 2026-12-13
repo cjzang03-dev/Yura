@@ -13,6 +13,8 @@ import 'real_voice.dart' show pcmToWav;
 class SmartEar {
   final _rec = AudioRecorder();
   bool recording = false;
+  /// How much louder his voice was than the place, last time (for the voice check).
+  double lastClearDb = 20;
   Completer<void>? _done;
   double level = 0; // 0..1, for the listening glow
 
@@ -138,6 +140,7 @@ class SmartEar {
     try {
       await _rec.stop();
     } catch (_) {}
+    lastClearDb = (spokeAt == null ? peak : loudest) - floor;
     // Nothing counted as talking, but something clearly louder than the room
     // was there (a soft voice): let the ears decide instead of dropping it.
     if (spokeAt == null && peak < floor + 8) return null;

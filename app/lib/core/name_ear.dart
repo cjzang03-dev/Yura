@@ -163,7 +163,7 @@ class NameEar {
     final gate = notHim;
     if (gate == null) return false;
     try {
-      return await gate(pcm, VoiceLevel().db(pcm) - _bursts.floor);
+      return await gate(pcm, _bursts.loudest - _bursts.floor);
     } catch (_) {
       return false; // can't tell: never shut him out
     }

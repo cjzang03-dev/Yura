@@ -12,11 +12,19 @@ void main() {
     expect(voiceLikeness(a, const []), 0);
   });
 
-  test('only clearly someone else is ignored; never in a noisy place', () {
-    expect(clearlySomeoneElse(0.1, clearDb: 20), isTrue); // someone else, quiet room
-    expect(clearlySomeoneElse(0.5, clearDb: 20), isFalse); // Hiro
-    expect(clearlySomeoneElse(0.25, clearDb: 10), isFalse); // a bit noisy: less strict
-    expect(clearlySomeoneElse(0.1, clearDb: 5), isFalse); // strong wind: never shut out
+  test('she answers only when she is sure it is him', () {
+    expect(soundsLikeHim(0.6, clearDb: 20), isTrue); // Hiro
+    expect(soundsLikeHim(0.33, clearDb: 20), isFalse); // someone with a similar voice
+    expect(soundsLikeHim(0.1, clearDb: 5), isFalse); // someone else, even in wind
+    expect(soundsLikeHim(0.33, clearDb: 8), isTrue); // Hiro in the wind: a bit less strict
+  });
+
+  test('she learns from clips that were surely him', () {
+    expect(goodToLearn(0.6), isTrue);
+    expect(goodToLearn(0.4), isFalse);
+    final p = nudgePrint([1.0, 0.0], [0.0, 1.0]);
+    expect(p[0], greaterThan(0.9)); // only a small step
+    expect(voiceLikeness(p, [1.0, 0.0]), lessThan(1.0));
   });
 
   test('16-bit sound to samples (with or without the WAV header)', () {
@@ -26,10 +34,5 @@ void main() {
     final pcm = b.buffer.asUint8List();
     expect(pcmToSamples(pcm), [0.5, -1.0]);
     expect(pcmToSamples(Uint8List.fromList([...List.filled(44, 0), ...pcm]), wav: true), [0.5, -1.0]);
-  });
-
-  test('without her name she must be sure it is him', () {
-    expect(sureItsHim(0.6), isTrue);
-    expect(sureItsHim(0.3), isFalse);
   });
 }

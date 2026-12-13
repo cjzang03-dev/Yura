@@ -385,6 +385,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 sub: s.voiceId.learned
                     ? 'She knows your voice: others (and the TV) saying "Yura" are ignored. In very noisy places she answers anyway, so you\'re never shut out.'
                     : 'She learns your voice once (read 5 short lines), then ignores others saying "Yura". It stays on this phone.'),
+            if (s.voiceId.learned && s.voiceId.problem.isNotEmpty) _note('⚠️ The voice checker isn\'t working: ${s.voiceId.problem}'),
+            if (s.voiceId.learned && s.voiceId.recent.isNotEmpty)
+              _note('Last voice checks (you score about 0.4 and up): ${s.voiceId.recent.map((r) => '${r.score.toStringAsFixed(2)} ${r.him ? '✓' : '✗'}').join('  ·  ')}'),
             if (s.voiceId.learned)
               Align(
                 alignment: Alignment.centerLeft,

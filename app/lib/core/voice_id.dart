@@ -76,10 +76,30 @@ class VoiceId {
     }
   }
 
-  /// How much this clip sounds like Hiro (null: can't tell).
-  Future<double?> likeness(Uint8List pcm) async {
+  /// The last few checks (shown in Settings): how alike, and whether it was him.
+  final List<({double score, bool him})> recent = [];
+  int _learnedSince = 0;
+
+  /// Is this Hiro? true / false, or null when she can't tell (too short, or
+  /// the checker isn't working: then she doesn't block anyone).
+  Future<bool?> isHim(Uint8List pcm, {bool wav = false, required double clearDb}) async {
     if (!learned) return null;
-    final p = await printOf(pcm);
-    return p == null ? null : voiceLikeness(p, saved);
+    final p = await printOf(pcm, wav: wav);
+    if (p == null) return null;
+    final score = voiceLikeness(p, saved);
+    final him = soundsLikeHim(score, clearDb: clearDb);
+    recent.add((score: score, him: him));
+    if (recent.length > 6) recent.removeAt(0);
+    // Surely him: learn a little from it (saved now and then).
+    if (goodToLearn(score)) {
+      saved = nudgePrint(saved, p);
+      if (++_learnedSince >= 5) {
+        _learnedSince = 0;
+        try {
+          await _vault.write(key: _key, value: jsonEncode(saved));
+        } catch (_) {}
+      }
+    }
+    return him;
   }
 }

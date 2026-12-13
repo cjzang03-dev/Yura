@@ -275,13 +275,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } catch (_) {}
   }
 
-  void _called() {
+  void _called({bool byVoice = false}) {
     // Tapped tiny Yura or said "Hey Yura": she listens right away, where Hiro is.
     // (In another app she stays there as tiny Yura, so reels keep playing.)
     if (listening || busy) return;
     unawaited(() async {
       await _overLockIfLocked();
-      await talk(); // no beep: her listening pose is the sign
+      await talk(checkVoice: byVoice); // no beep: her listening pose is the sign
     }());
   }
 
@@ -294,7 +294,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       beforeListen: () => phone.quietBeep(),
       voice: voice,
       lang: settings.listen,
-      onWake: _called,
+      onWake: () => _called(byVoice: true),
       onCommand: (t) async {
         _heard(t);
         await _overLockIfLocked();
@@ -308,8 +308,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       // "Only answer my voice": someone else (or the TV) saying "Yura" is ignored.
       notHim: (pcm, clearDb) async {
         if (!settings.onlyMyVoice || !voiceId.learned) return false;
-        final l = await voiceId.likeness(pcm);
-        return l != null && clearlySomeoneElse(l, clearDb: clearDb);
+        return await voiceId.isHim(pcm, clearDb: clearDb) == false;
       },
       onStop: () async {
         await stopAll();
@@ -446,8 +445,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /// Without her name: only when it's clearly his voice (if she knows it).
   Future<bool> _isHim(Uint8List pcm) async {
     if (!settings.onlyMyVoice || !voiceId.learned) return true;
-    final l = await voiceId.likeness(pcm);
-    return l != null && sureItsHim(l);
+    return await voiceId.isHim(pcm, clearDb: 20) == true; // no name: only when sure
   }
 
   final List<String> _cameraLines = [];
@@ -1420,7 +1418,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// Tap Yura / mic / Space: listen, then send what was heard.
   /// `continuing`: she's listening again by herself in a hands-free conversation.
-  Future<void> talk({bool continuing = false, bool chime = false}) async {
+  /// [checkVoice]: called by voice (not a tap), so with "only my voice" on,
+  /// what's said next must be his voice too.
+  Future<void> talk({bool continuing = false, bool chime = false, bool checkVoice = false}) async {
     touch();
     wake();
     if (listening) {
@@ -1478,6 +1478,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       listening = false;
       partial = '';
       notifyListeners();
+      // Only his voice: someone else talking after "Yura" (or in a hands-free
+      // chat) is ignored quietly.
+      if (audio != null && (checkVoice || continuing) && settings.onlyMyVoice && voiceId.learned) {
+        if (await voiceId.isHim(audio, wav: true, clearDb: ear.lastClearDb) == false) {
+          notifyListeners();
+          return;
+        }
+      }
       if (audio != null) {
         _heard('🎤 …');
         await send('', fromVoice: true, audio: audio, early: ear.spokeSincePause ? null : early);

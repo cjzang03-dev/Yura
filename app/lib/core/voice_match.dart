@@ -40,15 +40,35 @@ List<double> averagePrint(List<List<double>> clips) {
   return n == 0 ? out : [for (final v in out) v / n];
 }
 
-/// Is it clearly someone else? Only then she ignores it. [clearDb]: how much
-/// louder the voice was than the place (wind, a bus). In a very noisy place
-/// she never ignores anyone, so Hiro is never shut out of his own app.
-/// (Tested on 20 real voices: in a quiet place his own voice was never
-/// turned away and other people got through about 4–6% of the time.)
-bool clearlySomeoneElse(double likeness, {required double clearDb}) {
-  if (clearDb < 8) return false; // too noisy to be sure
-  final limit = clearDb >= 15 ? 0.28 : 0.2;
-  return likeness < limit;
+/// Is it his voice? She answers only when she's sure. [clearDb]: how much
+/// louder the voice was than the place; in wind or a crowd his voice matches
+/// less well, so she's a little less strict there.
+/// (Tested on 20 real voices: his clips scored about 0.45–0.8, other people
+/// about 0–0.35.)
+bool soundsLikeHim(double likeness, {required double clearDb}) => likeness >= (clearDb < 12 ? 0.30 : 0.38);
+
+/// Sure enough to learn from: his voiceprint slowly follows how he sounds
+/// through his own phone, in his own places.
+bool goodToLearn(double likeness) => likeness >= 0.5;
+
+/// His voiceprint moved a little toward a clip that was surely him.
+List<double> nudgePrint(List<double> print, List<double> clip, {double weight = 0.1}) =>
+    clip.length == print.length ? _mix(print, clip, weight) : print;
+
+List<double> _mix(List<double> a, List<double> b, double w) {
+  var nb = 0.0;
+  for (final v in b) {
+    nb += v * v;
+  }
+  nb = sqrt(nb);
+  if (nb == 0) return a;
+  final out = [for (var i = 0; i < a.length; i++) a[i] * (1 - w) + b[i] / nb * w];
+  var n = 0.0;
+  for (final v in out) {
+    n += v * v;
+  }
+  n = sqrt(n);
+  return n == 0 ? a : [for (final v in out) v / n];
 }
 
 /// 16-bit PCM (or a WAV with its 44-byte header) → samples in -1..1.
@@ -62,6 +82,3 @@ Float32List pcmToSamples(Uint8List bytes, {bool wav = false}) {
   }
   return out;
 }
-
-/// Without her name she must be sure it's him (stricter than [clearlySomeoneElse]).
-bool sureItsHim(double likeness) => likeness >= 0.35;
