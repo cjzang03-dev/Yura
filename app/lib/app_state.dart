@@ -1472,8 +1472,24 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   static const _ownPkg = 'com.hiro.yura';
   final List<String> _appTrail = [];
 
+  String _openedPkg = '';
+  DateTime _openedAt = DateTime(2000);
+
+  /// She just opened [pkg]: it's in front now (before the app check catches up).
+  void _opened(String pkg) {
+    _openedPkg = pkg;
+    _openedAt = DateTime.now();
+    _appTrail
+      ..remove(pkg)
+      ..insert(0, pkg);
+    if (_appTrail.length > 8) _appTrail.removeLast();
+  }
+
   /// The app in front right now ('' when it's Yura herself).
-  String get _frontApp => inBackground && _app.isNotEmpty && !const ['home'].contains(_appKind) ? _app : '';
+  String get _frontApp {
+    if (DateTime.now().difference(_openedAt).inSeconds < 4) return _openedPkg;
+    return inBackground && _app.isNotEmpty && !const ['home'].contains(_appKind) ? _app : '';
+  }
 
   /// Closes [pkg] quietly in the background, unless it's Yura, the home screen or playing music.
   Future<bool> _closeQuietly(String pkg) async {
@@ -1494,8 +1510,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         final want = norm(short[norm(name)] ?? name);
         if (app == null || want.isEmpty || !(norm(app.name).contains(want) || want.contains(norm(app.name)))) return null; // not an app: her brain takes it
         final before = _frontApp;
-        final r = await launcher.openApp(app.name);
-        if (r.error != null || r.url != null) return null;
+        if (!await launcher.openPackage(app.packageName)) return null;
+        _opened(app.packageName);
         chat.add(ChatItem('note', '📲 Opened ${app.name}'));
         if (before.isNotEmpty && before != app.packageName) {
           // Close the app he left, once the new one is in front.
@@ -1513,6 +1529,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         final target = trail.first;
         final label = (await launcher.installedApps()).where((a) => a.packageName == target).firstOrNull?.name ?? 'your last app';
         if (!await launcher.openPackage(target)) return "Hmm, Android didn't let me open $label.";
+        _opened(target);
         if (front.isNotEmpty) Future.delayed(const Duration(milliseconds: 1500), () => _closeQuietly(front));
         return _own('switch_back', 'Back to $label', x: label);
       case 'close':
@@ -1551,7 +1568,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           if (await phone.closeApp(p)) n++;
         }
         _appTrail.clear();
-        return _own('close_all', n == 0 ? 'Nothing to close' : 'Closed $n apps', x: '$n');
+        if (n == 0) return 'Nothing was running in the background 👍';
+        return _own('close_all', 'Closed $n apps', x: '$n');
       case 'recents':
         return await phone.globalAction('recents') ? '' : needTouch;
       case 'home':
@@ -1890,7 +1908,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       // (Asks the phone "is music playing?" only when it sounds like a music command.)
       final musicWord = mk != null && (RegExp(r'\b(music|song|songs|track)\b').hasMatch(t) || songPlayer.active || await phone.musicPlaying());
       final playSongs = mk == 'play' && RegExp(r'\b(music|song|track)\b').hasMatch(t) && !songPlayer.active; // "play music" → her songs, below
-      if (mk != null && (musicWord || mk == 'next' || mk == 'previous') && !playSongs) {
+      // ("go back" / "back" alone mean the phone's back button unless music is playing.)
+      final bareBack = RegExp(r'^(go )?back$').hasMatch(t);
+      if (mk != null && (musicWord || mk == 'next' || (mk == 'previous' && !bareBack)) && !playSongs) {
         final kind = mk;
         await musicKey(phone, kind);
         return switch (kind) {
@@ -1932,7 +1952,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final camAsk = cameraCommand(t, cameraOn: cameraOn);
     if (camAsk != null) return _cameraAsk(camAsk);
     // Switching and closing apps (instant, no brain).
-    final appAsk = isAndroid && !cameraOn ? appCommand(text) : null;
+    final appAsk = isAndroid && !cameraOn ? appCommand(t) : null;
     if (appAsk != null) {
       final done = await _appAsk(appAsk.kind, appAsk.name);
       if (done != null) return done;

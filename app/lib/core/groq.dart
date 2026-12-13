@@ -341,10 +341,13 @@ String realSpeech(Map j, {bool strict = false}) {
   if (text.isEmpty) return '';
   final segs = (j['segments'] as List?) ?? const [];
   if (segs.isNotEmpty) {
+    // Whisper's own rule for silence (likely no speech AND an unsure guess),
+    // plus very unsure guesses; a bit stricter for her name.
     final voiced = segs.where((s) {
       final noSpeech = (s['no_speech_prob'] as num?)?.toDouble() ?? 0;
       final sure = (s['avg_logprob'] as num?)?.toDouble() ?? 0;
-      return noSpeech < (strict ? 0.45 : 0.6) && sure > (strict ? -0.9 : -1.1);
+      final silent = noSpeech > (strict ? 0.5 : 0.6) && sure < (strict ? -0.8 : -1.0);
+      return !silent && sure > (strict ? -1.2 : -1.5) && noSpeech < (strict ? 0.8 : 0.9);
     });
     if (voiced.isEmpty) return '';
   }
