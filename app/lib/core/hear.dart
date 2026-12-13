@@ -16,6 +16,10 @@ class SmartEar {
   Completer<void>? _done;
   double level = 0; // 0..1, for the listening glow
 
+  /// The room's own sound (voice range) above this is a loud place: strong
+  /// wind, a bus, a market, loud music.
+  static const noisyRoom = -38.0;
+
   Future<bool> available() async {
     try {
       return await _rec.hasPermission();
@@ -25,7 +29,8 @@ class SmartEar {
   }
 
   /// Records until Hiro stops talking. Returns WAV bytes, or null if he said nothing.
-  Future<Uint8List?> listen({void Function(double level)? onLevel}) async {
+  /// [onNoisy]: called once when the place turns out to be loud (wind, a bus, a market).
+  Future<Uint8List?> listen({void Function(double level)? onLevel, void Function()? onNoisy}) async {
     if (recording) return null;
     final Stream<Uint8List> stream;
     try {
@@ -37,7 +42,8 @@ class SmartEar {
           noiseSuppress: true, // the phone's own noise remover
           echoCancel: true,
           autoGain: true,
-          androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition),
+          // Bluetooth earphones on: their mic (close to his mouth) while she listens.
+          androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition, manageBluetooth: true),
         ),
       );
     } catch (_) {
@@ -68,6 +74,8 @@ class SmartEar {
       // moments (so talking straight away doesn't count as "the room"), and quiet gaps.
       if (spokeAt == null && samples <= 4) floor = samples == 1 ? db : min(floor, db);
       if (spokeAt == null && db < floor) floor = db;
+      // A loud place even in the quietest moments: tell him how to help her.
+      if (samples == 5 && floor > noisyRoom) onNoisy?.call();
       // Wind gusts and a noisy street slowly become "the room" too.
       if (spokeAt == null && samples > 4) floor = floor * 0.97 + db * 0.03;
       // "Talking" = clearly louder than the room, or close to his loudest so far.

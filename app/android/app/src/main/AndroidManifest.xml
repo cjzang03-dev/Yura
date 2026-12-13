@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- Hearing Hiro (asked the first time he talks) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Listening through Bluetooth earphones' mic (close to his mouth: best in wind and crowds) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Reminders as real alarms, also after a restart -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>

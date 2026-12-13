@@ -175,7 +175,9 @@ class NameEar {
         noiseSuppress: true,
         autoGain: true,
         echoCancel: true,
-        androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition),
+        // Always on, so the phone's own mic: Bluetooth earphones would stay in
+        // "phone call" sound all the time and his music would sound bad.
+        androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition, manageBluetooth: false),
       ));
       _bursts.reset();
       lastSound = DateTime.now();

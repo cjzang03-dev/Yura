@@ -1337,11 +1337,20 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Clear hearing: her Gemini brain listens to the recording itself
     // (with the phone's noise remover on). Needs internet and the Gemini key.
     if (isAndroid && settings.clearHearing && (settings.groqKey.isNotEmpty || (settings.key.isNotEmpty && !geminiOut)) && !offline) {
+      var noisy = false;
       final audio = await ear.listen(
         onLevel: (l) {
           hearLevel = l;
-          partial = '🎤 ${'●' * (1 + (l * 5).round())}';
+          partial = noisy ? "🌬️ It's loud here: hold me close, tap me when you're done" : '🎤 ${'●' * (1 + (l * 5).round())}';
           notifyListeners();
+        },
+        onNoisy: () {
+          noisy = true;
+          // On tiny Yura too, but only now and then (not every time in a noisy place).
+          if (inBackground && DateTime.now().difference(_noisyTold) > const Duration(minutes: 10)) {
+            _noisyTold = DateTime.now();
+            unawaited(mini.say("🌬️ Loud here! Hold me close, tap me when you're done"));
+          }
         },
       );
       hearLevel = 0;
@@ -1395,6 +1404,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       await _missed();
     }
   }
+
+  DateTime _noisyTold = DateTime(2000);
 
   Uint8List? _dingWav;
   Future<void> _ding() async {
