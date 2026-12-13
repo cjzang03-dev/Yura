@@ -30,6 +30,18 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Phones only (no x86 emulator parts): the voice checker's parts are big.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
+    }
+
+    // Native parts packed small in the APK (a smaller download); Android
+    // unpacks them when installing.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     // The same signing key every build, so new versions install over old ones
