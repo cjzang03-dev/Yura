@@ -120,6 +120,16 @@ class Device {
   Future<bool> tapSend() async => await _call<bool>('tapSend') ?? false;
   Future<String> screenApp() async => await _call<String>('screenApp') ?? '';
 
+  /* ---------- switching and closing apps ---------- */
+  /// Quietly closes an app that's in the background (not Yura).
+  Future<bool> closeApp(String pkg) async => await _call<bool>('closeApp', {'pkg': pkg}) ?? false;
+  /// Apps he used in the last [hours], most recent first.
+  Future<List<String>> recentApps({int hours = 3}) async => List<String>.from(await _call<List>('recentApps', {'hours': hours}) ?? const []);
+  /// Apps playing music or videos right now (never closed).
+  Future<List<String>> playingApps() async => List<String>.from(await _call<List>('playingApps') ?? const []);
+  /// The phone's own buttons: recents, home, back (needs the touch helper).
+  Future<bool> globalAction(String kind) async => await _call<bool>('globalAction', {'kind': kind}) ?? false;
+
   /// New messages as they arrive (while Yura is running).
   void onMessage(void Function(ChatMsg m) f) {
     if (!isAndroid) return;

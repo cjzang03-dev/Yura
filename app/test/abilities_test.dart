@@ -15,6 +15,12 @@ class FakeCtx implements AbilityContext {
   @override
   Future<String> typeInChat(String text) async => 'typed $text';
   String camera = '';
+  String app = '';
+  @override
+  Future<String> appDo(String what) async {
+    app = what;
+    return '';
+  }
   @override
   Future<String> cameraDo(String what) async => camera = what;
   @override
@@ -104,6 +110,12 @@ Done, Boss! All set.''';
     expect(r.text, 'Okay, camera off.');
     await runAbilities(r.actions, ctx);
     expect(ctx.camera, 'close');
+  });
+
+  test('her brain can switch back and close apps', () async {
+    final ctx = FakeCtx();
+    await runAbilities(parseReply('[[app do=close Instagram]]\nClosing it.').actions, ctx);
+    expect(ctx.app, 'close instagram');
   });
 
   test('unknown or broken actions are ignored safely', () async {

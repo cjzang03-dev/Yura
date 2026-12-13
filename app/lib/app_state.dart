@@ -514,6 +514,13 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (pkg != null && pkg != _app) {
       _app = pkg;
       _appKind = appKind(pkg, _homeApp);
+      // The apps he's been in (newest first), for "switch back". Never private apps.
+      if (!const ['home', 'private'].contains(_appKind) && pkg != _ownPkg) {
+        _appTrail
+          ..remove(pkg)
+          ..insert(0, pkg);
+        if (_appTrail.length > 8) _appTrail.removeLast();
+      }
       if (!const ['video', 'social'].contains(_appKind)) _stopAutoScroll();
       final saved = appSpots[pkg];
       if (settings.appAware) unawaited(mini.app(_appKind, pkg: pkg, spot: saved));
@@ -911,8 +918,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final r = await launcher.openApp(quickApp);
       if (r.error == null && r.url == null) {
         final name = r.label.replaceFirst('Opened ', '');
-        final lines = ['Opening $name!', 'There you go, $name.', '$name, coming up.', 'Here\'s $name, Hiro.', 'Done. $name is open.'];
-        final line = lines[Random().nextInt(lines.length)];
+        final line = _own('open_app', 'Opening $name', x: name);
         chat.add(ChatItem('yura', line));
         chat.add(ChatItem('note', '📲 Opened $name'));
         _saveChat();
@@ -1463,6 +1469,117 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
   }
 
+  static const _ownPkg = 'com.hiro.yura';
+  final List<String> _appTrail = [];
+
+  /// The app in front right now ('' when it's Yura herself).
+  String get _frontApp => inBackground && _app.isNotEmpty && !const ['home'].contains(_appKind) ? _app : '';
+
+  /// Closes [pkg] quietly in the background, unless it's Yura, the home screen or playing music.
+  Future<bool> _closeQuietly(String pkg) async {
+    if (pkg.isEmpty || pkg == _ownPkg || pkg == (_homeApp ?? '')) return false;
+    if ((await phone.playingApps()).contains(pkg)) return false;
+    return phone.closeApp(pkg);
+  }
+
+  Future<String?> _appAsk(String kind, String name) async {
+    const needTouch = 'I need my touch helper for that: turn on "Yura touch helper" in Settings → 🔒 Privacy & permissions.';
+    if (overLock && const ['switch', 'last', 'recents'].contains(kind) && !await unlockPhone()) return 'Unlock your phone first, then I can do that.';
+    switch (kind) {
+      case 'switch':
+        final app = await launcher.findApp(name);
+        // Only a clear app name (not just a word hidden in some package name).
+        String norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        const short = {'insta': 'instagram', 'ig': 'instagram', 'fb': 'facebook', 'yt': 'youtube', 'wa': 'whatsapp', 'tg': 'telegram', 'messenger': 'messenger'};
+        final want = norm(short[norm(name)] ?? name);
+        if (app == null || want.isEmpty || !(norm(app.name).contains(want) || want.contains(norm(app.name)))) return null; // not an app: her brain takes it
+        final before = _frontApp;
+        final r = await launcher.openApp(app.name);
+        if (r.error != null || r.url != null) return null;
+        chat.add(ChatItem('note', '📲 Opened ${app.name}'));
+        if (before.isNotEmpty && before != app.packageName) {
+          // Close the app he left, once the new one is in front.
+          Future.delayed(const Duration(milliseconds: 1500), () => _closeQuietly(before));
+        }
+        return _own('open_app', 'Opening ${app.name}', x: app.name);
+      case 'last':
+        final front = _frontApp;
+        var trail = _appTrail.where((p) => p != front).toList();
+        if (trail.isEmpty) {
+          final home = _homeApp ?? await phone.homeApp();
+          trail = (await phone.recentApps()).where((p) => p != front && p != _ownPkg && p != home && appKind(p, home) != 'private').toList();
+        }
+        if (trail.isEmpty) return "I don't know which app you were in before.";
+        final target = trail.first;
+        final label = (await launcher.installedApps()).where((a) => a.packageName == target).firstOrNull?.name ?? 'your last app';
+        if (!await launcher.openPackage(target)) return "Hmm, Android didn't let me open $label.";
+        if (front.isNotEmpty) Future.delayed(const Duration(milliseconds: 1500), () => _closeQuietly(front));
+        return _own('switch_back', 'Back to $label', x: label);
+      case 'close':
+        String pkg, label;
+        if (name.isEmpty) {
+          pkg = _frontApp;
+          if (pkg.isEmpty) return null; // he's in Yura: "close it" means something else
+          label = (await launcher.installedApps()).where((a) => a.packageName == pkg).firstOrNull?.name ?? 'that app';
+        } else {
+          final app = await launcher.findApp(name);
+          if (app == null) return null;
+          pkg = app.packageName;
+          label = app.name;
+        }
+        if (pkg == _ownPkg) return null;
+        if ((await phone.playingApps()).contains(pkg)) return "$label is playing something, so I'll leave it running.";
+        if (pkg == _frontApp) {
+          // It's in front: go to the home screen first, then close it.
+          await phone.globalAction('home');
+          await Future.delayed(const Duration(milliseconds: 700));
+        }
+        await _closeQuietly(pkg);
+        _appTrail.remove(pkg);
+        return _own('close_app', 'Closed $label', x: label);
+      case 'closeAll':
+        final home = _homeApp ?? await phone.homeApp();
+        final playing = await phone.playingApps();
+        final front = _frontApp;
+        if (front.isNotEmpty && !playing.contains(front)) {
+          await phone.globalAction('home');
+          await Future.delayed(const Duration(milliseconds: 700));
+        }
+        var n = 0;
+        for (final p in await phone.recentApps(hours: 12)) {
+          if (p == _ownPkg || p == home || playing.contains(p)) continue;
+          if (await phone.closeApp(p)) n++;
+        }
+        _appTrail.clear();
+        return _own('close_all', n == 0 ? 'Nothing to close' : 'Closed $n apps', x: '$n');
+      case 'recents':
+        return await phone.globalAction('recents') ? '' : needTouch;
+      case 'home':
+        return await phone.globalAction('home') ? '' : needTouch;
+      case 'back':
+        // "Go back" with music on means the previous song.
+        if (songPlayer.active || await phone.musicPlaying()) return null;
+        return await phone.globalAction('back') ? '' : needTouch;
+    }
+    return null;
+  }
+
+  /// Her brain's [[app do=…]] (when he said it in a way the quick rules missed).
+  @override
+  Future<String> appDo(String what) async {
+    final w = what.trim();
+    final r = switch (w) {
+      'back' || 'last' => await _appAsk('last', ''),
+      'home' => await _appAsk('home', ''),
+      'recents' => await _appAsk('recents', ''),
+      'close all' => await _appAsk('closeAll', ''),
+      'close this' || 'close it' => await _appAsk('close', ''),
+      _ when w.startsWith('close ') => await _appAsk('close', w.substring(6).trim()),
+      _ => null,
+    };
+    return r ?? '';
+  }
+
   /// Her brain's [[camera do=…]] (when he said it in a way the quick rules missed).
   @override
   Future<String> cameraDo(String what) async {
@@ -1814,6 +1931,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     // Camera mode by voice: open/close it, comments on/off.
     final camAsk = cameraCommand(t, cameraOn: cameraOn);
     if (camAsk != null) return _cameraAsk(camAsk);
+    // Switching and closing apps (instant, no brain).
+    final appAsk = isAndroid && !cameraOn ? appCommand(text) : null;
+    if (appAsk != null) {
+      final done = await _appAsk(appAsk.kind, appAsk.name);
+      if (done != null) return done;
+    }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {
       tinyHidden = true;

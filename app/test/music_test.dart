@@ -163,4 +163,27 @@ void main() {
     expect(cameraCommand(quickText('turn it off'), cameraOn: false), isNull);
     expect(cameraCommand(quickText('off the camera'), cameraOn: false), isNull);
   });
+
+  test('switching, closing and phone buttons by voice', () {
+    String? k(String t) => appCommand(t)?.kind;
+    for (final t in ['switch to WhatsApp', 'swap to insta', 'go to YouTube', 'take me to Messenger', 'bring up Facebook', 'open WhatsApp', 'Yura, switch to the Instagram app please']) {
+      expect(k(t), 'switch', reason: t);
+    }
+    expect(appCommand('swap to insta')!.name, 'insta');
+    for (final t in ['switch back', 'go back to the last app', 'previous app', 'swap back']) {
+      expect(k(t), 'last', reason: t);
+    }
+    expect(appCommand('close Instagram')!.name, 'instagram');
+    expect(appCommand('close it')!.name, '');
+    for (final t in ['close all apps', 'clear all', 'close all the background apps']) {
+      expect(k(t), 'closeAll', reason: t);
+    }
+    expect(k('show recent apps'), 'recents');
+    expect(k('go home'), 'home');
+    expect(k('go back'), 'back');
+    // Not apps: her places, the camera, music, modes.
+    for (final t in ['go to the garden', 'go to the cafe', 'close the camera', 'go to sleep', 'stop the music', 'switch to dark mode', 'close the door', 'go back a song']) {
+      expect(k(t), isNull, reason: t);
+    }
+  });
 }

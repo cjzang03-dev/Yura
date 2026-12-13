@@ -46,6 +46,8 @@ abstract class AbilityContext {
   Future<String> typeInChat(String text);
   /// Camera mode: open, close, comments on, comments off.
   Future<String> cameraDo(String what);
+  /// Apps: back (to the last app), home, recents, `close NAME`, close this, close all.
+  Future<String> appDo(String what);
 }
 
 class Ability {
@@ -164,6 +166,13 @@ final List<Ability> abilities = [
     if (v.trim().isEmpty) return null;
     return Note(await ctx.typeInChat(v), soft: true);
   }, raw: true),
+  Ability('app do', '[[app do=<back|home|recents|close <app name>|close this|close all>]]',
+      'switch back to his last app, go to the home screen, show recent apps, or close an app / all background apps when he asks', (v, ctx) async {
+    final w = v.trim().toLowerCase();
+    if (w.isEmpty) return null;
+    final msg = await ctx.appDo(w);
+    return msg.isEmpty ? null : Note(msg, soft: true);
+  }),
   Ability('camera do', '[[camera do=<open|close|comments on|comments off>]]',
       'camera mode: open it to look through his camera together, close it when he asks to turn it off / stop / exit, or turn your own comments on or off', (v, ctx) async {
     final w = v.trim().toLowerCase();

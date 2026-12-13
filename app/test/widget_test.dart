@@ -138,7 +138,7 @@ void main() {
     }
     expect(beforeName('hey yura'), '');
     expect(beforeName('Yura, open YouTube'), '');
-    for (final t in ['you are a good friend', 'the future is bright', 'hey there', 'euros and dollars']) {
+    for (final t in ['you are a good friend', 'the future is bright', 'hey there', 'euros and dollars', 'hey laura', 'hey aura', 'hi yuri', 'okay euro']) {
       expect(saysName(t), isFalse, reason: t);
     }
   });

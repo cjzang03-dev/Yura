@@ -309,9 +309,11 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', b
       final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
         ..headers['authorization'] = 'Bearer ${settings.groqKey}'
         ..fields['model'] = model
-        ..fields['response_format'] = 'json'
+        ..fields['response_format'] = 'verbose_json'
         ..fields['temperature'] = '0'
-        ..fields['prompt'] = 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints'
+        // For her name: only how it's spelled (a sentence about calling her makes
+        // the ears "hear" it in plain noise).
+        ..fields['prompt'] = nameOnly ? 'Yura, Hiro.' : 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints'
         ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'hiro.wav'));
       final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 15)));
       if (res.statusCode == 429) {
@@ -323,13 +325,36 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', b
         continue;
       }
       unawaited(_countUse(nameOnly ? 'groq name check' : 'groq ears'));
-      final t = '${jsonDecode(utf8.decode(res.bodyBytes))['text'] ?? ''}'.trim();
-      return t;
+      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      return realSpeech(j, strict: nameOnly);
     } catch (_) {
       return null; // offline: Gemini (or the phone) listens instead
     }
   }
   return null;
+}
+
+/// What Whisper heard, or '' when it was only noise: it reports how sure it is
+/// that someone spoke, and on noise it tends to "hear" stock phrases.
+String realSpeech(Map j, {bool strict = false}) {
+  final text = '${j['text'] ?? ''}'.trim();
+  if (text.isEmpty) return '';
+  final segs = (j['segments'] as List?) ?? const [];
+  if (segs.isNotEmpty) {
+    final voiced = segs.where((s) {
+      final noSpeech = (s['no_speech_prob'] as num?)?.toDouble() ?? 0;
+      final sure = (s['avg_logprob'] as num?)?.toDouble() ?? 0;
+      return noSpeech < (strict ? 0.45 : 0.6) && sure > (strict ? -0.9 : -1.1);
+    });
+    if (voiced.isEmpty) return '';
+  }
+  final plain = text.toLowerCase().replaceAll(RegExp(r"[^a-z' ]"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  const noise = {
+    'thank you', 'thanks', 'thank you very much', 'thanks for watching', 'thank you for watching', 'you', 'bye', 'bye bye', 'okay', 'oh',
+    'yura hiro', 'hiro', 'subtitles by the amara org community', 'please subscribe', 'music', 'applause', 'laughter',
+  };
+  if (plain.isEmpty || noise.contains(plain) || plain.startsWith('hiro talking to yura')) return '';
+  return text;
 }
 
 /// Voice: Orpheus says one piece of text (WAV), or null → next voice.

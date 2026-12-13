@@ -38,6 +38,14 @@ class YuraTouchService : AccessibilityService() {
     override fun onInterrupt() {}
 
     /** next (swipe up), back (swipe down), like (double tap), pause (tap). */
+    /** The phone's own buttons: recent apps, home, back. */
+    fun global(kind: String): Boolean = when (kind) {
+        "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+        "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+        else -> false
+    }
+
     fun gesture(kind: String): Boolean {
         val dm = resources.displayMetrics
         val w = dm.widthPixels.toFloat()

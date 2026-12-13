@@ -248,4 +248,15 @@ void main() {
     expect(long.feed('$text More words.  And more.'), isEmpty);
     expect(long.finish('$text More words. And more.'), ['The rest is in the chat, Hiro.']);
   });
+
+  test('noise is not taken for speech', () {
+    Map seg(double noSpeech, double sure) => {'no_speech_prob': noSpeech, 'avg_logprob': sure};
+    expect(realSpeech({'text': ' Hey Yura, open WhatsApp.', 'segments': [seg(0.05, -0.3)]}), 'Hey Yura, open WhatsApp.');
+    expect(realSpeech({'text': 'Hey Yura.', 'segments': [seg(0.8, -0.4)]}, strict: true), ''); // the ears weren't sure anyone spoke
+    expect(realSpeech({'text': 'Yura.', 'segments': [seg(0.2, -1.4)]}, strict: true), ''); // a wild guess
+    expect(realSpeech({'text': 'Thank you.', 'segments': [seg(0.1, -0.2)]}), ''); // what noise usually "says"
+    expect(realSpeech({'text': 'Thanks for watching!'}), '');
+    expect(realSpeech({'text': 'Yura, Hiro.'}, strict: true), ''); // the spelling hint echoed back
+    expect(realSpeech({'text': 'Thank you Yura, that helps'}), 'Thank you Yura, that helps');
+  });
 }

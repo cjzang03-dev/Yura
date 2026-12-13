@@ -119,6 +119,16 @@ class Launcher {
     return null;
   }
 
+  /// Opens an app by its package name (for "switch back").
+  Future<bool> openPackage(String pkg) async {
+    if (!isAndroid) return false;
+    try {
+      return await InstalledApps.startApp(pkg) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// "open app=NAME"
   Future<OpenResult> openApp(String name) async {
     final key = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');

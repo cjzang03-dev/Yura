@@ -1,6 +1,10 @@
 package com.hiro.yura
 
+import android.app.ActivityManager
 import android.app.AppOpsManager
+import android.content.ComponentName
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.app.KeyguardManager
 import android.view.WindowManager
 import android.app.usage.UsageEvents
@@ -250,6 +254,19 @@ class MainActivity : FlutterActivity() {
                         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
                         result.success(true)
                     }
+                    // Quietly closes an app that's in the background (Android lets apps do
+                    // this before Android 14). Never Yura herself.
+                    "closeApp" -> {
+                        val pkg = call.argument<String>("pkg") ?: ""
+                        if (pkg.isEmpty() || pkg == packageName) result.success(false) else {
+                            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                            am.killBackgroundProcesses(pkg)
+                            result.success(true)
+                        }
+                    }
+                    "recentApps" -> result.success(recentApps(call.argument<Int>("hours") ?: 3))
+                    "playingApps" -> result.success(playingApps())
+                    "globalAction" -> result.success(YuraTouchService.instance?.global(call.argument<String>("kind") ?: "") ?: false)
                     "musicPlaying" -> {
                         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                         result.success(am.isMusicActive)
@@ -319,6 +336,33 @@ class MainActivity : FlutterActivity() {
             if (e.eventType == foreground) last = e.packageName
         }
         return last
+    }
+
+    /** Apps he used lately, most recent first. */
+    private fun recentApps(hours: Int): List<String> {
+        if (!hasUsageAccess()) return emptyList()
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - hours * 3600L * 1000L, now)
+        val e = UsageEvents.Event()
+        val order = LinkedHashMap<String, Long>()
+        @Suppress("DEPRECATION")
+        val foreground = UsageEvents.Event.MOVE_TO_FOREGROUND
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == foreground) order[e.packageName] = e.timeStamp
+        }
+        return order.entries.sortedByDescending { it.value }.map { it.key }
+    }
+
+    /** Apps playing sound right now (needs message reading on; else empty). */
+    private fun playingApps(): List<String> = try {
+        val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        msm.getActiveSessions(ComponentName(this, YuraNotifyService::class.java))
+            .filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            .map { it.packageName }
+    } catch (e: Exception) {
+        emptyList()
     }
 
     private fun homeApp(): String? {

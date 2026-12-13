@@ -163,7 +163,7 @@ List<String> splitForSpeech(String text) {
 /// Did Hiro call her name? (For "Hey Yura" with the phone's own speech
 /// recognition, which often hears her name a little wrong.)
 bool saysName(String heard) => RegExp(
-        r"\b(yura|yuura|yoora|yourra|yora|eura|eurah|iura|yu ra)\b|\b(hey|hi|ok|okay|oi)\s+(ura|you ra|euro|laura|aura|nura|yuri|yeah ra)\b",
+        r"\b(yura|yuura|yoora|yourra|yora|eura|eurah|iura|yu ra)\b|\b(hey|hi|ok|okay|oi)\s+(ura|you ra)\b",
         caseSensitive: false)
     .hasMatch(heard);
 
@@ -413,4 +413,29 @@ String? reactionKind(String said) {
     return 'okay';
   }
   return x.split(' ').length >= 4 ? 'listen' : null;
+}
+
+/// Switching and closing apps by voice. Returns (kind, app name):
+/// switch (to a named app), last (the app before), close (a named app, or ''
+/// for the one in front), closeAll, recents, home, back (the phone's back button).
+({String kind, String name})? appCommand(String said) {
+  final t = said.trim().toLowerCase().replaceAll(RegExp(r'[.!?,]+'), '').replaceAll(RegExp(r'^(?:please |can you |could you |yura )+'), '').replaceAll(RegExp(r' please$'), '').trim();
+  const app = r"(?:the |my )?(.+?)(?: app| application)?";
+  bool okName(String n) =>
+      n.isNotEmpty && n.split(' ').length <= 3 && !n.endsWith(' mode') && !RegExp(r'^(it|this|that|camera|the camera|music|song|songs|the music|comments?|scrolling|talking|timer|alarm|light|torch|lights|door|window|bed|sleep|me|you|yourself|garden|cafe|café|coffee shop|kitchen|room|your room|park|outside|desk|your desk|bedroom|office|work|school|market|town|shop|the shop)$').hasMatch(n);
+  if (RegExp(r'^(close|clear|kill|shut|stop|end) (all|every|everything|all of)( the| my| of my| of the)?( (apps|applications|background apps|recent apps|running apps|apps in the background))?$|^clear (recents|recent apps|the recent apps|background)$').hasMatch(t)) {
+    return (kind: 'closeAll', name: '');
+  }
+  if (RegExp(r'^((show|open)( me)? (the |my )?)?(recent apps|recents|recent|running apps|app switcher|multitasking|all apps i opened)$').hasMatch(t)) return (kind: 'recents', name: '');
+  if (RegExp(r'^(go )?(to )?(the )?home( screen| page)?$|^go home$').hasMatch(t)) return (kind: 'home', name: '');
+  if (RegExp(r'^(press |hit )?(the )?back( button)?$|^go back$').hasMatch(t)) return (kind: 'back', name: '');
+  if (RegExp(r'^(switch|swap|go|take me|jump|flip|hop) back( to (the )?(last|previous|other|old) (app|one))?$|^((go )?back to|open|switch to|swap to) (the )?(last|previous|other) (app|one)$|^(last|previous) app$|^switch apps?$').hasMatch(t)) {
+    return (kind: 'last', name: '');
+  }
+  if (RegExp(r'^(close|exit|quit) (it|this|this app|the app)$').hasMatch(t)) return (kind: 'close', name: '');
+  final close = RegExp('^(?:close|exit|quit|kill|shut(?: down)?|turn off) $app\$').firstMatch(t);
+  if (close != null && okName(close.group(1)!)) return (kind: 'close', name: close.group(1)!);
+  final sw = RegExp('^(?:(?:switch|swap|change|go|jump|move|flip|hop)(?: over)? (?:to|into)|take me to|(?:go )?back to|bring up|open|launch|start) (?:up )?$app\$').firstMatch(t);
+  if (sw != null && okName(sw.group(1)!)) return (kind: 'switch', name: sw.group(1)!);
+  return null;
 }
