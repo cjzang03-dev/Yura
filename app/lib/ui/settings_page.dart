@@ -59,8 +59,8 @@ class _SettingsPageState extends State<SettingsPage> {
       'Yura, play the next song and turn the volume up a little.',
     ];
     final clips = <Uint8List>[];
-    var status = 'Somewhere quiet, phone in your hand like normal. Tap Record and read the line.';
-    var recording = false;
+    var status = 'Somewhere quiet, phone in your hand like normal. Tap Start, then just read each line: she moves on by herself.';
+    var recording = false, started = false, closed = false;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -68,26 +68,26 @@ class _SettingsPageState extends State<SettingsPage> {
       isDismissible: false,
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         final i = clips.length;
+        // Hands-free: after Start she listens line after line by herself.
         Future<void> record() async {
+          if (closed) return;
           set(() {
+            started = true;
             recording = true;
-            status = '🎤 Listening… read the line, then stop.';
+            status = '🎤 Listening… read the line.';
           });
           final wav = await s.recordForVoice();
+          if (closed) return;
           if (wav == null || wav.length < 44 + 16000 * 2) {
-            set(() {
-              recording = false;
-              status = "That was too short or too quiet. Tap Record and read the whole line.";
-            });
-            return;
+            set(() => status = "Too short or too quiet: read the whole line again.");
+            await Future.delayed(const Duration(milliseconds: 900));
+            return record();
           }
           clips.add(wav);
           if (clips.length < lines.length) {
-            set(() {
-              recording = false;
-              status = 'Got it ✓ Next line.';
-            });
-            return;
+            set(() => status = 'Got it ✓ Next line…');
+            await Future.delayed(const Duration(milliseconds: 700));
+            return record();
           }
           set(() => status = 'Learning your voice…');
           final err = await s.learnVoice(clips);
@@ -95,6 +95,7 @@ class _SettingsPageState extends State<SettingsPage> {
             clips.clear();
             set(() {
               recording = false;
+              started = false;
               status = err;
             });
             return;
@@ -115,12 +116,19 @@ class _SettingsPageState extends State<SettingsPage> {
               const SizedBox(height: 16),
               Row(children: [
                 FilledButton.icon(
-                  onPressed: recording ? null : record,
+                  onPressed: recording || started ? null : record,
                   icon: const Icon(Icons.mic_rounded),
-                  label: Text(recording ? 'Listening…' : 'Record'),
+                  label: Text(recording || started ? 'Listening…' : (clips.isEmpty ? 'Start' : 'Try again')),
                 ),
                 const SizedBox(width: 10),
-                TextButton(onPressed: recording ? null : () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+                TextButton(
+                  onPressed: () {
+                    closed = true;
+                    if (recording) s.ear.finish();
+                    Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Cancel'),
+                ),
               ]),
             ]),
           ),
@@ -545,7 +553,11 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 6),
             const SizedBox(height: 6),
-            _note(st.pinHash != null ? '🔐 PIN is on: asked when Yura opens and before Settings.' : '🔐 No PIN set.'),
+            _note(st.pinHash != null
+                ? (s.voiceId.learned
+                    ? '🔐 PIN is on. Your voice is the key: when Yura or Settings opens she listens, just talk. The PIN is the backup (and always needed to turn "Only answer my voice" off).'
+                    : '🔐 PIN is on: asked when Yura opens and before Settings. Teach her your voice and your voice will open them instead.')
+                : '🔐 No PIN set. Set one so nobody can change her settings.'),
             Row(
               children: [
                 Expanded(

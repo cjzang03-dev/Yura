@@ -250,7 +250,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (p != null) prints.add(p);
     }
     if (prints.length < 3) return voiceId.problem.isNotEmpty ? "My voice checker didn't start: ${voiceId.problem}" : "I couldn't hear enough. Let's try again somewhere quiet.";
-    await voiceId.save(averagePrint(prints));
+    // Only the lines that agree with each other (someone else or a loud
+    // noise in one line would spoil his voiceprint).
+    final all = averagePrint(prints);
+    final good = [for (final p in prints) if (voiceLikeness(p, all) >= 0.5) p];
+    if (good.length < 5) return "Some lines didn't sound alike (noise, or someone else talking?). Let's try again somewhere quiet, only you talking.";
+    await voiceId.save(averagePrint(good));
     settings.onlyMyVoice = true;
     await saveSettings();
     return null;
