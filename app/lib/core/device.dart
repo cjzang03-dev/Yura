@@ -158,6 +158,12 @@ class Device {
   }
   Future<void> openTouchSettings() => _call('openTouchSettings');
 
+  /// Presses the button with these words on the screen; what she pressed, or ''.
+  Future<String> tapLabel(String label) async => await _call<String>('tapLabel', {'label': label}) ?? '';
+
+  /// The buttons she can see on the screen now.
+  Future<List<String>> screenLabels() async => ((await _call<List>('screenLabels')) ?? const []).map((e) => '$e').toList();
+
   /// next, back, like, pause. Returns false if the touch helper is off.
   Future<bool> gesture(String kind) async => await _call<bool>('gesture', {'kind': kind}) ?? false;
 }

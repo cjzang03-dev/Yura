@@ -28,7 +28,7 @@ class Draft {
   bool get fresh => DateTime.now().difference(at) < const Duration(minutes: 5);
 
   /// What she says/shows before sending: the exact words that will go out.
-  String get confirm => how == 'call' ? 'Call $who?' : '${who.isEmpty ? 'Message' : 'To $who'}${app.isEmpty ? '' : ' on $app'}: “$text” Send it?';
+  String get confirm => how == 'tap' ? 'Press “$text”?' : how == 'call' ? 'Call $who?' : '${who.isEmpty ? 'Message' : 'To $who'}${app.isEmpty ? '' : ' on $app'}: “$text” Send it?';
 }
 
 /// Only the words for the other person. Takes away "tell Karma (that)",
@@ -100,6 +100,38 @@ String messagesForBrain(List<ChatMsg> all, DateTime now) {
   final last = recent.skip(recent.length > 15 ? recent.length - 15 : 0);
   String two(int n) => n.toString().padLeft(2, '0');
   return 'NEW MESSAGES on his phone (oldest first; he asked, so you may read them to him):\n${last.map((m) => '- ${two(m.time.hour)}:${two(m.time.minute)} ${m.app} · ${m.who}${m.group.isEmpty ? '' : ' (in ${m.group})'}: ${m.text}${m.canReply ? '' : ' [no reply button]'}').join('\n')}';
+}
+
+/// Buttons that send, pay, delete or post something: pressed only after his "yes".
+bool riskyButton(String label) => RegExp(
+      r'\b(send|post|share|publish|upload|pay|payment|buy|order|purchase|checkout|transfer|delete|remove|erase|unfollow|block|report|call|confirm|submit|log ?out|sign ?out|uninstall|reset|accept|allow)\b',
+      caseSensitive: false,
+    ).hasMatch(label);
+
+/// Who it's from, for her lines: "Karma on WhatsApp", "Karma in Family".
+String messageFrom(ChatMsg m) {
+  final who = m.group.isNotEmpty && m.group != m.who ? '${m.who} in ${m.group}' : m.who;
+  return m.app == 'Gmail' || m.app == 'Outlook' ? 'an email from $who' : '$who on ${m.app}';
+}
+
+/// A code (OTP, PIN…): never read aloud.
+bool secretCode(String t) => RegExp(r'\b(otp|code|passcode|password|pin|verification|verify)\b', caseSensitive: false).hasMatch(t) && RegExp(r'\b\d{4,8}\b').hasMatch(t);
+
+/// She reads new messages aloud (his phone may not be in his hand): [intro]
+/// (who, in her words), then their words (the last few; a long one cut
+/// short), then whether he wants to reply.
+({String line, bool long}) readAloudLine(List<ChatMsg> ms, String intro) {
+  final m = ms.last;
+  final texts = [for (final x in ms.skip(ms.length > 3 ? ms.length - 3 : 0)) x.text.trim()].where((t) => t.isNotEmpty).toList();
+  if (texts.any(secretCode)) return (line: '$intro a security code. I won\'t read codes out loud 🔒', long: false);
+  if (texts.isEmpty) return (line: '$intro a photo or voice note, I think.', long: false);
+  var words = texts.join(' … ');
+  final long = words.length > 220;
+  if (long) {
+    final cut = words.lastIndexOf(' ', 190);
+    words = '${words.substring(0, cut > 60 ? cut : 190)}…';
+  }
+  return (line: '$intro “$words”${long ? ' It\'s a long one: say "read it all".' : ''}${m.canReply ? ' Want to reply?' : ''}', long: long);
 }
 
 /// What she says when a message arrives: the name only (never the text,

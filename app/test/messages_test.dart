@@ -66,4 +66,20 @@ void main() {
     expect(d.confirm, 'Call Mom?');
     expect(yesSend.hasMatch('yes'), isTrue);
   });
+  test('she reads new messages aloud (never codes), and asks before risky buttons', () {
+    ChatMsg msg(String t, {bool reply = true}) => (id: 1, app: 'WhatsApp', who: 'Karma', group: '', text: t, time: DateTime(2026), canReply: reply);
+    expect(messageFrom(msg('hi')), 'Karma on WhatsApp');
+    final r = readAloudLine([msg('Are you coming?')], 'Hiro, Karma wrote:');
+    expect(r.line, 'Hiro, Karma wrote: “Are you coming?” Want to reply?');
+    expect(readAloudLine([msg('Your OTP is 482913')], 'Hiro, Bank says:').line, contains("won't read codes"));
+    final long = readAloudLine([msg('word ' * 80)], 'Hiro, Karma wrote:');
+    expect(long.long, isTrue);
+    expect(long.line, contains('read it all'));
+    expect(readAloudLine([msg('a'), msg('b'), msg('c'), msg('d')], 'X:').line, contains('b … c … d'));
+    expect(riskyButton('Send'), isTrue);
+    expect(riskyButton('Pay now'), isTrue);
+    expect(riskyButton('Reels'), isFalse);
+    expect(riskyButton('Search'), isFalse);
+    expect(Draft('tap', '', '', 'Send').confirm, 'Press “Send”?');
+  });
 }

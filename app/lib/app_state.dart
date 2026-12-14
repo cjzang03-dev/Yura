@@ -2045,24 +2045,39 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Draft? draft;
   String? _draftSay; // read out after her reply: the exact words that will go
   final _announced = <String, DateTime>{};
-  final _newCount = <String, int>{};
+  final _newMsgs = <String, List<ChatMsg>>{};
+  List<ChatMsg>? _lastRead; // the messages she just read (for "read it all")
 
-  /// A new message arrived: she says who (name only, never the text).
+  /// A new message arrived: she says who, and reads it (if he wants that).
   void _onMessage(ChatMsg m) {
     if (!settings.tellMessages || mode == 'dnd' || sleeping || bedtimeAt(DateTime.now())) return;
     final k = '${m.app}|${m.who}|${m.group}';
     final last = _announced[k];
-    if (last != null && DateTime.now().difference(last) < const Duration(minutes: 2)) return; // already told him
-    _newCount[k] = (_newCount[k] ?? 0) + 1;
-    if (_newCount[k]! > 1) return; // waiting already: a few in a row become one line
+    final reading = settings.readMessages;
+    // (Reading: each new one is read. Names only: once every 2 minutes per chat.)
+    if (!reading && last != null && DateTime.now().difference(last) < const Duration(minutes: 2)) return;
+    final waiting = _newMsgs.containsKey(k);
+    (_newMsgs[k] ??= []).add(m);
+    if (waiting) return; // a few in a row become one
     Timer(const Duration(seconds: 4), () async {
-      final n = _newCount.remove(k) ?? 1;
+      final ms = _newMsgs.remove(k) ?? [m];
+      final n = ms.length;
       _announced[k] = DateTime.now();
-      final line = announceLine(m, n);
+      var line = announceLine(m, n);
+      if (reading) {
+        final from = messageFrom(ms.last);
+        final r = readAloudLine(ms, _own('msg_in', 'Hiro, $from says:', x: from));
+        line = r.line;
+        _lastRead = ms;
+      }
       chat.add(ChatItem('note', '💬 ${line.replaceFirst('Hiro, ', '')}', soft: true));
       _saveChat();
       notifyListeners();
-      if (listening || busy || _saying) return; // never over him or over herself
+      // Never over him or over herself: she waits a little for a gap.
+      for (var i = 0; i < 20 && (listening || busy || _saying); i++) {
+        await Future.delayed(const Duration(seconds: 1));
+      }
+      if (listening || busy || _saying) return;
       if (inBackground) unawaited(mini.say('💬 ${m.who}'));
       await say(line, mood: 'neutral');
     });
@@ -2152,6 +2167,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<String> _sendDraft() async {
     final d = draft!;
     draft = null;
+    if (d.how == 'tap') {
+      final hit = await phone.tapLabel(d.text);
+      return hit.isEmpty ? "I can't find “${d.text}” on the screen anymore." : '👆 Pressed “$hit”';
+    }
     if (d.how == 'call') {
       if (overLock && !await unlockPhone()) return 'Unlock your phone first, then I can call ${d.who}.';
       final rang = await phone.call(d.text);
@@ -2178,6 +2197,17 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final inReels = inBackground && const ['video', 'social'].contains(_appKind);
     final net = netCommand(t);
     if (net != null) return network(net.what, net.on);
+    // "Tap Reels", "press search": straight to the button (another app on screen).
+    if (inBackground) {
+      final tap = RegExp(r'^(?:tap|press|click|hit)(?: on)?(?: the)? (.{1,40}?)(?: button| tab| icon)?$').firstMatch(t);
+      if (tap != null) return screenDo('tap ${tap.group(1)}');
+      if (RegExp(r'^scroll (?:down|up)$').hasMatch(t) && !inReels) return screenDo(t);
+    }
+    // "Read it all": the whole of the message she just read.
+    if (_lastRead != null && RegExp(r'^(?:read (?:it|them|the (?:whole )?(?:message|thing|rest))(?: all| again| fully)?|read it all|read all of it|the whole (?:message|thing)|read the rest)$').hasMatch(t)) {
+      final words = _lastRead!.map((x) => x.text.trim()).where((x) => x.isNotEmpty && !secretCode(x)).join(' … ');
+      return words.isEmpty ? 'There was nothing more to read.' : '“$words”';
+    }
     if (inReels || _autoScroll != null) {
       final every = RegExp(r'keep (?:on )?scrolling(?: every (\d+) ?(?:s|sec|secs|seconds)?)?').firstMatch(t);
       if (every != null) return reel('auto ${every.group(1) ?? ''}'.trim());
@@ -2290,6 +2320,47 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   void _stopAutoScroll() {
     _autoScroll?.cancel();
     _autoScroll = null;
+  }
+
+  /// Press / scroll / type on the screen he's looking at (touch helper).
+  @override
+  Future<String> screenDo(String what) async {
+    if (!isAndroid) return 'I can only do that on your phone.';
+    if (!await phone.touchReady()) {
+      unawaited(alarms.showNow('Yura 👆', 'Turn on "Yura touch helper" so I can press buttons for you.'));
+      await phone.openTouchSettings();
+      return 'To press buttons for you I need my touch helper: turn on "Yura touch helper" in the page I opened. Then ask me again! 💙';
+    }
+    final pkg = await phone.screenApp();
+    if (RegExp(r'bank|bnb|\bpay|wallet|upi|mbob|tbank|password|authenticator|keepass|vault|packageinstaller|permissioncontroller', caseSensitive: false).hasMatch(pkg)) {
+      return "I don't press buttons in bank, payment or password apps. Those are yours to tap 🔒";
+    }
+    final m = RegExp(r'^(tap|press|click|open|scroll|type|write)\s*(.*)$', caseSensitive: false).firstMatch(what.trim());
+    final verb = (m?.group(1) ?? 'tap').toLowerCase();
+    final rest = (m?.group(2) ?? what).trim();
+    if (verb == 'scroll') {
+      await phone.gesture(rest.toLowerCase().startsWith('up') ? 'back' : 'next');
+      return '';
+    }
+    if (verb == 'type' || verb == 'write') {
+      if (rest.isEmpty) return '';
+      return await phone.typeText(rest) ? '' : "I couldn't find a box to type in.";
+    }
+    if (rest.isEmpty) return '';
+    // Sending, paying, deleting, posting…: only after his "yes".
+    if (riskyButton(rest)) {
+      draft = Draft('tap', '', '', rest);
+      _draftSay = draft!.confirm;
+      return '👆 ${draft!.confirm} Say "yes", or "no".';
+    }
+    // The app may still be opening: she looks for a few seconds.
+    for (var i = 0; i < 10; i++) {
+      final hit = await phone.tapLabel(rest);
+      if (hit.isNotEmpty) return '';
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    final seen = (await phone.screenLabels()).take(12).join(', ');
+    return seen.isEmpty ? "I can't find “$rest” on the screen." : "I can't find “$rest”. I can see: $seen.";
   }
 
   /// Wi-Fi or mobile data on/off, herself (no Settings page for him).

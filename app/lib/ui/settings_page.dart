@@ -715,7 +715,12 @@ class _SettingsPageState extends State<SettingsPage> {
               _switch('Tell me who messaged', s.settings.tellMessages, (v) {
                 s.settings.tellMessages = v;
                 _save();
-              }, sub: 'She says the name only ("Hiro, Karma messaged you on WhatsApp"), never the message, so people around you don\'t hear it.'),
+              }, sub: 'When a message comes, she tells you who it\'s from ("Hiro, Karma messaged you on WhatsApp").'),
+              if (s.settings.tellMessages)
+                _switch('📖 Read my messages aloud', s.settings.readMessages, (v) {
+                  s.settings.readMessages = v;
+                  _save();
+                }, sub: 'She also reads what they wrote, so you know without picking up the phone, then you can answer by voice ("tell him I\'m coming"). Security codes are never read. Off: the name only, if people around you shouldn\'t hear.'),
               _switch('🔒 Lock-screen Yura', s.settings.lockYura, (v) {
                 s.settings.lockYura = v;
                 _save();

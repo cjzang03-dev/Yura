@@ -71,6 +71,86 @@ class YuraTouchService : AccessibilityService() {
         }, 900)
     }
 
+    private fun screenRoots(): List<AccessibilityNodeInfo> {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { roots.add(it) }
+        try {
+            windows?.forEach { w -> w.root?.let { r -> if (roots.none { it.windowId == r.windowId }) roots.add(r) } }
+        } catch (_: Exception) {}
+        // Not her own tiny self floating on top.
+        return roots.filter { it.packageName?.toString() != "com.hiro.yura" }
+    }
+
+    private fun words(n: AccessibilityNodeInfo): String =
+        (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString() ?: "").trim()
+
+    private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private fun walk(each: (AccessibilityNodeInfo) -> Unit) {
+        for (root in screenRoots()) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var seen = 0
+            while (queue.isNotEmpty() && seen < 4000) {
+                val n = queue.removeFirst()
+                seen++
+                each(n)
+                for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+            }
+        }
+    }
+
+    /**
+     * Presses the button whose words (or spoken label) match [label], on the
+     * screen he's looking at ("Reels", "Search", "Like"). Returns the words of
+     * what she pressed, or "" if nothing matched.
+     */
+    fun tapLabel(label: String): String {
+        val want = norm(label)
+        if (want.isEmpty()) return ""
+        var best: AccessibilityNodeInfo? = null
+        var bestScore = 0
+        walk { n ->
+            if (!n.isVisibleToUser) return@walk
+            val have = norm(words(n))
+            if (have.isEmpty()) return@walk
+            val score = when {
+                have == want -> 4
+                have.startsWith("$want ") || have.endsWith(" $want") -> 3
+                Regex("\\b${Regex.escape(want)}\\b").containsMatchIn(have) && have.length < want.length + 25 -> 2
+                else -> 0
+            }
+            if (score > bestScore) {
+                bestScore = score
+                best = n
+            }
+        }
+        val hit = best ?: return ""
+        var c: AccessibilityNodeInfo? = hit
+        while (c != null && !c.isClickable) c = c.parent
+        val done = if (c != null) c.performAction(AccessibilityNodeInfo.ACTION_CLICK) else false
+        if (!done) {
+            // Not a normal button: a real tap in its middle.
+            val r = android.graphics.Rect()
+            hit.getBoundsInScreen(r)
+            val p = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null)
+        }
+        return words(hit)
+    }
+
+    /** The buttons and words she can see (to tell him what's there). */
+    fun screenLabels(): List<String> {
+        val out = LinkedHashSet<String>()
+        walk { n ->
+            if (n.isVisibleToUser && (n.isClickable || n.parent?.isClickable == true)) {
+                val w = words(n)
+                if (w.isNotEmpty() && w.length <= 40) out.add(w)
+            }
+        }
+        return out.take(40)
+    }
+
     /** Closes the pulled-down quick settings (one step, so the app under them isn't sent "back"). */
     private fun closeShade() {
         if (android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)

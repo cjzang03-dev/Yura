@@ -197,6 +197,8 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(true)
                     }
+                    "tapLabel" -> result.success(YuraTouchService.instance?.tapLabel(call.argument<String>("label") ?: "") ?: "")
+                    "screenLabels" -> result.success(YuraTouchService.instance?.screenLabels() ?: listOf<String>())
                     "gesture" -> result.success(YuraTouchService.instance?.gesture(call.argument<String>("kind") ?: "") ?: false)
                     "playMusic" -> {
                         // Asks a music app to search and start playing (Spotify, YouTube Music… support this).

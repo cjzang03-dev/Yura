@@ -54,6 +54,8 @@ abstract class AbilityContext {
   Future<String> cameraDo(String what);
   /// Apps: back (to the last app), home, recents, `close NAME`, close this, close all.
   Future<String> appDo(String what);
+  /// Press a button / scroll / type on the screen he's looking at.
+  Future<String> screenDo(String what);
 }
 
 class Ability {
@@ -182,6 +184,13 @@ final List<Ability> abilities = [
     final w = v.trim().toLowerCase();
     if (w.isEmpty) return null;
     final msg = await ctx.appDo(w);
+    return msg.isEmpty ? null : Note(msg, soft: true);
+  }),
+  Ability('screen do', '[[screen do=tap <the button\'s words>|scroll down|scroll up|type <words>]]',
+      'press any button in the app on screen ("Reels", "Search", "Like", "Follow"…), scroll, or type into its box. After app open, put screen do on the next line to press something inside that app', (v, ctx) async {
+    final w = v.trim();
+    if (w.isEmpty) return null;
+    final msg = await ctx.screenDo(w);
     return msg.isEmpty ? null : Note(msg, soft: true);
   }),
   Ability('camera do', '[[camera do=<open|close|comments on|comments off>]]',

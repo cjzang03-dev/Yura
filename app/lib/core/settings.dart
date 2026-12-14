@@ -32,7 +32,8 @@ class Settings {
   bool handsFree = true; // keep listening after she answers
   bool onlyMyVoice = false; // she answers only Hiro's voice (once she has learned it)
   bool cameraComments = true; // in camera mode she comments by herself (until he says "comments off")
-  bool tellMessages = true; // say who messaged (name only)
+  bool tellMessages = true; // say who messaged
+  bool readMessages = true; // and read their words aloud (his phone may not be in his hand)
   bool lockYura = true; // "Hey Yura" with the phone locked: she shows over the lock screen
   bool realVoice = true; // Gemini's natural voice (free daily limit), phone voice as backup
   String realVoiceName = 'Leda';
@@ -77,7 +78,7 @@ class Settings {
 
   Map<String, dynamic> toJson() => {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
-        'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree, 'cameraComments': cameraComments, 'onlyMyVoice': onlyMyVoice, 'tellMessages': tellMessages, 'lockYura': lockYura,
+        'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree, 'cameraComments': cameraComments, 'onlyMyVoice': onlyMyVoice, 'tellMessages': tellMessages, 'readMessages': readMessages, 'lockYura': lockYura,
         'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel, 'groqVoice': groqVoice, 'groqSounds': groqSounds, 'birthday': birthday, 'festive': festive,
         'roast': roast, 'glow': glow, 'outfit': outfit,
         'theme': theme, 'wordsOnScreen': wordsOnScreen, 'phoneToo': phoneToo, 'nightWrap': nightWrap, 'musicApp': musicApp, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
@@ -102,6 +103,7 @@ class Settings {
     cameraComments = j['cameraComments'] ?? cameraComments;
     onlyMyVoice = j['onlyMyVoice'] ?? onlyMyVoice;
     tellMessages = j['tellMessages'] ?? tellMessages;
+    readMessages = j['readMessages'] ?? readMessages;
     lockYura = j['lockYura'] ?? lockYura;
     realVoice = j['realVoice'] ?? realVoice;
     realVoiceName = j['realVoiceName'] ?? realVoiceName;

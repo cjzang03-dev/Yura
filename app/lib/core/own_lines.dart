@@ -28,6 +28,7 @@ const ownMoments = <String, String>{
   'camera_close': 'You are closing camera mode now; you enjoyed looking around with him.',
   'comments_on': 'He asked you to comment on things you see through his camera by yourself from now on; you agree.',
   'comments_off': 'He asked you to stop commenting on what the camera sees; you will be quiet unless he asks.',
+  'msg_in': 'A new message just came for him from {x}. Tell him who it is from, as the START of a sentence: the message itself is read right after your words, so end with something like "says:" or "wrote:". Keep {x} exactly.',
   'sent': 'You just sent the message he dictated to {x}. Confirm it was sent to {x}.',
   'hide': 'He asked tiny Yura to hide; you are hiding now. Tell him to say "Yura, come back" when he wants you.',
   'come_back': 'He called tiny Yura back out after she was hiding; you are back.',
