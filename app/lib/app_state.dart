@@ -27,6 +27,7 @@ import 'core/wake.dart';
 import 'core/hear.dart';
 import 'core/voice_id.dart';
 import 'core/voice_match.dart';
+import 'core/her_day.dart';
 import 'core/news.dart';
 import 'core/device.dart';
 import 'core/extras.dart';
@@ -844,6 +845,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     unawaited(refreshWeather());
     unawaited(_learnFestivals());
     phone.onMessage(_onMessage); // who messaged him (once he allows it)
+    phone.onMoment(_onMoment); // charger, earphones, back after a while…
     Timer.periodic(const Duration(seconds: 15), (_) => _watchdog());
     // Look at his songs once now, so the first "play …" starts at once.
     if (isAndroid) {
@@ -1132,7 +1134,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         outfit: outfitText(sceneNow),
         lastTalked: _lastTalked(),
         recentLines: _recentYura(),
-        note:
+        note: (herDay.isEmpty ? '' : 'YOUR OWN DAY (your life in the phone; mention only if it fits): today you ${herDay.join('; then you ')}. ') +
             (inbox.isEmpty ? '' : '$inbox\n') +
             (draft != null && draft!.fresh ? 'A message is waiting for his yes: ${draft!.confirm} (if he changes it, write it again with message send). ' : '') +
             (seen != null
@@ -2047,6 +2049,61 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   final _announced = <String, DateTime>{};
   final _newMsgs = <String, List<ChatMsg>>{};
   List<ChatMsg>? _lastRead; // the messages she just read (for "read it all")
+
+  /* ---------- phone moments: she notices like a roommate ---------- */
+  final _momentAt = <String, DateTime>{};
+  DateTime? _screenOffAt;
+  final List<String> herDay = []; // what she did today while he was away (her brain knows)
+  String _herDayKey = '';
+
+  void _onMoment(String kind) {
+    final now = DateTime.now();
+    if (kind == 'screen_off') {
+      _screenOffAt = now;
+      return;
+    }
+    var key = kind;
+    String? x;
+    if (kind == 'unlock') {
+      final away = _screenOffAt == null ? Duration.zero : now.difference(_screenOffAt!);
+      _screenOffAt = null;
+      if (now.hour < 4 || (now.hour == 4 && now.minute < 30)) {
+        key = 'late_night';
+      } else {
+        x = whatIDid(away, now);
+        if (x == null) return;
+        key = 'back_home';
+        if (_herDayKey != dayKey()) {
+          _herDayKey = dayKey();
+          herDay.clear();
+        }
+        herDay.add(x);
+      }
+    }
+    const every = {'charging': 30, 'battery_low': 120, 'earphones': 30, 'late_night': 90, 'shaken': 1, 'shake': 1, 'back_home': 60};
+    if (kind == 'shake') key = 'shaken';
+    final last = _momentAt[key];
+    if (last != null && now.difference(last).inMinutes < (every[key] ?? 30)) return;
+    if (mode == 'dnd' || sleeping || listening || busy || _saying || cameraOn || locked) return;
+    if (key != 'late_night' && key != 'battery_low' && bedtimeAt(now)) return; // quiet at night
+    _momentAt[key] = now;
+    const plain = {
+      'charging': 'Yum, snack time 🔌 Thank you!',
+      'battery_low': "I'm getting so weak… charge me soon, Hiro? 🪫",
+      'earphones': 'Music time? 🎧',
+      'late_night': "Hiro… it's so late 😴 Go to sleep!",
+      'shaken': 'Whoa whoa! I\'m dizzy 😵‍💫',
+    };
+    final line = key == 'back_home' ? _own(key, "You're back! I $x 💜", x: x ?? '') : _own(key, plain[key] ?? '');
+    if (line.isEmpty) return;
+    unawaited(() async {
+      // Unlocking: a moment for the screen to settle first.
+      if (kind == 'unlock') await Future.delayed(const Duration(milliseconds: 1200));
+      if (listening || busy || _saying) return;
+      if (inBackground) unawaited(mini.say(line));
+      await say(line, mood: key == 'battery_low' || key == 'late_night' ? 'gentle' : key == 'shaken' ? 'laugh' : 'happy');
+    }());
+  }
 
   /// A new message arrived: she says who, and reads it (if he wants that).
   void _onMessage(ChatMsg m) {

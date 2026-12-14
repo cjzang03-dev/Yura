@@ -150,9 +150,23 @@ class Device {
 
   /// New messages as they arrive (while Yura is running).
   void onMessage(void Function(ChatMsg m) f) {
+    _onMsg = f;
+    _listen();
+  }
+
+  /// Phone moments: charging, battery_low, earphones, unlock, screen_off, shake.
+  void onMoment(void Function(String kind) f) {
+    _onMoment = f;
+    _listen();
+  }
+
+  void Function(ChatMsg m)? _onMsg;
+  void Function(String kind)? _onMoment;
+  void _listen() {
     if (!isAndroid) return;
     _ch.setMethodCallHandler((call) async {
-      if (call.method == 'message' && call.arguments is Map) f(chatMsgFrom(call.arguments as Map));
+      if (call.method == 'message' && call.arguments is Map) _onMsg?.call(chatMsgFrom(call.arguments as Map));
+      if (call.method == 'moment' && call.arguments is String) _onMoment?.call(call.arguments as String);
       return null;
     });
   }

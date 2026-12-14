@@ -114,6 +114,10 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     if (e is! Map) return;
     if (e['pose'] is String) {
       _told = e['pose'] as String;
+      if (_told != 'idle') {
+        _inAppSince = DateTime.now(); // talking with him wakes her
+        _dozing = false;
+      }
       _since = DateTime.now();
       _idle();
     }
@@ -175,6 +179,9 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     final was = _kind, wasPkg = _pkg;
     _kind = kind;
     _pkg = pkg;
+    _inAppSince = DateTime.now();
+    _dozing = false;
+    _nextPeek = DateTime.now().add(Duration(seconds: 60 + _rng.nextInt(60)));
     // Did Hiro move her in the app he just left? Then that's her spot there from now on.
     if (wasPkg.isNotEmpty && (was == 'video' || was == 'social' || was == 'other' || was == 'browser') && !_moving && !_bubbleOpen) {
       await _syncPosition();
@@ -333,6 +340,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   bool _pushing = false;
 
   Future<void> _reel(String kind) async {
+    _inAppSince = DateTime.now();
+    _dozing = false;
     if (_pushing) return;
     _pushing = true;
     if (_bubbleOpen) await _closeBubble();
@@ -474,8 +483,43 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       'sleep' => 'sleep',
       _ => _onFloor ? (quiet > 25 ? 'sit' : 'stand') : 'sit',
     };
+    if (_told == 'idle' && _appLife()) return;
     if (p != _pose && !(_pose == 'wave' && quiet < 3 && _told == 'idle')) setState(() => _pose = p);
     if (_told == 'idle') _adventure();
+  }
+
+  /* ---------- in his apps: she lives there quietly ---------- */
+  DateTime _inAppSince = DateTime.now();
+  DateTime _nextPeek = DateTime.now().add(const Duration(seconds: 90));
+  bool _dozing = false;
+
+  /// While he stays in one app she sits with him: now and then a little look
+  /// around (a small hop and wave), and after a while in the same app she
+  /// dozes off on her spot until he moves on. True when she set her pose.
+  bool _appLife() {
+    if (!const ['other', 'video', 'social', 'browser'].contains(_kind) || _moving || _bubbleOpen || _dancing) {
+      _dozing = false;
+      return false;
+    }
+    final now = DateTime.now();
+    if (now.difference(_inAppSince) > const Duration(minutes: 4)) {
+      if (!_dozing) {
+        _dozing = true;
+        if (_rng.nextInt(3) == 0) _say(const ['*yawn*… 💤', 'I\'ll just rest my eyes… 😴', 'zzz…'][_rng.nextInt(3)], ms: 2200);
+      }
+      if (_pose != 'sleep') setState(() => _pose = 'sleep');
+      return true;
+    }
+    if (now.isAfter(_nextPeek)) {
+      _nextPeek = now.add(Duration(seconds: 70 + _rng.nextInt(70)));
+      unawaited(() async {
+        setState(() => _pose = 'wave');
+        await _glide(_x, _y - 18, ms: 160, curve: Curves.easeOut);
+        await _glide(_x, _y + 18, ms: 180, curve: Curves.easeIn);
+      }());
+      return true;
+    }
+    return false;
   }
 
   /* ---------- long press: hide ---------- */

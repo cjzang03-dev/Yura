@@ -52,6 +52,8 @@ class MainActivity : FlutterActivity() {
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yura/device")
         // New chat messages go to Yura while she's running (she tells Hiro who wrote).
         YuraNotifyService.onNew = { m -> runOnUiThread { try { channel.invokeMethod("message", m) } catch (e: Exception) {} } }
+        // Phone moments she notices (charger, earphones, unlock, shake…).
+        PhoneMoments.start(this) { kind -> runOnUiThread { try { channel.invokeMethod("moment", kind) } catch (e: Exception) {} } }
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
