@@ -13,6 +13,7 @@ import 'song_player.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'util.dart';
 import 'world.dart';
+import 'youtube.dart';
 
 /// A note shown in the chat after an action, with an optional button.
 class Note {
@@ -514,9 +515,12 @@ final List<Ability> abilities = [
       if (!allowed) return Note('🎵 Let me see the songs on your phone first: tap Allow when Android asks (Settings → Apps → Yura → Permissions → Music and audio).');
       final local = await playFromPhone(ctx.phone, q);
       if (local != null) return Note('🎵 Playing: $local', soft: true);
-      final yt = 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}';
       if (anySong(q)) return Note("🎵 There are no songs saved on your phone yet.");
+      // A song he named that isn't saved: she finds it on YouTube and plays it.
+      final video = await youtubeFirst(q);
+      if (video != null && await ctx.launcher.openUrl(video)) return Note('🎵 Playing “$q” on YouTube', soft: true);
       final near = closestSong(await ctx.phone.findSongs(''), q);
+      final yt = 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}';
       return Note('🎵 "$q" isn\'t in your songs.${near == null ? '' : ' Did you mean "${near.title}"? Say "play ${near.title}".'}', url: yt, buttonLabel: '▶ YouTube: $q', soft: true);
     }
     if (app != 'youtube') {
@@ -524,7 +528,9 @@ final List<Ability> abilities = [
       final played = await ctx.phone.playMusic(q, pkg: pkg);
       if (played.isNotEmpty) return Note('🎵 Playing: $q', soft: true);
     }
-    // No music app (or he prefers YouTube): search it on YouTube.
+    // No music app (or he prefers YouTube): the song itself, playing.
+    final video = await youtubeFirst(q);
+    if (video != null && await ctx.launcher.openUrl(video)) return Note('🎵 Playing “$q” on YouTube', soft: true);
     return Note('', url: 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}', buttonLabel: '▶ YouTube: $q');
   }, raw: true),
   Ability('music control', '[[music control=pause|play|next|previous]]', 'pause, resume, skip or go back a song (any app)', (v, ctx) async {
