@@ -74,10 +74,11 @@ class VoiceId {
   }
 
   /// A clip's voiceprint (16 kHz, 16-bit), or null if it couldn't.
-  Future<List<double>?> printOf(Uint8List pcm, {bool wav = false}) async {
+  Future<List<double>?> printOf(Uint8List pcm, {bool wav = false}) => _printOf(pcmToSamples(pcm, wav: wav));
+
+  Future<List<double>?> _printOf(Float32List samples) async {
     if (!await ready()) return null;
     final x = _x!;
-    final samples = pcmToSamples(pcm, wav: wav);
     if (samples.length < 8000) return null; // under half a second
     final s = x.createStream();
     try {
@@ -97,6 +98,7 @@ class VoiceId {
   /// When she last heard surely him: his voice is his key for a little while
   /// (no PIN needed for everyday things then).
   DateTime lastHim = DateTime(2000);
+  ({Float32List samples, DateTime at})? _unsure; // the last clip she wasn't sure about
   bool get heardHimLately => learned && DateTime.now().difference(lastHim) < const Duration(minutes: 3);
 
   /// Is this Hiro? true / false, or null when she can't tell (too short, or
@@ -109,15 +111,31 @@ class VoiceId {
   /// Him, not sure, or someone else; null when she can't tell at all.
   Future<VoiceVerdict?> check(Uint8List pcm, {bool wav = false, required double clearDb}) async {
     if (!learned) return null;
-    final p = await printOf(pcm, wav: wav);
+    final samples = pcmToSamples(pcm, wav: wav);
+    final p = await _printOf(samples);
     if (p == null) return null;
-    final score = voiceLikeness(p, saved);
-    final verdict = voiceVerdict(score, clearDb: clearDb);
+    var score = voiceLikeness(p, saved);
+    var verdict = voiceVerdict(score, clearDb: clearDb);
+    // Not sure, and she wasn't sure a moment ago either (he said it again):
+    // both together are more of his voice, so she can tell better.
+    final before = _unsure;
+    _unsure = null;
+    if (verdict != VoiceVerdict.him && before != null && DateTime.now().difference(before.at) < const Duration(seconds: 25)) {
+      final both = await _printOf(Float32List.fromList([...before.samples, ...samples]));
+      if (both != null) {
+        final s2 = voiceLikeness(both, saved);
+        if (s2 > score) {
+          score = s2;
+          verdict = voiceVerdict(s2, clearDb: clearDb);
+        }
+      }
+    }
+    if (verdict == VoiceVerdict.unsure) _unsure = (samples: samples, at: DateTime.now());
     recent.add((score: score, verdict: verdict));
     if (verdict == VoiceVerdict.him) lastHim = DateTime.now();
     if (recent.length > 6) recent.removeAt(0);
     // Surely him: learn a little from it (saved now and then).
-    if (goodToLearn(score)) {
+    if (goodToLearn(score) && clearDb >= 12) {
       saved = nudgePrint(saved, p);
       if (++_learnedSince >= 5) {
         _learnedSince = 0;

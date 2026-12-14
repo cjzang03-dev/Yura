@@ -60,7 +60,7 @@ bool soundsLikeHim(double likeness, {required double clearDb}) => voiceVerdict(l
 
 /// Sure enough to learn from: his voiceprint slowly follows how he sounds
 /// through his own phone, in his own places.
-bool goodToLearn(double likeness) => likeness >= 0.55;
+bool goodToLearn(double likeness) => likeness >= 0.5;
 
 /// His voiceprint moved a little toward a clip that was surely him.
 List<double> nudgePrint(List<double> print, List<double> clip, {double weight = 0.05}) =>

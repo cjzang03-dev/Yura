@@ -200,4 +200,12 @@ void main() {
     expect(stopCall('Stop the music'), isFalse); // no name: her own words don't count
     expect(stopCall('Yura, you look great'), isFalse);
   });
+  test('small things she does even when unsure it was his voice', () {
+    for (final ok in ['Yura next', 'scroll', 'go back', 'Yura, like it', 'pause', 'volume up', 'keep scrolling', 'stop']) {
+      expect(harmlessCommand(ok), isTrue, reason: ok);
+    }
+    for (final no in ['call mom', 'send a message to Dorji', 'open settings', 'turn off only my voice', 'next to the door delete my notes']) {
+      expect(harmlessCommand(no), isFalse, reason: no);
+    }
+  });
 }

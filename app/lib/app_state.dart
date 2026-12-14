@@ -315,7 +315,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           final v = DateTime.now().difference(_burstAt) < const Duration(seconds: 15) ? _burstVerdict : null;
           _burstVerdict = null;
           if (v == VoiceVerdict.stranger) return unawaited(_turnAway());
-          if (v != VoiceVerdict.him) {
+          // A loud reel or song playing makes his voice harder to tell: small
+          // things anyone could undo (scroll, pause, skip) she still does.
+          if (v != VoiceVerdict.him && !(v == VoiceVerdict.unsure && harmlessCommand(t))) {
             // Not sure (or no recording to check): he says it again, and she checks that.
             await _overLockIfLocked();
             return _notSure();
@@ -1558,6 +1560,17 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         if (v == VoiceVerdict.stranger) {
           notifyListeners();
           await _turnAway();
+          return;
+        }
+        // Not sure, but only a small thing (next reel, pause, volume): done.
+        String? small;
+        if (v == VoiceVerdict.unsure && settings.groqKey.isNotEmpty) {
+          final said = await ((ear.spokeSincePause ? null : early) ?? groqHear(settings, audio, hints: _hearHints));
+          if (said != null && harmlessCommand(said)) small = said;
+        }
+        if (small != null) {
+          _heard(small);
+          await send(small, fromVoice: true);
           return;
         }
         if (v != VoiceVerdict.him) {

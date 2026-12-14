@@ -26,7 +26,7 @@ void main() {
 
   test('she learns from clips that were surely him', () {
     expect(goodToLearn(0.6), isTrue);
-    expect(goodToLearn(0.5), isFalse);
+    expect(goodToLearn(0.45), isFalse);
     final p = nudgePrint([1.0, 0.0], [0.0, 1.0]);
     expect(p[0], greaterThan(0.9)); // only a small step
     expect(voiceLikeness(p, [1.0, 0.0]), lessThan(1.0));

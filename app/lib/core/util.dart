@@ -191,6 +191,15 @@ String afterName(String heard) {
 /// A spoken message, cleaned for the quick commands: lower case, her name and
 /// "hey" taken off the front, and the dots and commas speech-to-text adds
 /// ("Hey, Yura. Next song." → "next song").
+/// Small things anyone could undo at once (scroll a reel, pause, skip a song,
+/// volume): when she isn't quite sure it was his voice (a loud reel playing),
+/// she still does these. Never for someone who clearly isn't him.
+bool harmlessCommand(String said) => RegExp(
+      r'^(?:scroll(?: down| up)?|next(?: one| reel| video| song)?|skip(?: it| this| song)?|swipe(?: up| down)?|go back|back|previous(?: one| song)?|'
+      r'like(?: it| this)?|double tap|pause(?: it)?|play(?: it)?|resume|stop(?: scrolling)?|enough|that.?s enough|keep (?:on )?scrolling|'
+      r'(?:turn (?:it|the volume) )?(?:volume )?(?:up|down|louder|quieter|softer)|mute|unmute)$',
+    ).hasMatch(quickText(said));
+
 String quickText(String text) {
   var t = text.toLowerCase().trim().replaceAll(RegExp(r'[“”"]'), '');
   t = t.replaceFirst(RegExp(r"^(?:(?:hey|hi|ok|okay|oi)[\s,.!]+)?(?:yura|eura|ura)\b[\s,.!?]*"), '');
