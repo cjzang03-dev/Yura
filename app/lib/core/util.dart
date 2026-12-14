@@ -191,6 +191,20 @@ String afterName(String heard) {
 /// A spoken message, cleaned for the quick commands: lower case, her name and
 /// "hey" taken off the front, and the dots and commas speech-to-text adds
 /// ("Hey, Yura. Next song." → "next song").
+/// "Turn off data and turn on wifi" style: Wi-Fi / mobile data on or off (the
+/// first one asked; the brain handles two at once).
+({String what, bool on})? netCommand(String t) {
+  final x = t.toLowerCase().replaceAll('wi-fi', 'wifi').replaceAll('wi fi', 'wifi').replaceAll(RegExp(r"\bthe |\bmy |\bmobile |\bcellular |\binternet "), '');
+  final m = RegExp(r'^(?:(?:turn|switch|put) )?(on|off|enable|disable|open|close|start|stop) (wifi|data)$').firstMatch(x) ??
+      RegExp(r'^(?:turn|switch|put) (wifi|data) (on|off)$').firstMatch(x) ??
+      RegExp(r'^(wifi|data) (on|off)$').firstMatch(x);
+  if (m == null) return null;
+  final a = m.group(1)!, b = m.group(2)!;
+  final what = a == 'wifi' || a == 'data' ? a : b;
+  final how = what == a ? b : a;
+  return (what: what, on: const ['on', 'enable', 'open', 'start'].contains(how));
+}
+
 /// Small things anyone could undo at once (scroll a reel, pause, skip a song,
 /// volume): when she isn't quite sure it was his voice (a loud reel playing),
 /// she still does these. Never for someone who clearly isn't him.

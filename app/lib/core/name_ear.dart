@@ -172,6 +172,10 @@ class NameEar {
     }
   }
 
+  /// Without her name she answers only a voice close to the phone (clearly
+  /// louder than the room), not the TV or people talking across the room.
+  bool _close() => _bursts.loudest - _bursts.floor >= 14;
+
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _sub;
   // She decides he's done after a short pause, but long enough that
@@ -286,7 +290,7 @@ class NameEar {
       final said = await check(pcmToWav(pcm, rate: BurstDetector.rate));
       if (said != null && hasName(said) && !busy()) {
         found(said);
-      } else if (said != null && !busy() && (openTalk?.call() ?? false) && talkedToHer(said) && (isHim == null || await isHim!(pcm))) {
+      } else if (said != null && !busy() && (openTalk?.call() ?? false) && talkedToHer(said) && _close() && (isHim == null || await isHim!(pcm))) {
         found(said); // still talking with her: no name needed
       } else if (said != null) {
         _misses.add(DateTime.now());

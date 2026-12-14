@@ -97,6 +97,10 @@ class Device {
   /// he asks; it never reads the screen.
   Future<bool> touchReady() async => await _call<bool>('touchReady') ?? false;
 
+  /// Wi-Fi / mobile data on or off: done, already, failed, notfound, maybe,
+  /// or touch (the touch helper is off, so she can't flip it).
+  Future<String> network(String what, bool on) async => await _call<String>('network', {'what': what, 'on': on}) ?? 'failed';
+
   // ---- calls (only after his "yes") ----
   /// Rings [number] (asks for the phone permission the first time). False:
   /// only the dialer opened, and he taps the green button.

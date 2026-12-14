@@ -208,4 +208,13 @@ void main() {
       expect(harmlessCommand(no), isFalse, reason: no);
     }
   });
+  test('Wi-Fi and data by voice', () {
+    expect(netCommand('turn on wifi'), (what: 'wifi', on: true));
+    expect(netCommand('turn off mobile data'), (what: 'data', on: false));
+    expect(netCommand('wi-fi off'), (what: 'wifi', on: false));
+    expect(netCommand('switch the data on'), (what: 'data', on: true));
+    expect(netCommand('disable wifi'), (what: 'wifi', on: false));
+    expect(netCommand('turn off data and turn on wifi'), isNull); // two at once: the brain
+    expect(netCommand('what is wifi'), isNull);
+  });
 }

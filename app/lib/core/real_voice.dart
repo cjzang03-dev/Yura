@@ -30,6 +30,7 @@ const _moodStyle = {
   'serious': 'calm and serious',
   'thinking': 'thoughtful',
   'sleepy': 'sleepy and soft',
+  'sing': 'singing',
 };
 
 /// Builds the request (kept separate so it can be tested).
@@ -39,7 +40,11 @@ Map<String, dynamic> speechBody(String text, String voiceName, String mood, {boo
       if (withStyle)
         'systemInstruction': {
           'parts': [
-            {'text': 'You are a voice actor for Yura, a young American woman. Read the user text aloud exactly as written, word for word, and nothing else. Tone: ${_moodStyle[mood] ?? _moodStyle['neutral']}.'}
+            {
+              'text': mood == 'sing'
+                  ? 'You are the singing voice of Yura, a young American woman. SING the user text as a song: a sweet, clear melody with rhythm, like a gentle anime song, holding the long notes. Sing every word exactly as written, nothing else.'
+                  : 'You are a voice actor for Yura, a young American woman. Read the user text aloud exactly as written, word for word, and nothing else. Tone: ${_moodStyle[mood] ?? _moodStyle['neutral']}.'
+            }
           ]
         },
       'contents': [

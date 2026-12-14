@@ -35,6 +35,9 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
     <!-- "Call Mom" → "yes": she rings (never without his yes) -->
     <uses-permission android:name="android.permission.CALL_PHONE"/>
+    <!-- Wi-Fi on/off when Hiro asks (Android 9 and older let apps do this). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
 
     <application
         android:requestLegacyExternalStorage="true"

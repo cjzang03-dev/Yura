@@ -366,6 +366,13 @@ String realSpeech(Map j, {bool strict = false}) {
     'yura hiro', 'hiro', 'subtitles by the amara org community', 'please subscribe', 'music', 'applause', 'laughter',
   };
   if (plain.isEmpty || noise.contains(plain) || plain.startsWith('hiro talking to yura')) return '';
+  // Only the spelling-help words (from the hints she gives the ears): on a
+  // stray sound the ears "hear" those, e.g. "Kuzuzangpo la" out of nowhere.
+  const echo = {
+    'kuzuzangpo', 'kuzu', 'zangpo', 'zampo', 'la', 'kadrinchey', 'kadrinche', 'thimphu', 'paro', 'boss', 'hiro', 'words',
+    'dzongkha', 'some', 'english', 'with', 'a', 'bhutanese', 'accent', 'his', 'assistant',
+  };
+  if (plain.split(' ').every(echo.contains)) return '';
   return text;
 }
 

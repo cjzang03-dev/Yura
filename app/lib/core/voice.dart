@@ -10,7 +10,7 @@ import 'util.dart';
 // Mood changes the speed and pitch chosen in Settings.
 const _moods = {
   'neutral': (1.0, 1.0), 'happy': (1.05, 1.08), 'laugh': (1.08, 1.12), 'tease': (1.02, 1.06),
-  'gentle': (0.9, 0.96), 'serious': (0.95, 0.9), 'thinking': (0.95, 1.0), 'sleepy': (0.85, 0.94),
+  'gentle': (0.9, 0.96), 'serious': (0.95, 0.9), 'thinking': (0.95, 1.0), 'sleepy': (0.85, 0.94), 'sing': (0.9, 1.12),
 };
 
 class Voice {

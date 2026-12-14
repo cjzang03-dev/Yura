@@ -56,6 +56,20 @@ class FakeCtx implements AbilityContext {
     reels.add(cmd);
     return 'ok';
   }
+
+  final songs = <String>[];
+  @override
+  Future<String> makeSong(String request) async {
+    songs.add(request);
+    return '';
+  }
+
+  final nets = <String>[];
+  @override
+  Future<String> network(String what, bool on) async {
+    nets.add('$what=$on');
+    return '';
+  }
   String activity = '';
   @override
   void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)}) => activity = '$kind $step';

@@ -126,6 +126,29 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "touchReady" -> result.success(YuraTouchService.instance != null)
+                    // Wi-Fi / mobile data on or off, when Hiro asks.
+                    "network" -> {
+                        val what = call.argument<String>("what") ?: "wifi"
+                        val on = call.argument<Boolean>("on") ?: true
+                        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+                        val isOn: () -> Boolean? = {
+                            if (what == "wifi") wifi.isWifiEnabled
+                            else try {
+                                when (Settings.Global.getInt(contentResolver, "mobile_data", -1)) { 1 -> true; 0 -> false; else -> null }
+                            } catch (_: Exception) { null }
+                        }
+                        if (isOn() == on) {
+                            result.success("already")
+                        } else if (what == "wifi" && android.os.Build.VERSION.SDK_INT < 29 && try {
+                                @Suppress("DEPRECATION") wifi.setWifiEnabled(on)
+                            } catch (_: Exception) { false }) {
+                            result.success("done") // older Android: switched directly
+                        } else {
+                            val t = YuraTouchService.instance
+                            if (t == null) result.success("touch")
+                            else t.flipTile(what, on, isOn) { r -> runOnUiThread { result.success(r) } }
+                        }
+                    }
                     // Lock-screen Yura (only when Hiro turned it on in Settings).
                     "isLocked" -> result.success((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)
                     "showOverLock" -> {

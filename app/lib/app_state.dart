@@ -47,7 +47,7 @@ import 'core/messages.dart';
 import 'core/places.dart';
 import 'core/own_lines.dart';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show rootBundle, Clipboard, ClipboardData;
 
 const modes = ['normal', 'teacher', 'business', 'translator', 'roast', 'dnd'];
 
@@ -78,6 +78,7 @@ const moodColors = {
   'serious': Color(0xFF7B4DFF), // deep violet
   'thinking': Color(0xFF7FE3F0), // pale cyan
   'sleepy': Color(0xFF9483C8), // dim purple (still easy to see)
+  'sing': Color(0xFFFF9BD5), // soft pink: she's singing
 };
 
 class ChatItem {
@@ -1401,8 +1402,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         final model = settings.ttsModel;
         // Groq's natural voice first (it answers in about a second), Google's
         // when it rests (slower, a few seconds), the phone voice last.
-        Future<Uint8List?> make(int i) async =>
-            await groqVoice.make(settings, pronounce(feed.parts[i]), mood) ?? await realVoice.make(settings, pronounce(feed.parts[i]), mood);
+        // Singing: Google's voice first (it can carry a tune).
+        Future<Uint8List?> make(int i) async => mood == 'sing'
+            ? await realVoice.make(settings, pronounce(feed.parts[i]), mood) ?? await groqVoice.make(settings, pronounce(feed.parts[i]), mood)
+            : await groqVoice.make(settings, pronounce(feed.parts[i]), mood) ?? await realVoice.make(settings, pronounce(feed.parts[i]), mood);
         var i = 0;
         Future<Uint8List?>? next = make(0);
         while (true) {
@@ -2173,6 +2176,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<String?> _quick(String text) async {
     final t = quickText(text);
     final inReels = inBackground && const ['video', 'social'].contains(_appKind);
+    final net = netCommand(t);
+    if (net != null) return network(net.what, net.on);
     if (inReels || _autoScroll != null) {
       final every = RegExp(r'keep (?:on )?scrolling(?: every (\d+) ?(?:s|sec|secs|seconds)?)?').firstMatch(t);
       if (every != null) return reel('auto ${every.group(1) ?? ''}'.trim());
@@ -2285,6 +2290,54 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   void _stopAutoScroll() {
     _autoScroll?.cancel();
     _autoScroll = null;
+  }
+
+  /// Wi-Fi or mobile data on/off, herself (no Settings page for him).
+  @override
+  Future<String> network(String what, bool on) async {
+    if (!isAndroid) return 'I can only do that on your phone.';
+    final name = what == 'wifi' ? 'Wi-Fi' : 'Mobile data';
+    final r = await phone.network(what, on);
+    switch (r) {
+      case 'done':
+      case 'maybe':
+        return _own(on ? 'net_on' : 'net_off', '$name ${on ? 'on' : 'off'} ✓', x: name);
+      case 'already':
+        return '$name is already ${on ? 'on' : 'off'} 👍';
+      case 'touch':
+        unawaited(alarms.showNow('Yura 📶', 'Turn on "Yura touch helper" so I can switch Wi-Fi and data for you.'));
+        await phone.openTouchSettings();
+        return 'To switch $name myself I need my touch helper: turn on "Yura touch helper" in the page I opened. Then ask me again! 💙';
+      default:
+        await launcher.intent(what == 'wifi' ? 'android.settings.WIFI_SETTINGS' : 'android.settings.DATA_ROAMING_SETTINGS');
+        return "I couldn't find the $name switch on this phone, so I opened its page: tap the switch there.";
+    }
+  }
+
+  /// A real song: the request goes to the free Gemini app (it makes a 30 s
+  /// song with music and singing). Copied too, in case it opens empty.
+  @override
+  Future<String> makeSong(String request) async {
+    final text = 'Create a song. ${request.trim()}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!isAndroid) return 'I copied the song request: paste it into Gemini 🎵';
+    try {
+      await AndroidIntent(
+        action: 'android.intent.action.SEND',
+        type: 'text/plain',
+        package: 'com.google.android.apps.bard',
+        arguments: {'android.intent.extra.TEXT': text},
+        flags: [Flag.FLAG_ACTIVITY_NEW_TASK],
+      ).launch();
+      return '🎵 Opened Gemini with your song request: just press Send. (It\'s copied too, if the box is empty: long-press → Paste.)';
+    } catch (_) {
+      try {
+        await AndroidIntent(action: 'android.intent.action.VIEW', data: 'https://gemini.google.com/app', flags: [Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
+        return '🎵 The Gemini app isn\'t on this phone, so I opened Gemini in the browser. Your song request is copied: long-press the box → Paste → Send.';
+      } catch (_) {
+        return '🎵 Your song request is copied. Open Gemini, paste it and press Send.';
+      }
+    }
   }
 
   @override

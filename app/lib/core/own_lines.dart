@@ -31,6 +31,8 @@ const ownMoments = <String, String>{
   'sent': 'You just sent the message he dictated to {x}. Confirm it was sent to {x}.',
   'hide': 'He asked tiny Yura to hide; you are hiding now. Tell him to say "Yura, come back" when he wants you.',
   'come_back': 'He called tiny Yura back out after she was hiding; you are back.',
+  'net_on': 'He asked you to turn {x} on, and you just switched it on for him. Mention {x}.',
+  'net_off': 'He asked you to turn {x} off, and you just switched it off for him. Mention {x}.',
   'dark_mode': 'He asked about dark or light mode. The app is always in dark mode with your purple glow; that is how it stays.',
   'open_app': 'He asked you to open or switch to the app {x}, and you just did. Mention {x}.',
   'switch_back': 'He asked to go back to the app he was using before, {x}, and you switched him back. Mention {x}.',

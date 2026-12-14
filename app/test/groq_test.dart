@@ -263,4 +263,10 @@ void main() {
     expect(realSpeech({'text': 'Yura, Hiro.'}, strict: true), ''); // the spelling hint echoed back
     expect(realSpeech({'text': 'Thank you Yura, that helps'}), 'Thank you Yura, that helps');
   });
+  test('the spelling hints are not taken for speech (no "Kuzuzangpo la" from nowhere)', () {
+    expect(realSpeech({'text': 'Kuzuzangpo la.'}), '');
+    expect(realSpeech({'text': 'Thimphu, Paro.'}), '');
+    expect(realSpeech({'text': 'Kuzuzangpo la, Yura!'}), 'Kuzuzangpo la, Yura!'); // really greeting her
+    expect(realSpeech({'text': 'Kuzuzangpo la, how are you?'}), isNotEmpty);
+  });
 }

@@ -38,6 +38,10 @@ abstract class AbilityContext {
   ({double? lat, double? lon}) get position;
   /// Tiny Yura swipes the reel: next, back, like, pause, auto <seconds>, stop.
   Future<String> reel(String cmd);
+  /// A real song (music + singing): the request goes to the free Gemini app.
+  Future<String> makeSong(String request);
+  /// Wi-Fi or mobile data on/off ([what]: wifi | data).
+  Future<String> network(String what, bool on);
   /// What big Yura is busy with (cooking, news…), for her picture.
   void setActivity(String kind, {int step = 0, Duration length = const Duration(minutes: 20)});
   /// A message for someone, written and waiting for Hiro's "yes" (never sent before that).
@@ -335,6 +339,11 @@ final List<Ability> abilities = [
     final r = await ctx.reel(v);
     return r.isEmpty ? null : Note(r);
   }),
+  // ---- songs: the free Gemini app makes them (music + singing, 30 s) ----
+  Ability('song make', '[[song make=<the full song request>]]', 'a real song with music and singing, made in the free Gemini app', (v, ctx) async {
+    final r = await ctx.makeSong(v);
+    return r.isEmpty ? null : Note(r);
+  }),
   // ---- cooking helper (her picture follows the cooking) ----
   Ability('cook step', '[[cook step=<step number>/<total steps> | <dish>]]', 'while guiding Hiro through a recipe, on every step', (v, ctx) {
     final m = RegExp(r'(\d+)').firstMatch(v);
@@ -554,8 +563,14 @@ final List<Ability> abilities = [
     });
     return Note(ok ? '⏱️ Timer: ${p[0]} min' : "⏱️ I couldn't reach the Clock app.");
   }, raw: true),
+  Ability('phone net', '[[phone net=wifi on|wifi off|data on|data off]]', 'turn Wi-Fi or mobile data on or off yourself', (v, ctx) async {
+    final m = RegExp(r'^(wifi|wi-fi|data|mobile data)\s+(on|off)$').firstMatch(v.trim().toLowerCase());
+    if (m == null) return null;
+    final r = await ctx.network(m.group(1)!.contains('w') ? 'wifi' : 'data', m.group(2) == 'on');
+    return Note(r);
+  }),
   Ability('phone settings', '[[phone settings=wifi|internet|bluetooth|display|brightness|sound|battery|location|dnd|data|hotspot|storage]]',
-      "open that settings page (you can't flip these yourself; Hiro taps the switch)", (v, ctx) async {
+      "open that settings page (Wi-Fi and mobile data on/off: use phone net instead)", (v, ctx) async {
     final a = settingsPages[v];
     if (a == null) return null;
     final ok = await ctx.launcher.intent(a);

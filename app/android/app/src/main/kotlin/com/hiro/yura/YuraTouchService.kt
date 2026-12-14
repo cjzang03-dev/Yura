@@ -37,6 +37,73 @@ class YuraTouchService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
+    /**
+     * Wi-Fi / mobile data: newer Android doesn't let apps switch these, so she
+     * pulls down the quick settings, taps that tile, and closes them again.
+     * [isOn] reads the real state, so she only taps when it needs changing.
+     */
+    fun flipTile(what: String, on: Boolean, isOn: () -> Boolean?, done: (String) -> Unit) {
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        if (isOn() == on) return done("already")
+        performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        h.postDelayed({
+            val tile = findTile(what)
+            if (tile == null) {
+                closeShade()
+                done("notfound")
+                return@postDelayed
+            }
+            var n: AccessibilityNodeInfo? = tile
+            while (n != null && !n.isClickable) n = n.parent
+            (n ?: tile).performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            h.postDelayed({ closeShade() }, 700)
+            // Switching takes a moment (Wi-Fi turning on): check for up to ~4 s.
+            var tries = 0
+            fun check() {
+                val now = isOn()
+                when {
+                    now == on -> done("done")
+                    ++tries >= 10 -> done(if (now == null) "maybe" else "failed")
+                    else -> h.postDelayed({ check() }, 400)
+                }
+            }
+            h.postDelayed({ check() }, 600)
+        }, 900)
+    }
+
+    /** Closes the pulled-down quick settings (one step, so the app under them isn't sent "back"). */
+    private fun closeShade() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        else performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    private fun findTile(what: String): AccessibilityNodeInfo? {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        try {
+            windows?.forEach { w -> w.root?.let { roots.add(it) } }
+        } catch (_: Exception) {}
+        rootInActiveWindow?.let { roots.add(0, it) }
+        fun label(n: AccessibilityNodeInfo): String =
+            "${n.text ?: ""} ${n.contentDescription ?: ""}".lowercase().replace('\u2011', '-').replace('\u2010', '-')
+        fun matches(n: AccessibilityNodeInfo): Boolean {
+            val l = label(n)
+            return if (what == "wifi") Regex("wi-?fi|wlan").containsMatchIn(l)
+            else Regex("mobile data|cellular|^\\s*data\\b|mobile network|data connection").containsMatchIn(l)
+        }
+        for (root in roots) {
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.add(root)
+            var seen = 0
+            while (stack.isNotEmpty() && seen < 3000) {
+                val n = stack.removeFirst()
+                seen++
+                if (n.packageName?.toString() == "com.android.systemui" && matches(n)) return n
+                for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+            }
+        }
+        return null
+    }
+
     /** next (swipe up), back (swipe down), like (double tap), pause (tap). */
     /** The phone's own buttons: recent apps, home, back. */
     fun global(kind: String): Boolean = when (kind) {
