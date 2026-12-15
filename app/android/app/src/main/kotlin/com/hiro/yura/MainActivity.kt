@@ -47,6 +47,15 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    /** Runs a touch-helper job on its own thread; the answer comes back on the main one. */
+    private fun touch(result: MethodChannel.Result, fallback: Any?, job: (YuraTouchService) -> Any?) {
+        val t = YuraTouchService.instance ?: return result.success(fallback)
+        YuraTouchService.worker.execute {
+            val r = try { job(t) } catch (e: Exception) { fallback }
+            runOnUiThread { try { result.success(r) } catch (_: Exception) {} }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yura/device")
@@ -191,16 +200,18 @@ class MainActivity : FlutterActivity() {
                     "replyMessage" -> result.success(
                         YuraNotifyService.instance?.reply(call.argument<Int>("id") ?: -1, call.argument<String>("text") ?: "") ?: false
                     )
-                    "typeText" -> result.success(YuraTouchService.instance?.typeText(call.argument<String>("text") ?: "") ?: false)
-                    "boxText" -> result.success(YuraTouchService.instance?.boxText())
-                    "tapSend" -> result.success(YuraTouchService.instance?.tapSend() ?: false)
-                    "screenApp" -> result.success(YuraTouchService.instance?.screenApp() ?: "")
+                    // Looking through the screen can take a while in big apps
+                    // (Instagram): done off the main thread, so Yura never freezes.
+                    "typeText" -> touch(result, false) { it.typeText(call.argument<String>("text") ?: "") }
+                    "boxText" -> touch(result, null) { it.boxText() }
+                    "tapSend" -> touch(result, false) { it.tapSend() }
+                    "screenApp" -> touch(result, "") { it.screenApp() }
                     "openTouchSettings" -> {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(true)
                     }
-                    "tapLabel" -> result.success(YuraTouchService.instance?.tapLabel(call.argument<String>("label") ?: "") ?: "")
-                    "screenLabels" -> result.success(YuraTouchService.instance?.screenLabels() ?: listOf<String>())
+                    "tapLabel" -> touch(result, "") { it.tapLabel(call.argument<String>("label") ?: "") }
+                    "screenLabels" -> touch(result, listOf<String>()) { it.screenLabels() }
                     "gesture" -> result.success(YuraTouchService.instance?.gesture(call.argument<String>("kind") ?: "") ?: false)
                     "playMusic" -> {
                         // Asks a music app to search and start playing (Spotify, YouTube Music… support this).

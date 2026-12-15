@@ -88,7 +88,8 @@ class SmartEar {
       // Wind gusts and a noisy street slowly become "the room" too.
       if (spokeAt == null && samples > 4) floor = floor * 0.97 + db * 0.03;
       // "Talking" = clearly louder than the room, or close to his loudest so far.
-      final start = max(-42.0, min(-30.0, floor + 9));
+      // (Low enough for his voice from across the room in a quiet place.)
+      final start = max(-48.0, min(-32.0, floor + 7));
       if (db > start || (spokeAt != null && db > max(loudest - 17, floor + 5))) {
         spokeAt ??= now;
         if (db > loudest) loudest = db;
@@ -143,7 +144,7 @@ class SmartEar {
     lastClearDb = (spokeAt == null ? peak : loudest) - floor;
     // Nothing counted as talking, but something clearly louder than the room
     // was there (a soft voice): let the ears decide instead of dropping it.
-    if (spokeAt == null && peak < floor + 8) return null;
+    if (spokeAt == null && peak < floor + 6) return null;
     final pcm = all.takeBytes();
     return pcm.length > 8000 ? pcmToWav(pcm, rate: 16000) : null; // less than ~0.25 s: nothing said
   }

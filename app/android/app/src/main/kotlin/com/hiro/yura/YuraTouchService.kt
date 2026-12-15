@@ -17,6 +17,8 @@ class YuraTouchService : AccessibilityService() {
     companion object {
         @Volatile
         var instance: YuraTouchService? = null
+        /** Screen reading happens here, never on the main thread. */
+        val worker: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 
     override fun onServiceConnected() {
@@ -46,12 +48,19 @@ class YuraTouchService : AccessibilityService() {
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         if (isOn() == on) return done("already")
         performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        h.postDelayed({
-            val tile = findTile(what)
+        h.postDelayed({ worker.execute {
+            val tile = try { findTile(what) } catch (_: Exception) { null }
+            h.post { tapTile(tile, on, isOn, done) }
+        } }, 900)
+    }
+
+    private fun tapTile(tile: AccessibilityNodeInfo?, on: Boolean, isOn: () -> Boolean?, done: (String) -> Unit) {
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        run {
             if (tile == null) {
                 closeShade()
                 done("notfound")
-                return@postDelayed
+                return
             }
             var n: AccessibilityNodeInfo? = tile
             while (n != null && !n.isClickable) n = n.parent
@@ -68,7 +77,7 @@ class YuraTouchService : AccessibilityService() {
                 }
             }
             h.postDelayed({ check() }, 600)
-        }, 900)
+        }
     }
 
     private fun screenRoots(): List<AccessibilityNodeInfo> {
@@ -91,11 +100,14 @@ class YuraTouchService : AccessibilityService() {
             val queue = ArrayDeque<AccessibilityNodeInfo>()
             queue.add(root)
             var seen = 0
-            while (queue.isNotEmpty() && seen < 4000) {
+            while (queue.isNotEmpty() && seen < 1500) {
                 val n = queue.removeFirst()
                 seen++
-                each(n)
-                for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+                try {
+                    if (!n.isVisibleToUser) continue // off screen: nothing to press there
+                    each(n)
+                    for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+                } catch (_: Exception) {}
             }
         }
     }

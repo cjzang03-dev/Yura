@@ -84,7 +84,8 @@ class BurstDetector {
     // Learn the room's own noise while nobody talks (slowly, so speech doesn't count).
     // Music or a TV that keeps playing slowly becomes "the room" too (about 3 s).
     if (!talking) floor = _seen < 10 ? (_seen == 1 ? level : floor * 0.7 + level * 0.3) : (level < floor ? floor * 0.8 + level * 0.2 : floor * 0.985 + level * 0.015);
-    final start = max(-45.0, min(-28.0, floor + 10));
+    // (Low enough to hear "Yura" from across a quiet room.)
+    final start = max(-48.0, min(-30.0, floor + 8));
     final loud = talking ? level > max(floor + 6, loudest - 20) : level > start;
     if (!talking) {
       _pre.add(f);
@@ -174,7 +175,7 @@ class NameEar {
 
   /// Without her name she answers only a voice close to the phone (clearly
   /// louder than the room), not the TV or people talking across the room.
-  bool _close() => _bursts.loudest - _bursts.floor >= 14;
+  bool _close() => _bursts.loudest - _bursts.floor >= 11;
 
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _sub;
