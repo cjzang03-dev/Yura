@@ -1,0 +1,23 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yura/core/screen_task.dart';
+
+void main() {
+  test('one step at a time', () {
+    expect(parseStep('tap Reels'), (verb: 'tap', arg: 'Reels'));
+    expect(parseStep('press "[button] Search"'), (verb: 'tap', arg: 'Search'));
+    expect(parseStep('Scroll down'), (verb: 'scroll', arg: 'down'));
+    expect(parseStep('type hello Karma'), (verb: 'type', arg: 'hello Karma'));
+    expect(parseStep('done Liked Karma\'s last post 💙'), (verb: 'done', arg: 'Liked Karma\'s last post 💙'));
+    expect(parseStep('\nback\n'), (verb: 'back', arg: ''));
+    expect(parseStep('I think we are done').verb, 'done');
+    expect(taskPrompt('like it', 'Instagram', '[button] Like', []), contains('[button] Like'));
+  });
+
+  test('when he asks about his screen', () {
+    expect(asksAboutScreen("what's this?"), isTrue);
+    expect(asksAboutScreen('reply to this post'), isTrue);
+    expect(asksAboutScreen('read this for me'), isTrue);
+    expect(asksAboutScreen('play some music'), isFalse);
+    expect(asksAboutScreen('this is fun'), isFalse);
+  });
+}

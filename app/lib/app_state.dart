@@ -28,6 +28,7 @@ import 'core/hear.dart';
 import 'core/voice_id.dart';
 import 'core/voice_match.dart';
 import 'core/her_day.dart';
+import 'core/screen_task.dart';
 import 'core/news.dart';
 import 'core/device.dart';
 import 'core/extras.dart';
@@ -1123,6 +1124,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     try {
       // His messages go to her brain only when he asks about them.
       final inbox = isAndroid && audio == null && !overLock && asksAboutMessages(text) && await phone.messagesReady() ? messagesForBrain(await phone.messages(), DateTime.now()) : '';
+      // "What's this?", "reply to this post": the words on the screen he's looking at.
+      final screen = isAndroid && inBackground && audio == null && !overLock && asksAboutScreen(text) ? await _screenNow() : '';
       final persona = buildPersona(
         settings: settings,
         mode: mode,
@@ -1135,6 +1138,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         lastTalked: _lastTalked(),
         recentLines: _recentYura(),
         note: (herDay.isEmpty ? '' : 'YOUR OWN DAY (your life in the phone; mention only if it fits): today you ${herDay.join('; then you ')}. ') +
+            (screen.isEmpty ? '' : '$screen\n') +
             (inbox.isEmpty ? '' : '$inbox\n') +
             (draft != null && draft!.fresh ? 'A message is waiting for his yes: ${draft!.confirm} (if he changes it, write it again with message send). ' : '') +
             (seen != null
@@ -1490,6 +1494,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   Future<void> stopAll() async {
+    _taskStop = true; // a task in his apps stops at its next step
     _sayToken++;
     _saying = false;
     await voice.stop();
@@ -2254,6 +2259,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final inReels = inBackground && const ['video', 'social'].contains(_appKind);
     final net = netCommand(t);
     if (net != null) return network(net.what, net.on);
+    // "Stop" while she's doing a task in his apps.
+    if (_taskRunning && RegExp(r'^(?:stop|cancel|stop it|enough|wait|leave it)$').hasMatch(t)) {
+      _taskStop = true;
+      return '⏹️ Stopped.';
+    }
     // "Tap Reels", "press search": straight to the button (another app on screen).
     if (inBackground) {
       final tap = RegExp(r'^(?:tap|press|click|hit)(?: on)?(?: the)? (.{1,40}?)(?: button| tab| icon)?$').firstMatch(t);
@@ -2418,6 +2428,103 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     final seen = (await phone.screenLabels()).take(12).join(', ');
     return seen.isEmpty ? "I can't find “$rest” on the screen." : "I can't find “$rest”. I can see: $seen.";
+  }
+
+  bool _taskStop = false, _taskRunning = false;
+  static final _noTouchApps = RegExp(r'bank|bnb|\bpay|wallet|upi|mbob|tbank|password|authenticator|keepass|vault|packageinstaller|permissioncontroller', caseSensitive: false);
+
+  /// The screen he's looking at, for her brain (never bank or password apps).
+  Future<String> _screenNow() async {
+    if (!await phone.touchReady()) return '';
+    final pkg = await phone.screenApp();
+    if (_noTouchApps.hasMatch(pkg)) return '';
+    final words = await phone.screenText();
+    if (words.isEmpty) return '';
+    return 'SCREEN NOW (what Hiro is looking at in ${launcher.nameOf(pkg) ?? pkg}; [button] = can be pressed):\n$words';
+  }
+
+  /// A whole task in his apps, step by step: she reads the screen, picks one
+  /// step, does it, shows it on tiny Yura, looks again. "Stop" ends it; a
+  /// button that sends, pays, posts or deletes waits for his "yes".
+  @override
+  Future<String> screenTask(String goal) async {
+    if (!isAndroid) return 'I can only do that on your phone.';
+    if (!await phone.touchReady()) return screenDo('tap'); // (asks for the touch helper)
+    if (_taskRunning) return "I'm still doing the last task. Say \"stop\" first if you want a new one.";
+    _taskStop = false;
+    _taskRunning = true;
+    // In the background, so she still hears "Yura, stop" while she works.
+    unawaited(() async {
+      String result;
+      try {
+        result = await _runTask(goal);
+      } catch (_) {
+        result = "Something went wrong on that screen, so I stopped.";
+      } finally {
+        _taskRunning = false;
+      }
+      chat.add(ChatItem('yura', result));
+      _saveChat();
+      notifyListeners();
+      if (inBackground) unawaited(mini.say(result));
+      await say(result, mood: 'happy');
+    }());
+    return '';
+  }
+
+  Future<String> _runTask(String goal) async {
+    final steps = <String>[];
+    void show(String s) {
+      if (inBackground) {
+        unawaited(mini.say(s, ms: 1600));
+      } else {
+        _showCaption(s, hideAfter: const Duration(milliseconds: 1600));
+      }
+    }
+
+    for (var i = 0; i < 12; i++) {
+      if (_taskStop) return '⏹️ Stopped.';
+      final pkg = await phone.screenApp();
+      if (_noTouchApps.hasMatch(pkg)) return "This is a bank, payment or password app: that part is yours to do 🔒";
+      final screen = await phone.screenText();
+      final raw = await think(settings: settings, system: (stable: taskRules, context: ''), history: [(role: 'hiro', text: taskPrompt(goal, launcher.nameOf(pkg) ?? pkg, screen, steps))]);
+      if (_taskStop) return '⏹️ Stopped.';
+      final s = parseStep(raw);
+      switch (s.verb) {
+        case 'done':
+        case 'ask':
+          return s.arg.isEmpty ? '✓ Done' : s.arg;
+        case 'open':
+          show('📱 ${s.arg}');
+          final r = await launcher.openApp(s.arg);
+          steps.add(r.error == null ? 'open ${s.arg}' : 'open ${s.arg} (FAILED)');
+          await Future.delayed(const Duration(milliseconds: 1800));
+          continue;
+        case 'tap':
+          if (riskyButton(s.arg)) {
+            // The last step that sends/pays/posts/deletes: his yes first.
+            draft = Draft('tap', '', '', s.arg);
+            _draftSay = draft!.confirm;
+            return '👆 Almost done: ${draft!.confirm} Say "yes", or "no".';
+          }
+          show('👆 ${s.arg}');
+          final hit = await phone.tapLabel(s.arg);
+          steps.add(hit.isEmpty ? 'tap ${s.arg} (NOT FOUND)' : 'tap $hit');
+        case 'type':
+          show('⌨️ ${s.arg}');
+          steps.add(await phone.typeText(s.arg) ? 'type ${s.arg}' : 'type (NO BOX)');
+        case 'scroll':
+          show(s.arg == 'up' ? '⬆️' : '⬇️');
+          await phone.gesture(s.arg == 'up' ? 'back' : 'next');
+          steps.add('scroll ${s.arg}');
+        case 'back':
+          show('↩️');
+          await phone.globalAction('back');
+          steps.add('back');
+      }
+      await Future.delayed(const Duration(milliseconds: 900)); // the screen settles
+    }
+    return "I tried for a while but couldn't finish. I got to: ${steps.take(12).join(' → ')}";
   }
 
   /// Wi-Fi or mobile data on/off, herself (no Settings page for him).

@@ -101,6 +101,9 @@ class Launcher {
     }
   }
 
+  /// An app's name from its package ("com.instagram.android" → "Instagram"), if known.
+  String? nameOf(String pkg) => _apps?.where((a) => a.packageName == pkg).firstOrNull?.name;
+
   /// Best match for an app name among installed apps (Android).
   Future<AppInfo?> findApp(String name) async {
     final want = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');

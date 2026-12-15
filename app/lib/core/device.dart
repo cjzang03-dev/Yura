@@ -175,6 +175,9 @@ class Device {
   /// Presses the button with these words on the screen; what she pressed, or ''.
   Future<String> tapLabel(String label) async => await _call<String>('tapLabel', {'label': label}) ?? '';
 
+  /// The words on the screen now ("[button] …", "[box] …", text), top to bottom.
+  Future<String> screenText() async => await _call<String>('screenText') ?? '';
+
   /// The buttons she can see on the screen now.
   Future<List<String>> screenLabels() async => ((await _call<List>('screenLabels')) ?? const []).map((e) => '$e').toList();
 

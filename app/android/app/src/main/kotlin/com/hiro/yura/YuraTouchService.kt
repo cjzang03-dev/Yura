@@ -151,6 +151,42 @@ class YuraTouchService : AccessibilityService() {
         return words(hit)
     }
 
+    /**
+     * The words on the screen he's looking at, top to bottom, so she
+     * understands it ("[button] Reels", "[box] Search", plain text). Only when
+     * he asks about his screen or gives her a task; nothing is kept.
+     */
+    fun screenText(): String {
+        val lines = mutableListOf<String>()
+        var size = 0
+        val root = rootInActiveWindow ?: return ""
+        if (root.packageName?.toString() == "com.hiro.yura") return ""
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 1500 && size < 3000) {
+            val n = queue.removeFirst()
+            seen++
+            try {
+                if (!n.isVisibleToUser) continue
+                val w = words(n).replace(Regex("\\s+"), " ")
+                if (w.isNotEmpty() && w.length <= 300) {
+                    val line = when {
+                        n.isEditable -> "[box] $w"
+                        n.isClickable || n.parent?.isClickable == true -> "[button] $w"
+                        else -> w
+                    }
+                    if (lines.lastOrNull() != line) {
+                        lines.add(line)
+                        size += line.length + 1
+                    }
+                }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+            } catch (_: Exception) {}
+        }
+        return lines.joinToString("\n")
+    }
+
     /** The buttons and words she can see (to tell him what's there). */
     fun screenLabels(): List<String> {
         val out = LinkedHashSet<String>()

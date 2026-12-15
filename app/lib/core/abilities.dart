@@ -57,6 +57,8 @@ abstract class AbilityContext {
   Future<String> appDo(String what);
   /// Press a button / scroll / type on the screen he's looking at.
   Future<String> screenDo(String what);
+  /// A whole task in his apps, step by step (she reads the screen each time).
+  Future<String> screenTask(String goal);
 }
 
 class Ability {
@@ -192,6 +194,13 @@ final List<Ability> abilities = [
     final w = v.trim();
     if (w.isEmpty) return null;
     final msg = await ctx.screenDo(w);
+    return msg.isEmpty ? null : Note(msg, soft: true);
+  }),
+  Ability('screen task', '[[screen task=<the whole task, in full, as Hiro wants it done>]]',
+      'a task in his apps that needs several steps or you don\'t know the buttons ("find Karma\'s last post and like it", "search anime on YouTube and play the first one", "reply to this post saying nice"): you do it step by step, reading the screen each time', (v, ctx) async {
+    final w = v.trim();
+    if (w.isEmpty) return null;
+    final msg = await ctx.screenTask(w);
     return msg.isEmpty ? null : Note(msg, soft: true);
   }),
   Ability('camera do', '[[camera do=<open|close|comments on|comments off>]]',

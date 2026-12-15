@@ -64,6 +64,13 @@ class FakeCtx implements AbilityContext {
     return '';
   }
 
+  final tasks = <String>[];
+  @override
+  Future<String> screenTask(String goal) async {
+    tasks.add(goal);
+    return '';
+  }
+
   final songs = <String>[];
   @override
   Future<String> makeSong(String request) async {
