@@ -150,12 +150,89 @@ const _filler = {
   'that', 'this', 'for', 'again', 'one', 'now', 'yura', 'hey', 'can', 'you', 'us', 'play', 'name', 'titled', 'singer', 'sung',
 };
 
-String _plain(String s) => s
-    .toLowerCase()
+/// A song name for matching: any language's letters kept (Hindi, Dzongkha…),
+/// Hindi letters written in English letters ("फूल" → "phool"), and words
+/// spelled by sound, so "phool", "phul" and "फूल" all match.
+final _fillerSounds = {for (final f in _filler) soundSpelling(f)};
+
+String _plain(String s) => devanagariToLatin(s.toLowerCase())
     .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ') // "(Official Audio)"
     .replaceAll(RegExp(r'\.(mp3|m4a|wav|ogg|flac|aac)$'), '')
-    .replaceAll(RegExp(r'[^a-z0-9ༀ-࿿]+'), ' ')
-    .trim();
+    .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), ' ')
+    .trim()
+    .split(' ')
+    .map(soundSpelling)
+    .join(' ');
+
+/// One word as it sounds (English letters): ph→f, oo→u, ee→i, double letters
+/// once, and Hindi's silent last "a" dropped ("phoola" → "ful").
+String soundSpelling(String w) {
+  if (!RegExp(r'^[a-z0-9]+$').hasMatch(w)) return w; // another script (Dzongkha): as is
+  var x = w
+      .replaceAll('ph', 'f')
+      .replaceAllMapped(RegExp(r'([kgcjtdb])h'), (m) => m[1]!)
+      .replaceAll('sh', 's')
+      .replaceAll('w', 'v')
+      .replaceAll('z', 'j')
+      .replaceAll('q', 'k')
+      .replaceAll('oo', 'u')
+      .replaceAll('ee', 'i')
+      .replaceAll('aa', 'a')
+      .replaceAllMapped(RegExp(r'(.)\1+'), (m) => m[1]!);
+  if (x.length > 3 && x.endsWith('a')) x = x.substring(0, x.length - 1);
+  return x;
+}
+
+const _devCons = {
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n', //
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n', //
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', //
+  'ष': 'sh', 'स': 's', 'ह': 'h', 'क़': 'q', 'ख़': 'kh', 'ग़': 'g', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f',
+};
+const _devVowels = {'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri'};
+const _devSigns = {'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri'};
+
+/// Hindi (Devanagari) letters → English letters, roughly as people type them.
+String devanagariToLatin(String s) {
+  if (!RegExp(r'[\u0900-\u097F]').hasMatch(s)) return s;
+  final out = StringBuffer();
+  var inherent = false; // the "a" after a consonant, until a vowel sign replaces it
+  void dropA() {
+    if (!inherent) return;
+    final t = out.toString();
+    out
+      ..clear()
+      ..write(t.substring(0, t.length - 1));
+    inherent = false;
+  }
+
+  for (final ch in s.runes.map(String.fromCharCode)) {
+    if (ch == '\u093C') continue; // nukta
+    final c = _devCons[ch];
+    if (c != null) {
+      out.write('${c}a');
+      inherent = true;
+    } else if (_devSigns.containsKey(ch)) {
+      dropA();
+      out.write(_devSigns[ch]);
+    } else if (ch == '्') {
+      dropA();
+    } else if (ch == 'ं' || ch == 'ँ') {
+      out.write('n');
+      inherent = false;
+    } else if (ch == 'ः') {
+      out.write('h');
+      inherent = false;
+    } else if (_devVowels.containsKey(ch)) {
+      out.write(_devVowels[ch]);
+      inherent = false;
+    } else {
+      out.write(ch);
+      inherent = false;
+    }
+  }
+  return out.toString();
+}
 
 bool _close(String a, String b) {
   if (a == b || (a.length >= 3 && b.startsWith(a))) return true;
@@ -184,7 +261,7 @@ bool _close(String a, String b) {
 /// Songs that match what he asked for, best first: the song's name first,
 /// then the singer's songs. Empty when it isn't on his phone.
 List<Song> matchSongs(List<Song> all, String query) {
-  final words = _plain(query).split(' ').where((w) => w.isNotEmpty && !_filler.contains(w)).toList();
+  final words = _plain(query).split(' ').where((w) => w.isNotEmpty && !_fillerSounds.contains(w)).toList();
   if (words.isEmpty) return [];
   final scored = <(Song, int)>[];
   for (final s in all) {
@@ -227,7 +304,7 @@ String singerOf(Song s) => s.artist.isNotEmpty && s.artist != '<unknown>' ? s.ar
 /// The song name closest to what he asked for, when nothing matched
 /// ("Did you mean ...?"). Null if nothing is close.
 Song? closestSong(List<Song> all, String query) {
-  final words = _plain(query).split(' ').where((w) => w.isNotEmpty && !_filler.contains(w)).toList();
+  final words = _plain(query).split(' ').where((w) => w.isNotEmpty && !_fillerSounds.contains(w)).toList();
   if (words.isEmpty) return null;
   Song? best;
   var bestScore = 0.0;

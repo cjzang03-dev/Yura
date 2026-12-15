@@ -307,39 +307,67 @@ Future<String?> groqHear(Settings settings, Uint8List wav, {String hints = '', b
   // and when one hears nothing the other gets one more try.
   final models = nameOnly ? const ['whisper-large-v3-turbo', 'whisper-large-v3'] : const ['whisper-large-v3', 'whisper-large-v3-turbo'];
   String? heard;
+  final prompt = nameOnly ? 'Yura, Hiro.' : 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints';
   for (final model in models) {
     if (_groqResting[model]?.isAfter(DateTime.now()) ?? false) continue;
     try {
-      final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
-        ..headers['authorization'] = 'Bearer ${settings.groqKey}'
-        ..fields['model'] = model
-        ..fields['response_format'] = 'verbose_json'
-        ..fields['temperature'] = '0'
-        // English: with his accent Whisper sometimes guesses Hindi or Nepali and
-        // writes in that script (Dzongkha words still come out in English letters).
-        ..fields['language'] = 'en'
-        // For her name: only how it's spelled (a sentence about calling her makes
-        // the ears "hear" it in plain noise).
-        ..fields['prompt'] = nameOnly ? 'Yura, Hiro.' : 'Hiro talking to Yura (his assistant), English with a Bhutanese accent, some Dzongkha. $hints'
-        ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'hiro.wav'));
-      final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 15)));
-      if (res.statusCode == 429) {
-        _groqResting[model] = DateTime.now().add(_groqWait(res, res.body) ?? const Duration(hours: 1));
-        continue;
-      }
-      if (res.statusCode != 200) {
-        _groqResting[model] = DateTime.now().add(const Duration(minutes: 10));
-        continue;
-      }
+      // English first: with his accent Whisper sometimes guesses Hindi or
+      // Nepali for English and writes it in that script.
+      final j = await _whisper(settings, model, wav, prompt, lang: 'en');
+      if (j == null) continue;
       unawaited(_countUse(nameOnly ? 'groq name check' : 'groq ears'));
-      final j = jsonDecode(utf8.decode(res.bodyBytes));
       heard = realSpeech(j, strict: nameOnly);
+      // Unsure in English? He may have spoken another language (Hindi,
+      // Nepali, Korean…): one more listen in whatever language it was, and the
+      // surer of the two wins (her brain understands any language).
+      if (!nameOnly && heard.isNotEmpty && _sureness(j) < -0.55) {
+        final any = await _whisper(settings, model, wav, '');
+        if (any != null) {
+          final other = realSpeech(any);
+          final lang = '${any['language'] ?? ''}'.toLowerCase();
+          if (other.isNotEmpty && !lang.startsWith('en') && _sureness(any) > _sureness(j) + 0.15) heard = other;
+        }
+      }
       if (heard.isNotEmpty || nameOnly) return heard;
     } catch (_) {
       return heard; // offline: Gemini (or the phone) listens instead
     }
   }
   return heard;
+}
+
+/// How sure Whisper was overall (average log-probability; near 0 = sure).
+double _sureness(Map j) {
+  final segs = (j['segments'] as List?) ?? const [];
+  if (segs.isEmpty) return 0;
+  var sum = 0.0;
+  for (final s in segs) {
+    sum += ((s as Map)['avg_logprob'] as num?)?.toDouble() ?? -1;
+  }
+  return sum / segs.length;
+}
+
+/// One listen with Whisper. [lang]: null = it works out the language itself.
+/// Null when that model is resting (its free limit) or failed.
+Future<Map?> _whisper(Settings settings, String model, Uint8List wav, String prompt, {String? lang}) async {
+  final req = http.MultipartRequest('POST', Uri.parse('$_groqBase/audio/transcriptions'))
+    ..headers['authorization'] = 'Bearer ${settings.groqKey}'
+    ..fields['model'] = model
+    ..fields['response_format'] = 'verbose_json'
+    ..fields['temperature'] = '0'
+    ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'hiro.wav'));
+  if (lang != null) req.fields['language'] = lang;
+  if (prompt.isNotEmpty) req.fields['prompt'] = prompt;
+  final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 15)));
+  if (res.statusCode == 429) {
+    _groqResting[model] = DateTime.now().add(_groqWait(res, res.body) ?? const Duration(hours: 1));
+    return null;
+  }
+  if (res.statusCode != 200) {
+    _groqResting[model] = DateTime.now().add(const Duration(minutes: 10));
+    return null;
+  }
+  return jsonDecode(utf8.decode(res.bodyBytes)) as Map;
 }
 
 /// What Whisper heard, or '' when it was only noise: it reports how sure it is
@@ -360,7 +388,8 @@ String realSpeech(Map j, {bool strict = false}) {
     });
     if (voiced.isEmpty) return '';
   }
-  final plain = text.toLowerCase().replaceAll(RegExp(r"[^a-z' ]"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  // (Every language's letters count: Hindi, Nepali, Korean… are real speech too.)
+  final plain = text.toLowerCase().replaceAll(RegExp(r"[^\p{L}\p{M}' ]", unicode: true), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   const noise = {
     'thank you', 'thanks', 'thank you very much', 'thanks for watching', 'thank you for watching', 'you', 'bye', 'bye bye', 'okay', 'oh',
     'yura hiro', 'hiro', 'subtitles by the amara org community', 'please subscribe', 'music', 'applause', 'laughter',

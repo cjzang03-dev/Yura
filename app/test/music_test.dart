@@ -217,4 +217,15 @@ void main() {
     expect(netCommand('turn off data and turn on wifi'), isNull); // two at once: the brain
     expect(netCommand('what is wifi'), isNull);
   });
+  test('songs in any language: "phool" finds फूल, and "fool" (how the ears may write it)', () {
+    Song song(String t, [String a = '']) => (id: t.length, title: t, artist: a, path: '');
+    final all = [song('फूल', 'Arijit Singh'), song('Perfect', 'Ed Sheeran'), song('Kuzuzangpo La')];
+    expect(devanagariToLatin('फूल'), 'phoola');
+    expect(matchSongs(all, 'phool').first.title, 'फूल');
+    expect(matchSongs(all, 'the music phool').first.title, 'फूल');
+    expect(matchSongs(all, 'phul').first.title, 'फूल');
+    expect(matchSongs(all, 'perfect').first.title, 'Perfect');
+    expect(matchSongs(all, 'kuzuzangpo').first.title, 'Kuzuzangpo La');
+    expect(matchSongs(all, 'arijit').first.title, 'फूल');
+  });
 }

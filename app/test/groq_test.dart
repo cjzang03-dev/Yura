@@ -269,4 +269,27 @@ void main() {
     expect(realSpeech({'text': 'Kuzuzangpo la, Yura!'}), 'Kuzuzangpo la, Yura!'); // really greeting her
     expect(realSpeech({'text': 'Kuzuzangpo la, how are you?'}), isNotEmpty);
   });
+  test('any language: unsure in English, she listens again in whatever language it was', () async {
+    final s = Settings()..groqKey = 'k';
+    var calls = 0;
+    final c = MockClient((req) async {
+      calls++;
+      final english = req.body.contains('name="language"');
+      final body = english
+          ? {'text': 'Mera naam hai', 'language': 'english', 'segments': [{'avg_logprob': -0.9, 'no_speech_prob': 0.1}]}
+          : {'text': 'मेरा नाम हीरो है', 'language': 'hindi', 'segments': [{'avg_logprob': -0.3, 'no_speech_prob': 0.1}]};
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+    });
+    final heard = await http.runWithClient(() => groqHear(s, Uint8List(100)), () => c);
+    expect(heard, 'मेरा नाम हीरो है');
+    expect(calls, 2);
+    // Sure in English: one listen only.
+    calls = 0;
+    final sure = MockClient((req) async {
+      calls++;
+      return _json({'text': 'Play some music', 'language': 'english', 'segments': [{'avg_logprob': -0.2, 'no_speech_prob': 0.1}]});
+    });
+    expect(await http.runWithClient(() => groqHear(s, Uint8List(100)), () => sure), 'Play some music');
+    expect(calls, 1);
+  });
 }

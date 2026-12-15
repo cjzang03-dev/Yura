@@ -59,6 +59,9 @@ abstract class AbilityContext {
   Future<String> screenDo(String what);
   /// A whole task in his apps, step by step (she reads the screen each time).
   Future<String> screenTask(String goal);
+  /// Which of these song names is the one he asked for (any language or
+  /// spelling: "phool" = "फूल")? Its index, or null.
+  Future<int?> pickSong(String asked, List<String> names);
 }
 
 class Ability {
@@ -107,11 +110,18 @@ String? _playOne(String t) {
 /// Plays the song (or singer) he named from the songs saved on his phone,
 /// inside Yura, then keeps going with his other songs. "music" = all of them,
 /// shuffled. Returns the first song's name, or null if it isn't on his phone.
-Future<String?> playFromPhone(Device phone, String q, {bool ask = false}) async {
+Future<String?> playFromPhone(Device phone, String q, {bool ask = false, Future<int?> Function(String asked, List<String> names)? pick}) async {
   if (!await phone.songsAllowed(ask: ask)) return null;
   final all = await phone.findSongs('');
   if (all.isEmpty) return null;
-  final picked = anySong(q) ? all : matchSongs(all, q);
+  var picked = anySong(q) ? all : matchSongs(all, q);
+  // Not found by spelling: her brain looks through his songs (any language,
+  // any script: "phool" = "फूल", "gangnam" = "강남스타일").
+  if (picked.isEmpty && !anySong(q) && pick != null) {
+    final list = all.take(400).toList();
+    final i = await pick(q, [for (final s in list) songName(s)]);
+    if (i != null && i >= 0 && i < list.length) picked = [list[i]];
+  }
   if (picked.isEmpty) return null;
   // Same-name songs by other singers come right after, so "next" plays them.
   final twins = anySong(q) ? <Song>[] : sameName(picked);
@@ -522,11 +532,11 @@ final List<Ability> abilities = [
     if (isAndroid && (app == '' || app == 'phone')) {
       final allowed = await ctx.phone.songsAllowed(ask: true);
       if (!allowed) return Note('🎵 Let me see the songs on your phone first: tap Allow when Android asks (Settings → Apps → Yura → Permissions → Music and audio).');
-      final local = await playFromPhone(ctx.phone, q);
+      final local = await playFromPhone(ctx.phone, q, pick: ctx.pickSong);
       if (local != null) return Note('🎵 Playing: $local', soft: true);
       if (anySong(q)) return Note("🎵 There are no songs saved on your phone yet.");
       // A song he named that isn't saved: she finds it on YouTube and plays it.
-      final video = await youtubeFirst(q);
+      final video = await youtubeFirst(songSearch(q));
       if (video != null && await ctx.launcher.openUrl(video)) return Note('🎵 Playing “$q” on YouTube', soft: true);
       final near = closestSong(await ctx.phone.findSongs(''), q);
       final yt = 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}';
@@ -538,7 +548,7 @@ final List<Ability> abilities = [
       if (played.isNotEmpty) return Note('🎵 Playing: $q', soft: true);
     }
     // No music app (or he prefers YouTube): the song itself, playing.
-    final video = await youtubeFirst(q);
+    final video = await youtubeFirst(songSearch(q));
     if (video != null && await ctx.launcher.openUrl(video)) return Note('🎵 Playing “$q” on YouTube', soft: true);
     return Note('', url: 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}', buttonLabel: '▶ YouTube: $q');
   }, raw: true),

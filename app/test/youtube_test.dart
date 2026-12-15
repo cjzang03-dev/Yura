@@ -14,4 +14,9 @@ void main() {
     expect(await youtubeFirst('Sparkle RADWIMPS', client: c), 'https://www.youtube.com/watch?v=a2GujJZfXpg');
     expect(await youtubeFirst('x', client: MockClient((_) async => http.Response('', 500))), isNull);
   });
+  test('a clear search for the song he asked for', () {
+    expect(songSearch('the music phool'), 'phool song');
+    expect(songSearch('Sparkle RADWIMPS'), 'Sparkle RADWIMPS song');
+    expect(songSearch('lofi mix'), 'lofi mix');
+  });
 }

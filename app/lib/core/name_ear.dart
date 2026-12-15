@@ -307,7 +307,7 @@ class NameEar {
 
 /// Without her name, is this something said to her? Not a lone "hmm" or "okay".
 bool talkedToHer(String said) {
-  final words = said.toLowerCase().replaceAll(RegExp(r"[^a-z' ]"), ' ').split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  final words = said.toLowerCase().replaceAll(RegExp(r"[^\p{L}\p{M}' ]", unicode: true), ' ').split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   if (words.length < 2) return false;
   const filler = {'hmm', 'hm', 'um', 'uh', 'ah', 'oh', 'okay', 'ok', 'yeah', 'yes', 'no', 'mm', 'huh', 'wow', 'haha', 'ha'};
   return words.any((w) => !filler.contains(w));

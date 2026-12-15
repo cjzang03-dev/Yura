@@ -2,6 +2,14 @@
 // YouTube herself and opens it playing (only the song name is sent).
 import 'package:http/http.dart' as http;
 
+/// What to search for a song he asked for: "the music phool" → "phool song".
+String songSearch(String q) {
+  var x = q.trim().replaceFirst(RegExp(r'^(?:the |a )?(?:music|song|track)(?: (?:called|named))?\s+', caseSensitive: false), '');
+  if (x.isEmpty) x = q.trim();
+  if (!RegExp(r'\b(song|songs|music|lyrics?|playlist|album|audio|mix|ost|cover)\b', caseSensitive: false).hasMatch(x)) x = '$x song';
+  return x;
+}
+
 /// The first video on YouTube for [q] (its watch link), or null.
 Future<String?> youtubeFirst(String q, {http.Client? client}) async {
   final c = client ?? http.Client();

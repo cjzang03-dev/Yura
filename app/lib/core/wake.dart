@@ -94,7 +94,7 @@ class WakeWord {
     final before = beforeName(said);
     if (before.isNotEmpty) {
       onCommand(said.trim()); // "Good morning Yura", "thanks Yura": she answers that
-    } else if (rest.replaceAll(RegExp(r'[^a-z0-9]', caseSensitive: false), '').isNotEmpty) {
+    } else if (rest.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').isNotEmpty) {
       onCommand('Yura, $rest'); // "Yura, open YouTube": said it all in one breath
     } else {
       onWake(); // just "Yura" / "Hey Yura": she listens

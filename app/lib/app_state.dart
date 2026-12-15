@@ -2430,6 +2430,29 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     return seen.isEmpty ? "I can't find “$rest” on the screen." : "I can't find “$rest”. I can see: $seen.";
   }
 
+  /// Her brain finds the song he means among his saved songs (any language).
+  @override
+  Future<int?> pickSong(String asked, List<String> names) async {
+    if (!settings.hasBrain || names.isEmpty) return null;
+    try {
+      final raw = await think(
+        settings: settings,
+        system: (stable: 'You match a song request to a list of song names. Names and requests can be in any language or script, translated, or spelled by sound (e.g. "phool" = "फूल", "gangnam style" = "강남스타일", "tum hi ho" = "तुम ही हो").', context: ''),
+        history: [
+          (
+            role: 'hiro',
+            text: 'Request: "$asked"\nSongs:\n${[for (var i = 0; i < names.length; i++) '${i + 1}. ${names[i]}'].join('\n')}\n'
+                'Answer with ONLY the number of the matching song, or 0 if none matches.',
+          ),
+        ],
+      );
+      final n = int.tryParse(RegExp(r'\d+').firstMatch(raw)?.group(0) ?? '');
+      return n == null || n == 0 ? null : n - 1;
+    } catch (_) {
+      return null;
+    }
+  }
+
   bool _taskStop = false, _taskRunning = false;
   static final _noTouchApps = RegExp(r'bank|bnb|\bpay|wallet|upi|mbob|tbank|password|authenticator|keepass|vault|packageinstaller|permissioncontroller', caseSensitive: false);
 
