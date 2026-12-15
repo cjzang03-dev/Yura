@@ -175,6 +175,17 @@ class Device {
   /// Presses the button with these words on the screen; what she pressed, or ''.
   Future<String> tapLabel(String label) async => await _call<String>('tapLabel', {'label': label}) ?? '';
 
+  /// Where the button with these words is on the screen (dp), or null.
+  Future<({double x, double y})?> labelSpot(String label) async => _spot(await _call<Map>('labelSpot', {'label': label}));
+
+  /// Where the message box is on the screen (dp), or null.
+  Future<({double x, double y})?> boxSpot() async => _spot(await _call<Map>('boxSpot'));
+
+  static ({double x, double y})? _spot(Map? m) {
+    final x = m?['x'], y = m?['y'];
+    return x is num && y is num ? (x: x.toDouble(), y: y.toDouble()) : null;
+  }
+
   /// The words on the screen now ("[button] …", "[box] …", text), top to bottom.
   Future<String> screenText() async => await _call<String>('screenText') ?? '';
 

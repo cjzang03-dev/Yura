@@ -788,6 +788,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           );
         }
         if (e is Map && e['tap'] == true) _called();
+        if (e is Map && e['there'] == true) mini.arrived();
         if (e is Map && e['hidden'] == true) _addNote('Tiny Yura is hiding. She comes back next time you leave the app (or turn her off in Settings).');
       });
     }
@@ -2182,7 +2183,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     text = cleanMessage(text, '');
     if (text.isEmpty) return 'What should I write?';
     if (!await phone.touchReady()) return 'Turn on my touch helper first (Settings → Messages), then I can type for you.';
-    if (!await phone.typeText(text)) return "I can't find a chat box on the screen. Open the chat first, okay?";
+    if (!await _typeShown(text)) return "I can't find a chat box on the screen. Open the chat first, okay?";
     draft = Draft('typed', '', '', text);
     _draftSay = 'Written: “$text” Send it?';
     return '📝 $_draftSay';
@@ -2214,7 +2215,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   Future<String> _typeDraft() async {
     final d = draft!;
     if (!await phone.touchReady()) return 'Turn on my touch helper first (Settings → Messages), then say "type it" again.';
-    if (!await phone.typeText(d.text)) return "I can't find the chat box. Open your chat with ${d.who}, then say \"type it\".";
+    if (!await _typeShown(d.text)) return "I can't find the chat box. Open your chat with ${d.who}, then say \"type it\".";
     draft = d.typed();
     return 'Written: “${d.text}” Send it?';
   }
@@ -2230,7 +2231,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final d = draft!;
     draft = null;
     if (d.how == 'tap') {
-      final hit = await phone.tapLabel(d.text);
+      final hit = await _tapShown(d.text);
       return hit.isEmpty ? "I can't find “${d.text}” on the screen anymore." : '👆 Pressed “$hit”';
     }
     if (d.how == 'call') {
@@ -2411,12 +2412,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final verb = (m?.group(1) ?? 'tap').toLowerCase();
     final rest = (m?.group(2) ?? what).trim();
     if (verb == 'scroll') {
-      await phone.gesture(rest.toLowerCase().startsWith('up') ? 'back' : 'next');
+      await _swipe(rest.toLowerCase().startsWith('up') ? 'back' : 'next');
       return '';
     }
     if (verb == 'type' || verb == 'write') {
       if (rest.isEmpty) return '';
-      return await phone.typeText(rest) ? '' : "I couldn't find a box to type in.";
+      return await _typeShown(rest) ? '' : "I couldn't find a box to type in.";
     }
     if (rest.isEmpty) return '';
     // Sending, paying, deleting, posting…: only after his "yes".
@@ -2427,8 +2428,10 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     }
     // The app may still be opening: she looks for a few seconds.
     for (var i = 0; i < 10; i++) {
-      final hit = await phone.tapLabel(rest);
-      if (hit.isNotEmpty) return '';
+      if (await phone.labelSpot(rest) != null) {
+        final hit = await _tapShown(rest);
+        if (hit.isNotEmpty) return '';
+      }
       await Future.delayed(const Duration(milliseconds: 500));
     }
     final seen = (await phone.screenLabels()).take(12).join(', ');
@@ -2543,14 +2546,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
             return '👆 Almost done: ${draft!.confirm} Say "yes", or "no".';
           }
           show('👆 ${s.arg}');
-          final hit = await phone.tapLabel(s.arg);
+          final hit = await _tapShown(s.arg);
           steps.add(hit.isEmpty ? 'tap ${s.arg} (NOT FOUND)' : 'tap $hit');
         case 'type':
           show('⌨️ ${s.arg}');
-          steps.add(await phone.typeText(s.arg) ? 'type ${s.arg}' : 'type (NO BOX)');
+          steps.add(await _typeShown(s.arg) ? 'type ${s.arg}' : 'type (NO BOX)');
         case 'scroll':
           show(s.arg == 'up' ? '⬆️' : '⬇️');
-          await phone.gesture(s.arg == 'up' ? 'back' : 'next');
+          await _swipe(s.arg == 'up' ? 'back' : 'next');
           steps.add('scroll ${s.arg}');
         case 'back':
           show('↩️');
@@ -2659,7 +2662,22 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     return '';
   }
 
-  /// Tiny Yura runs over and pushes the reel, then the swipe happens under her.
+  /// Tiny Yura hops to the button and reaches for it (so he sees what she
+  /// presses), then the real press happens under her hands.
+  Future<String> _tapShown(String label) async {
+    final at = await phone.labelSpot(label);
+    if (at != null) await mini.point(at.x, at.y);
+    return phone.tapLabel(label);
+  }
+
+  /// Same for typing: she runs to the box first.
+  Future<bool> _typeShown(String text) async {
+    final at = await phone.boxSpot();
+    if (at != null) await mini.point(at.x, at.y);
+    return phone.typeText(text);
+  }
+
+  /// Tiny Yura runs over and pushes the reel (or feed, or page), then the swipe happens under her.
   Future<void> _swipe(String kind) async {
     await mini.reel(kind);
     await Future.delayed(Duration(milliseconds: kind == 'next' || kind == 'back' ? 520 : 300));

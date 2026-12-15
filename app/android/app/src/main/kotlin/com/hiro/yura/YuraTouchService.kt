@@ -133,8 +133,37 @@ class YuraTouchService : AccessibilityService() {
      * what she pressed, or "" if nothing matched.
      */
     fun tapLabel(label: String): String {
+        val hit = findLabel(label) ?: return ""
+        var c: AccessibilityNodeInfo? = hit
+        while (c != null && !c.isClickable) c = c.parent
+        val done = if (c != null) c.performAction(AccessibilityNodeInfo.ACTION_CLICK) else false
+        if (!done) {
+            // Not a normal button: a real tap in its middle.
+            val r = android.graphics.Rect()
+            hit.getBoundsInScreen(r)
+            val p = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null)
+        }
+        return words(hit)
+    }
+
+    /** Where a node's middle is on the screen, in dp (tiny Yura's units). */
+    private fun spotOf(n: AccessibilityNodeInfo): Map<String, Double> {
+        val r = android.graphics.Rect()
+        n.getBoundsInScreen(r)
+        val d = resources.displayMetrics.density.toDouble()
+        return mapOf("x" to r.exactCenterX() / d, "y" to r.exactCenterY() / d)
+    }
+
+    /** Where the button with these words is (so tiny Yura can run there first), or null. */
+    fun labelSpot(label: String): Map<String, Double>? = findLabel(label)?.let { spotOf(it) }
+
+    /** Where the message box is, or null. */
+    fun boxSpot(): Map<String, Double>? = messageBox()?.let { spotOf(it) }
+
+    private fun findLabel(label: String): AccessibilityNodeInfo? {
         val want = norm(label)
-        if (want.isEmpty()) return ""
+        if (want.isEmpty()) return null
         var best: AccessibilityNodeInfo? = null
         var bestScore = 0
         walk { n ->
@@ -152,18 +181,7 @@ class YuraTouchService : AccessibilityService() {
                 best = n
             }
         }
-        val hit = best ?: return ""
-        var c: AccessibilityNodeInfo? = hit
-        while (c != null && !c.isClickable) c = c.parent
-        val done = if (c != null) c.performAction(AccessibilityNodeInfo.ACTION_CLICK) else false
-        if (!done) {
-            // Not a normal button: a real tap in its middle.
-            val r = android.graphics.Rect()
-            hit.getBoundsInScreen(r)
-            val p = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
-            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null)
-        }
-        return words(hit)
+        return best
     }
 
     /**

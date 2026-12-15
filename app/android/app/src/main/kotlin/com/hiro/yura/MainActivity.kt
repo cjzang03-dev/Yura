@@ -212,6 +212,8 @@ class MainActivity : FlutterActivity() {
                     }
                     "tapLabel" -> touch(result, "") { it.tapLabel(call.argument<String>("label") ?: "") }
                     "screenText" -> touch(result, "") { it.screenText() }
+                    "labelSpot" -> touch(result, null) { it.labelSpot(call.argument<String>("label") ?: "") }
+                    "boxSpot" -> touch(result, null) { it.boxSpot() }
                     "screenLabels" -> touch(result, listOf<String>()) { it.screenLabels() }
                     "gesture" -> result.success(YuraTouchService.instance?.gesture(call.argument<String>("kind") ?: "") ?: false)
                     "playMusic" -> {

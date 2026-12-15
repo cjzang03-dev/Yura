@@ -128,6 +128,10 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     }
     if (e['mood'] is Map) _mood(Map<String, dynamic>.from(e['mood'] as Map));
     if (e['reel'] is String) _reel(e['reel'] as String);
+    if (e['point'] is Map) {
+      final m = e['point'] as Map;
+      _point((m['x'] as num).toDouble(), (m['y'] as num).toDouble());
+    }
   }
 
   /* ---------- moving around ---------- */
@@ -346,7 +350,9 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     _pushing = true;
     if (_bubbleOpen) await _closeBubble();
     await _syncPosition();
-    final home = Offset(_x, _y);
+    _backHome?.cancel();
+    final home = _pointHome ?? Offset(_x, _y);
+    _pointHome = null;
     try {
       // Touches go through her while she works, so the swipe reaches the video.
       await FlutterOverlayWindow.updateFlag(OverlayFlag.clickThrough);
@@ -371,6 +377,64 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
     } catch (_) {}
     _pushing = false;
     if (kind == 'like') _say('💙', ms: 1200);
+    _idle();
+  }
+
+  /* ---------- pressing buttons for him ---------- */
+
+  Offset? _pointHome; // where she sat before she ran to a button
+  Timer? _backHome;
+  Offset? _ripple; // where her press shows, inside her window
+  int _rippleId = 0;
+  bool _pointing = false;
+
+  /// Tells the main app she's at the button, so the real press happens now.
+  void _there() => unawaited(FlutterOverlayWindow.shareData({'there': true}).catchError((_) => null));
+
+  /// She hops to the button at ([px], [py]) (screen dp), reaches up and
+  /// presses it (a little ripple shows where), then waits a moment there in
+  /// case there's a next step, and hops back to her spot.
+  Future<void> _point(double px, double py) async {
+    _inAppSince = DateTime.now();
+    _dozing = false;
+    if (_kind == 'private' || _hiding || _pushing || _pointing) return _there();
+    _pointing = true;
+    _backHome?.cancel();
+    try {
+      if (_bubbleOpen) await _closeBubble();
+      await _syncPosition();
+      _pointHome ??= Offset(_x, _y);
+      try {
+        // Touches go through her, so she never covers what she presses.
+        await FlutterOverlayWindow.updateFlag(OverlayFlag.clickThrough);
+      } catch (_) {}
+      // The button sits just above her hands (top middle of her window); for
+      // buttons along the bottom (tab bars) she stands on them instead.
+      final tx = px - _w / 2, ty = py + _h - 14 > _sh - 20 ? py - _h + 14 : py - 14;
+      if ((Offset(_x, _y) - Offset(tx, ty)).distance > 8) await _leap(tx, ty, height: 30);
+      await _syncPosition(); // near the top Android keeps her below the status bar
+      setState(() {
+        _pose = 'push';
+        _ripple = Offset((px - _x).clamp(10, _w - 10), (py - _y).clamp(10, _h - 10));
+        _rippleId++;
+      });
+      _there();
+      await Future.delayed(const Duration(milliseconds: 450));
+      if (mounted) setState(() => _pose = 'wave');
+    } finally {
+      _pointing = false;
+    }
+    _backHome = Timer(const Duration(milliseconds: 2600), _goBack);
+  }
+
+  Future<void> _goBack() async {
+    final h = _pointHome;
+    _pointHome = null;
+    if (mounted) setState(() => _ripple = null);
+    if (h != null && !_pushing && !_pointing) await _leap(h.dx, h.dy, height: 50);
+    try {
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+    } catch (_) {}
     _idle();
   }
 
@@ -473,7 +537,7 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
   /* ---------- pose ---------- */
 
   void _idle() {
-    if (!mounted || _moving || _pushing || (_dancing && _told == 'idle')) return;
+    if (!mounted || _moving || _pushing || _pointing || _pointHome != null || (_dancing && _told == 'idle')) return;
     if (DateTime.now().isBefore(_angryUntil)) return;
     final quiet = DateTime.now().difference(_since).inSeconds;
     final p = switch (_told) {
@@ -590,7 +654,8 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       child: SizedBox(
         width: _w,
         height: _h,
-        child: AnimatedBuilder(
+        child: Stack(clipBehavior: Clip.none, children: [
+          Positioned.fill(child: AnimatedBuilder(
           animation: _bob,
           builder: (_, child) {
             final t = _bob.value * 2 * pi;
@@ -639,7 +704,14 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
             if (_pose == 'sleep')
               const Positioned(top: 4, right: 10, child: Text('z z', style: TextStyle(color: Color(0xFFD9C8FF), fontWeight: FontWeight.w700, fontSize: 14))),
           ]),
-        ),
+          )),
+          if (_ripple != null)
+            Positioned(
+              left: _ripple!.dx - 24,
+              top: _ripple!.dy - 24,
+              child: IgnorePointer(child: _PressRipple(key: ValueKey(_rippleId))),
+            ),
+        ]),
       ),
     ));
     if (!_bubbleOpen) return her;
@@ -667,4 +739,32 @@ class _MiniYuraState extends State<MiniYura> with SingleTickerProviderStateMixin
       ]),
     );
   }
+}
+
+/// The ring that shows where tiny Yura pressed: it grows and fades.
+class _PressRipple extends StatelessWidget {
+  const _PressRipple({super.key});
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 650),
+        builder: (_, t, _) => SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Opacity(
+              opacity: (1 - t).clamp(0, 1),
+              child: Container(
+                width: 14 + 34 * t,
+                height: 14 + 34 * t,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color.fromRGBO(110, 168, 255, 0.35 * (1 - t)),
+                  border: Border.all(color: const Color(0xFF6EA8FF), width: 3),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }

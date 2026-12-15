@@ -96,6 +96,25 @@ class Mini {
     } catch (_) {}
   }
 
+  Completer<void>? _arrive;
+
+  /// She says she's at the button (from her 'there' message).
+  void arrived() {
+    if (_arrive?.isCompleted == false) _arrive!.complete();
+  }
+
+  /// Tiny Yura hops to the button at ([x], [y]) (screen dp) and reaches for
+  /// it; returns once she's there (or soon anyway), so the real press
+  /// happens right under her hands.
+  Future<void> point(double x, double y) async {
+    try {
+      if (!await FlutterOverlayWindow.isActive()) return;
+      _arrive = Completer<void>();
+      await FlutterOverlayWindow.shareData({'point': {'x': x, 'y': y}});
+      await _arrive!.future.timeout(const Duration(milliseconds: 1900), onTimeout: () {});
+    } catch (_) {}
+  }
+
   /// A speech bubble over tiny Yura.
   /// [ms]: how long the bubble stays (default: by length).
   Future<void> say(String text, {int? ms}) async {
