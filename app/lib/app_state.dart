@@ -2264,6 +2264,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       _taskStop = true;
       return '⏹️ Stopped.';
     }
+    // Anything else he says while she works guides the task ("no, the second one").
+    if (_taskRunning && text.trim().isNotEmpty) {
+      _taskNotes.add(text.trim());
+      return '👍';
+    }
     // "Tap Reels", "press search": straight to the button (another app on screen).
     if (inBackground) {
       final tap = RegExp(r'^(?:tap|press|click|hit)(?: on)?(?: the)? (.{1,40}?)(?: button| tab| icon)?$').firstMatch(t);
@@ -2454,6 +2459,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   }
 
   bool _taskStop = false, _taskRunning = false;
+  final _taskNotes = <String>[]; // what he says while she works on a task
   static final _noTouchApps = RegExp(r'bank|bnb|\bpay|wallet|upi|mbob|tbank|password|authenticator|keepass|vault|packageinstaller|permissioncontroller', caseSensitive: false);
 
   /// The screen he's looking at, for her brain (never bank or password apps).
@@ -2505,12 +2511,18 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       }
     }
 
-    for (var i = 0; i < 12; i++) {
+    _taskNotes.clear();
+    String? seen; // the screen she already read while waiting for it to change
+    for (var i = 0; i < 15; i++) {
       if (_taskStop) return '⏹️ Stopped.';
       final pkg = await phone.screenApp();
       if (_noTouchApps.hasMatch(pkg)) return "This is a bank, payment or password app: that part is yours to do 🔒";
-      final screen = await phone.screenText();
-      final raw = await think(settings: settings, system: (stable: taskRules, context: ''), history: [(role: 'hiro', text: taskPrompt(goal, launcher.nameOf(pkg) ?? pkg, screen, steps))]);
+      final screen = seen ?? await phone.screenText();
+      seen = null;
+      // What Hiro said while she works ("no, the second one") guides her next step.
+      final guide = _taskNotes.isEmpty ? '' : '\nHIRO JUST SAID (follow this): ${_taskNotes.join(' / ')}';
+      _taskNotes.clear();
+      final raw = await think(settings: settings, system: (stable: taskRules, context: ''), history: [(role: 'hiro', text: '${taskPrompt(goal, launcher.nameOf(pkg) ?? pkg, screen, steps)}$guide')]);
       if (_taskStop) return '⏹️ Stopped.';
       final s = parseStep(raw);
       switch (s.verb) {
@@ -2545,7 +2557,16 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           await phone.globalAction('back');
           steps.add('back');
       }
-      await Future.delayed(const Duration(milliseconds: 900)); // the screen settles
+      // On as soon as the screen changes (up to ~1.6 s), not a fixed wait.
+      for (var w = 0; w < 7; w++) {
+        await Future.delayed(const Duration(milliseconds: 230));
+        final now = await phone.screenText();
+        if (now != screen) {
+          await Future.delayed(const Duration(milliseconds: 200)); // let it finish drawing
+          seen = await phone.screenText();
+          break;
+        }
+      }
     }
     return "I tried for a while but couldn't finish. I got to: ${steps.take(12).join(' → ')}";
   }

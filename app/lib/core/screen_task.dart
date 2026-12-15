@@ -21,6 +21,7 @@ const taskRules = 'You operate Hiro\'s Android phone for him, one step at a time
     'open <app name>\n'
     'done <one short sentence for Hiro: what you did or found>\n'
     'ask <one short question for Hiro, when you need him to choose or something is unclear>\n'
+    '"X icon" lines are buttons without words (named by the app), e.g. "like icon", "search icon": tap them by that name. '
     'Rules: only tap words that are on the screen now. If the goal is reached, answer done. '
     'If stuck after trying, answer done and say what blocked you. Never log in, pay, or change passwords.';
 

@@ -90,8 +90,23 @@ class YuraTouchService : AccessibilityService() {
         return roots.filter { it.packageName?.toString() != "com.hiro.yura" }
     }
 
-    private fun words(n: AccessibilityNodeInfo): String =
-        (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString() ?: "").trim()
+    private fun words(n: AccessibilityNodeInfo): String {
+        val w = (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString() ?: "").trim()
+        return if (w.isNotEmpty() || !n.isClickable) w else iconName(n)
+    }
+
+    /**
+     * A button with no words (an icon: ❤️ 🔍 ➕): its name from the app's own
+     * id, "row_feed_button_like" → "like icon", so she can still press it.
+     */
+    private fun iconName(n: AccessibilityNodeInfo): String {
+        val id = n.viewIdResourceName?.substringAfter('/') ?: return ""
+        val skip = setOf("row", "feed", "button", "btn", "iv", "img", "image", "icon", "ic", "view", "layout", "container",
+            "action", "bar", "tab", "item", "imageview", "textview", "holder", "wrapper", "frame", "main", "id")
+        val parts = id.replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase().split('_', '-', '.')
+            .filter { it.isNotEmpty() && it !in skip && !it.all { c -> c.isDigit() } }
+        return if (parts.isEmpty()) "" else parts.joinToString(" ") + " icon"
+    }
 
     private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
 
