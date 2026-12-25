@@ -3,6 +3,42 @@
 // step, stops when he says "stop", and anything that sends, pays, posts or
 // deletes waits for his "yes".
 
+/// The words a button may go by: "the heart" is the like button, "the plus"
+/// makes a new post… The words he said come first.
+List<String> tapNames(String said) {
+  final x = said.toLowerCase().replaceFirst(RegExp(r'^(?:the|a|that|this|my)\s+'), '').replaceFirst(RegExp(r'\s+(?:button|tab|icon|sign|symbol)$'), '').trim();
+  const alt = {
+    'heart': ['like', 'love'],
+    'heart icon': ['like'],
+    'magnifier': ['search'],
+    'magnifying glass': ['search'],
+    'search icon': ['search'],
+    'plus': ['create', 'new post', 'new', 'add'],
+    '+': ['create', 'new post', 'new', 'add'],
+    'three dots': ['more options', 'more', 'menu', 'options'],
+    'dots': ['more options', 'more', 'menu'],
+    'menu': ['more options', 'more', 'navigation'],
+    'house': ['home'],
+    'messages': ['direct', 'messenger', 'inbox', 'chats', 'message'],
+    'dm': ['direct', 'messenger', 'messages', 'inbox'],
+    'dms': ['direct', 'messenger', 'messages', 'inbox'],
+    'inbox': ['direct', 'messages', 'messenger'],
+    'my profile': ['profile', 'your profile'],
+    'profile': ['your profile', 'account', 'me'],
+    'comments': ['comment'],
+    'bell': ['notifications', 'activity'],
+    'notifications': ['activity', 'bell'],
+    'reel': ['reels'],
+    'shorts': ['short'],
+    'mic': ['voice', 'microphone', 'voice search'],
+    'microphone': ['voice', 'mic', 'voice search'],
+    'camera': ['camera', 'photo'],
+    'arrow': ['back', 'navigate up'],
+    'back arrow': ['back', 'navigate up'],
+  };
+  return {x, ...?alt[x]}.toList();
+}
+
 /// Did he ask about what's on his screen ("what's this?", "read this",
 /// "reply to this post")? Then the words on his screen go to her brain.
 bool asksAboutScreen(String t) => RegExp(

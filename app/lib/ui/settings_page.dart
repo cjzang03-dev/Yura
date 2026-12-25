@@ -650,7 +650,7 @@ class _SettingsPageState extends State<SettingsPage> {
               await _save();
               if (!v) await _phoneOff('usage', '"Usage access" for Yura');
               setState(() {});
-            }),
+            }, sub: 'So she sits in the right place, hides in private apps and knows when reels are on. Only the app\'s name, never what\'s inside.'),
             if (isAndroid && st.appAware)
               FutureBuilder<bool>(
                 future: s.phone.hasUsageAccess(),

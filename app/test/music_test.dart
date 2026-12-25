@@ -228,4 +228,12 @@ void main() {
     expect(matchSongs(all, 'kuzuzangpo').first.title, 'Kuzuzangpo La');
     expect(matchSongs(all, 'arijit').first.title, 'फूल');
   });
+
+  test('how he really says things', () {
+    expect(quickText('stop it, Yura'), 'stop it');
+    expect(playRequest('play the song phool'), 'phool');
+    expect(playRequest('play the music called Phool'), 'phool');
+    expect(playRequest('play music'), 'music');
+    expect(playRequest('play the song'), isNull);
+  });
 }

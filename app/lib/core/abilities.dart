@@ -104,7 +104,9 @@ String? _playOne(String t) {
   if (RegExp(r'^(it|that|this|again|the (?:song|music|track))$|\b(game|games|with me|together|video|videos|reels?|movie|episode|anime|rock paper|quiz|truth or dare|tag|chess|ludo|cards?)\b', caseSensitive: false).hasMatch(q)) return null;
   // "a music", "a song", "any song", "some songs" → any song.
   if (RegExp(r'^(?:a|an|any|some|my|random|nice|good)?\s*(?:music|songs?|tracks?|something|anything)$').hasMatch(q)) return 'music';
-  return q;
+  // "the song Phool", "the music called Phool" → "Phool".
+  final named = q.replaceFirst(RegExp(r'^(?:the |a )?(?:song|music|track)\s+(?:called |named |titled )?'), '').trim();
+  return named.isEmpty ? q : named;
 }
 
 /// Plays the song (or singer) he named from the songs saved on his phone,

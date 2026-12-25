@@ -2260,8 +2260,17 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     final inReels = inBackground && const ['video', 'social'].contains(_appKind);
     final net = netCommand(t);
     if (net != null) return network(net.what, net.on);
+    // "Turn off data and turn on wifi": both, one after the other.
+    final nets = t.split(RegExp(r'\s+(?:and|then|and then)\s+')).map(netCommand).toList();
+    if (nets.length > 1 && nets.every((n) => n != null)) {
+      final said = <String>[];
+      for (final n in nets) {
+        said.add(await network(n!.what, n.on));
+      }
+      return said.where((x) => x.isNotEmpty).join(' ');
+    }
     // "Stop" while she's doing a task in his apps.
-    if (_taskRunning && RegExp(r'^(?:stop|cancel|stop it|enough|wait|leave it)$').hasMatch(t)) {
+    if (_taskRunning && RegExp(r'^(?:(?:no|okay|ok|please|just) )?(?:stop|cancel|stop it|stop that|enough|wait|leave it|never ?mind|forget it)(?: it| now| that| please)?$').hasMatch(t)) {
       _taskStop = true;
       return '⏹️ Stopped.';
     }
@@ -2274,7 +2283,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (inBackground) {
       final tap = RegExp(r'^(?:tap|press|click|hit)(?: on)?(?: the)? (.{1,40}?)(?: button| tab| icon)?$').firstMatch(t);
       if (tap != null) return screenDo('tap ${tap.group(1)}');
-      if (RegExp(r'^scroll (?:down|up)$').hasMatch(t) && !inReels) return screenDo(t);
+      if (RegExp(r'^scroll(?: (?:down|up))?$').hasMatch(t) && !inReels) return screenDo(t == 'scroll' ? 'scroll down' : t);
     }
     // "Read it all": the whole of the message she just read.
     if (_lastRead != null && RegExp(r'^(?:read (?:it|them|the (?:whole )?(?:message|thing|rest))(?: all| again| fully)?|read it all|read all of it|the whole (?:message|thing)|read the rest)$').hasMatch(t)) {
@@ -2287,7 +2296,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       if (RegExp(r'^(stop( scrolling)?|that.?s enough|enough)$').hasMatch(t)) return reel('stop');
       if (RegExp(r'^(scroll( down)?|next( one| reel| video)?|skip( it| this)?|swipe( up)?)$').hasMatch(t)) return reel('next');
       if (RegExp(r'^(go back|back|previous( one)?|scroll up|swipe down)$').hasMatch(t)) return reel('back');
-      if (RegExp(r'^(like( it| this)?|double tap|heart it)$').hasMatch(t)) return reel('like');
+      if (RegExp(r'^(like( it| this| that)?|like (this|the|that) (reel|video|post|one)|double tap|heart it)$').hasMatch(t)) return reel('like');
       if (RegExp(r'^(pause( it)?|play( it)?|resume)$').hasMatch(t)) return reel('pause');
     }
     // Music controls, instantly (any app that's playing).
@@ -2351,6 +2360,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (appAsk != null) {
       final done = await _appAsk(appAsk.kind, appAsk.name);
       if (done != null) return done;
+      // "Open reels" / "go to search" inside an app: not an app, so it's a button there.
+      if (appAsk.kind == 'switch' && inBackground && appAsk.name.isNotEmpty && await phone.touchReady()) {
+        for (final n in tapNames(appAsk.name)) {
+          if (await phone.labelSpot(n) != null) return screenDo('tap $n');
+        }
+      }
     }
     // "Yura, hide" / "Yura, come back": tiny Yura hides until he calls her back.
     if (RegExp(r'^(?:please )?(hide|go hide|hide (?:yourself|tiny yura|now)|disappear|vanish)(?: please)?$').hasMatch(t)) {
@@ -2427,10 +2442,14 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return '👆 ${draft!.confirm} Say "yes", or "no".';
     }
     // The app may still be opening: she looks for a few seconds.
+    // ("The heart" is the like button, "the plus" makes a new post…)
+    final names = tapNames(rest);
     for (var i = 0; i < 10; i++) {
-      if (await phone.labelSpot(rest) != null) {
-        final hit = await _tapShown(rest);
-        if (hit.isNotEmpty) return '';
+      for (final n in names) {
+        if (await phone.labelSpot(n) != null) {
+          final hit = await _tapShown(n);
+          if (hit.isNotEmpty) return '';
+        }
       }
       await Future.delayed(const Duration(milliseconds: 500));
     }

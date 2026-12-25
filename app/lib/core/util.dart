@@ -218,6 +218,7 @@ String quickText(String text) {
   var t = text.toLowerCase().trim().replaceAll(RegExp(r'[“”"]'), '');
   t = t.replaceFirst(RegExp(r"^(?:(?:hey|hi|ok|okay|oi)[\s,.!]+)?(?:yura|eura|ura)\b[\s,.!?]*"), '');
   t = t.replaceAll(RegExp(r'[.!?,]+\s*$'), '').replaceAll(RegExp(r'\s*[,.!?]+\s*'), ' ').trim();
+  t = t.replaceFirst(RegExp(r'\s+(?:yura|eura)$'), ''); // "stop it, Yura"
   return t.replaceFirst(RegExp(r'\s+(?:please|thanks|thank you)$'), '').trim();
 }
 

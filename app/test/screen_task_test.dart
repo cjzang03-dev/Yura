@@ -20,4 +20,11 @@ void main() {
     expect(asksAboutScreen('play some music'), isFalse);
     expect(asksAboutScreen('this is fun'), isFalse);
   });
+
+  test('buttons go by the names he uses', () {
+    expect(tapNames('the heart'), ['heart', 'like', 'love']);
+    expect(tapNames('the plus button'), contains('create'));
+    expect(tapNames('Reels'), ['reels']);
+    expect(tapNames('three dots'), contains('more options'));
+  });
 }
