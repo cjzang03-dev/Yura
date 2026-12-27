@@ -468,6 +468,35 @@ String? reactionKind(String said) {
   return null;
 }
 
+/// "Open Insta and open Reels", "open Instagram and go to reels", "open reels
+/// on Insta", "open Insta reels": an app, then a button in it. Several
+/// readings, best first (which app is real is checked on the phone).
+List<({String app, String button})> appThenButton(String said) {
+  final t = said.trim().toLowerCase().replaceAll(RegExp(r'[.!?,]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final out = <({String app, String button})>[];
+  String clean(String x) => x.replaceFirst(RegExp(r'^(?:the|my)\s+'), '').replaceFirst(RegExp(r'\s+(?:app|application|button|tab|section|page)$'), '').trim();
+  void add(String a, String b) {
+    a = clean(a);
+    b = clean(b);
+    if (a.isNotEmpty && b.isNotEmpty && a.split(' ').length <= 3 && b.split(' ').length <= 4) out.add((app: a, button: b));
+  }
+  final open = r'(?:open|launch|start|go to|take me to|switch to)';
+  // "…and search lofi", "…and message Karma": a bigger task, for her brain.
+  const task = r'(?:search|find|play|type|write|send|message|text|call|reply|like|follow|post|share|watch|look|scroll|upload|delete|comment)\b';
+  final m1 = RegExp('^$open (.+?) (?:and then|then|and|&) (?:(?:open|go to|tap(?: on)?|press|click(?: on)?|show(?: me)?|take me to|go into|into) )?(?!$task)(.+)\$').firstMatch(t);
+  if (m1 != null) add(m1[1]!, m1[2]!);
+  final joined = RegExp(r' (?:and|then|&) ').hasMatch(t);
+  final m2 = joined ? null : RegExp('^(?:open|show me|go to|take me to) (.+?) (?:on|in) (.+)\$').firstMatch(t);
+  if (m2 != null) add(m2[2]!, m2[1]!);
+  if (!joined && m2 == null) {
+    final m3 = RegExp(r'^(?:open|show me|go to) (\S+) (.+)$').firstMatch(t); // "open insta reels"
+    if (m3 != null) add(m3[1]!, m3[2]!);
+    final m4 = RegExp(r'^(?:open|show me|go to) (\S+ \S+) (.+)$').firstMatch(t); // "open youtube music library"
+    if (m4 != null) add(m4[1]!, m4[2]!);
+  }
+  return out;
+}
+
 /// Her own screens by voice: 'chat', 'today', 'settings', 'close' or null.
 String? screenCommand(String t) {
   if (RegExp(r'^(open|show)( me)? (the |our |my )?(chat|chats|conversation|chat history)$').hasMatch(t)) return 'chat';

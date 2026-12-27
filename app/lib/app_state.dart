@@ -1828,6 +1828,48 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     return phone.closeApp(pkg);
   }
 
+  /// The installed app he clearly named ("insta" → Instagram), or null.
+  Future<({String name, String packageName})?> _realApp(String name) async {
+    final app = await launcher.findApp(name);
+    String norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    const short = {'insta': 'instagram', 'ig': 'instagram', 'fb': 'facebook', 'yt': 'youtube', 'wa': 'whatsapp', 'tg': 'telegram', 'messenger': 'messenger'};
+    final want = norm(short[norm(name)] ?? name);
+    if (app == null || want.isEmpty || !(norm(app.name).contains(want) || want.contains(norm(app.name)))) return null;
+    return (name: app.name, packageName: app.packageName);
+  }
+
+  /// "Open Insta and open Reels": opens the app, then (once it's up) presses
+  /// the button. Null when the first part isn't an app on his phone.
+  Future<String?> _openThenTap(String t) async {
+    if (!isAndroid || cameraOn) return null;
+    final whole = appCommand(t);
+    if (whole?.kind == 'switch' && await _realApp(whole!.name) != null) return null; // "open YouTube Music" is one app
+    for (final c in appThenButton(t)) {
+      final app = await _realApp(c.app);
+      if (app == null) continue;
+      final opened = await _appAsk('switch', c.app);
+      if (opened == null || opened.startsWith('Unlock')) return opened; // couldn't open (locked phone)
+      if (!await phone.touchReady()) {
+        return '$opened. To press “${c.button}” for you I need my touch helper: turn it on in Settings → 🔒 Privacy & permissions.';
+      }
+      unawaited(() async {
+        // Old phones take a while to open an app: wait until it's in front.
+        for (var i = 0; i < 16 && await phone.screenApp() != app.packageName; i++) {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+        await Future.delayed(const Duration(milliseconds: 600));
+        final r = await screenDo('tap ${c.button}');
+        if (r.isNotEmpty) {
+          chat.add(ChatItem('note', r));
+          notifyListeners();
+          if (inBackground) unawaited(mini.say(r));
+        }
+      }());
+      return '$opened, then ${c.button} 👆';
+    }
+    return null;
+  }
+
   Future<String?> _appAsk(String kind, String name) async {
     const needTouch = 'I need my touch helper for that: turn on "Yura touch helper" in Settings → 🔒 Privacy & permissions.';
     if (overLock && const ['switch', 'last', 'recents'].contains(kind) && !await unlockPhone()) return 'Unlock your phone first, then I can do that.';
@@ -2406,6 +2448,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       _askScreen(screen);
       return '';
     }
+    // "Open Insta and open Reels": the app, then the button (no brain needed).
+    final combo = await _openThenTap(t);
+    if (combo != null) return combo;
     // Switching and closing apps (instant, no brain).
     final appAsk = isAndroid && !cameraOn ? appCommand(t) : null;
     if (appAsk != null) {
@@ -2493,6 +2538,11 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       return '👆 ${draft!.confirm} Say "yes", or "no".';
     }
     // The app may still be opening: she looks for a few seconds.
+    // "Open Insta and tap Reels" from her brain: the app may still be opening
+    // (old phones are slow), so first wait until it's in front of her.
+    for (var i = 0; i < 16 && await phone.screenApp() == _ownPkg; i++) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
     // ("The heart" is the like button, "the plus" makes a new post…)
     final names = tapNames(rest);
     for (var i = 0; i < 10; i++) {

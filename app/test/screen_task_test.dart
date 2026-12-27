@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yura/core/screen_task.dart';
+import 'package:yura/core/util.dart';
 
 void main() {
   test('one step at a time', () {
@@ -26,5 +27,15 @@ void main() {
     expect(tapNames('the plus button'), contains('create'));
     expect(tapNames('Reels'), ['reels']);
     expect(tapNames('three dots'), contains('more options'));
+  });
+
+  test('"open Insta and open Reels": the app, then the button', () {
+    expect(appThenButton('open insta and open reels'), [(app: 'insta', button: 'reels')]);
+    expect(appThenButton('open instagram and go to the reels tab'), [(app: 'instagram', button: 'reels')]);
+    expect(appThenButton('open insta then reels'), [(app: 'insta', button: 'reels')]);
+    expect(appThenButton('open reels on insta'), [(app: 'insta', button: 'reels')]);
+    expect(appThenButton('open insta reels'), [(app: 'insta', button: 'reels')]);
+    expect(appThenButton('open whatsapp and go to calls'), [(app: 'whatsapp', button: 'calls')]);
+    expect(appThenButton('open youtube and search lofi'), isEmpty); // a bigger task: her brain does it
   });
 }
