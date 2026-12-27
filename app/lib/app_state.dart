@@ -2294,8 +2294,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
       final every = RegExp(r'keep (?:on )?scrolling(?: every (\d+) ?(?:s|sec|secs|seconds)?)?').firstMatch(t);
       if (every != null) return reel('auto ${every.group(1) ?? ''}'.trim());
       if (RegExp(r'^(stop( scrolling)?|that.?s enough|enough)$').hasMatch(t)) return reel('stop');
-      if (RegExp(r'^(scroll( down)?|next( one| reel| video)?|skip( it| this)?|swipe( up)?)$').hasMatch(t)) return reel('next');
-      if (RegExp(r'^(go back|back|previous( one)?|scroll up|swipe down)$').hasMatch(t)) return reel('back');
+      if (RegExp(r'^((go to (the )?)?next( one| reel| video| short)?|scroll( down)?|skip( it| this( one| reel| video)?)?|swipe( up)?)$').hasMatch(t)) return reel('next');
+      if (RegExp(r'^(go back|back|((go )?(back )?to )?(the )?(previous|last)( one| reel| video| short)?|scroll up|swipe down)$').hasMatch(t)) return reel('back');
       if (RegExp(r'^(like( it| this| that)?|like (this|the|that) (reel|video|post|one)|double tap|heart it)$').hasMatch(t)) return reel('like');
       if (RegExp(r'^(pause( it)?|play( it)?|resume)$').hasMatch(t)) return reel('pause');
     }

@@ -209,14 +209,15 @@ String afterName(String heard) {
 /// volume): when she isn't quite sure it was his voice (a loud reel playing),
 /// she still does these. Never for someone who clearly isn't him.
 bool harmlessCommand(String said) => RegExp(
-      r'^(?:scroll(?: down| up)?|next(?: one| reel| video| song)?|skip(?: it| this| song)?|swipe(?: up| down)?|go back|back|previous(?: one| song)?|'
-      r'like(?: it| this)?|double tap|pause(?: it)?|play(?: it)?|resume|stop(?: scrolling)?|enough|that.?s enough|keep (?:on )?scrolling|'
-      r'(?:turn (?:it|the volume) )?(?:volume )?(?:up|down|louder|quieter|softer)|mute|unmute)$',
+      r'^(?:scroll(?: down| up)?|(?:go to (?:the )?)?next(?: one| reel| video| short| song)?|skip(?: it| this| song| this (?:one|reel|video|song))?|swipe(?: up| down)?|go back|back|'
+      r'(?:(?:go )?(?:back )?to )?(?:the )?(?:previous|last)(?: one| reel| video| short| song)?|'
+      r'like(?: it| this| that)?|like (?:this|the|that) (?:reel|video|post|one)|double tap|pause(?: it)?|play(?: it)?|resume|stop(?: scrolling)?|enough|that.?s enough|keep (?:on )?scrolling(?: every \d+ ?(?:s|sec|secs|seconds)?)?|'
+      r'(?:turn (?:it|the volume) )?(?:volume )?(?:up|down|louder|quieter|softer)|make it (?:louder|quieter|softer)|mute|unmute)$',
     ).hasMatch(quickText(said));
 
 String quickText(String text) {
   var t = text.toLowerCase().trim().replaceAll(RegExp(r'[“”"]'), '');
-  t = t.replaceFirst(RegExp(r"^(?:(?:hey|hi|ok|okay|oi)[\s,.!]+)?(?:yura|eura|ura)\b[\s,.!?]*"), '');
+  t = t.replaceFirst(RegExp(r"^(?:(?:hey|hi|ok|okay|oi)[\s,.!]+)?(?:(?:yura|eura|ura)\b[\s,.!?]*)+"), ''); // "Yura, Yura, …" too
   t = t.replaceAll(RegExp(r'[.!?,]+\s*$'), '').replaceAll(RegExp(r'\s*[,.!?]+\s*'), ' ').trim();
   t = t.replaceFirst(RegExp(r'\s+(?:yura|eura)$'), ''); // "stop it, Yura"
   return t.replaceFirst(RegExp(r'\s+(?:please|thanks|thank you)$'), '').trim();

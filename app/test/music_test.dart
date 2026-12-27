@@ -201,7 +201,7 @@ void main() {
     expect(stopCall('Yura, you look great'), isFalse);
   });
   test('small things she does even when unsure it was his voice', () {
-    for (final ok in ['Yura next', 'scroll', 'go back', 'Yura, like it', 'pause', 'volume up', 'keep scrolling', 'stop']) {
+    for (final ok in ['Yura next', 'scroll', 'go back', 'Yura, like it', 'pause', 'volume up', 'keep scrolling', 'stop', 'previous reel', 'go to the previous reel', 'like this reel', 'make it louder', 'keep scrolling every 10 seconds']) {
       expect(harmlessCommand(ok), isTrue, reason: ok);
     }
     for (final no in ['call mom', 'send a message to Dorji', 'open settings', 'turn off only my voice', 'next to the door delete my notes']) {
@@ -231,6 +231,7 @@ void main() {
 
   test('how he really says things', () {
     expect(quickText('stop it, Yura'), 'stop it');
+    expect(quickText('Yura, Yura, are you there'), 'are you there');
     expect(playRequest('play the song phool'), 'phool');
     expect(playRequest('play the music called Phool'), 'phool');
     expect(playRequest('play music'), 'music');
