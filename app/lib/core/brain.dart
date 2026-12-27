@@ -357,6 +357,11 @@ Map<String, dynamic> geminiBody(String model, ({String stable, String context}) 
     },
     'contents': geminiTurns(history),
     'generationConfig': <String, dynamic>{'temperature': 0.9, 'maxOutputTokens': 2048},
+    // Roasts, swearing and blunt talk aren't blocked as "harassment"; real harm still is.
+    'safetySettings': [
+      for (final c in ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_DANGEROUS_CONTENT'])
+        {'category': c, 'threshold': 'BLOCK_ONLY_HIGH'},
+    ],
   };
   if (image != null && (body['contents'] as List).isNotEmpty) {
     final last = (body['contents'] as List).last as Map<String, dynamic>;

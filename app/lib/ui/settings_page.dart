@@ -762,6 +762,17 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.roast = v ?? 'medium';
                 _save();
               }),
+              _switch('🗣️ Free talk', st.freeTalk, (v) {
+                st.freeTalk = v;
+                _save();
+                setState(() {});
+              }, sub: 'Talks like a real friend: blunt, her own opinions, adult topics, no lectures. Phone safety rules stay.'),
+              if (st.freeTalk)
+                _switch('🤬 Swearing', st.swearing, (v) {
+                  st.swearing = v;
+                  _save();
+                  setState(() {});
+                }, sub: 'Casual swearing when the mood fits. Never when you\'re sad.'),
               _sub('📝 Your rules for Yura'),
               _note('She always follows these. You can also just tell her, e.g. "stop using emojis".'),
               for (final (i, r) in st.rules.indexed)
