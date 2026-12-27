@@ -198,7 +198,8 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
       } on BrainError catch (e) {
         if (!recoverable.contains(e.kind)) rethrow;
         last = e;
-        if (e.kind == 'quota' && e.retryAfter != null && e.retryAfter! <= const Duration(seconds: 20) && round == 0) {
+        final perDay = e.message.contains('per day'); // the day's limit, whatever the retry says
+        if (e.kind == 'quota' && !perDay && e.retryAfter != null && e.retryAfter! <= const Duration(seconds: 20) && round == 0) {
           await Future.delayed(e.retryAfter! + const Duration(milliseconds: 300)); // just "slow down"
           continue;
         }
@@ -210,7 +211,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
             _modelCache = null; // the list may be old: fetch a fresh one
           case 'quota':
             quotaNotes.add(e.message);
-            _resting[m] = e.retryAfter != null && e.retryAfter! < const Duration(minutes: 10) ? DateTime.now().add(e.retryAfter!) : _nextQuotaReset(DateTime.now());
+            _resting[m] = !perDay && e.retryAfter != null && e.retryAfter! < const Duration(minutes: 10) ? DateTime.now().add(e.retryAfter!) : _nextQuotaReset(DateTime.now());
           default: // busy, empty, slow
             _resting[m] = DateTime.now().add(const Duration(minutes: 10));
         }
@@ -248,7 +249,7 @@ Future<String> _geminiAuto(Settings settings, ({String stable, String context}) 
   final err = last ?? BrainError('busy', 'all models are resting');
   if (err.kind == 'quota') {
     final wait = err.retryAfter;
-    geminiOutUntil = wait != null && wait < const Duration(minutes: 10) ? DateTime.now().add(wait) : _nextQuotaReset(DateTime.now());
+    geminiOutUntil = !err.message.contains('per day') && wait != null && wait < const Duration(minutes: 10) ? DateTime.now().add(wait) : _nextQuotaReset(DateTime.now());
     throw BrainError('quota', '${quotaNotes.join(' | ')} · sent today: ${usageToday.entries.map((e) => '${e.key} ${e.value}').join(', ')}', err.retryAfter);
   }
   if (err.kind == 'model') {

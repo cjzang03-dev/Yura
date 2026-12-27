@@ -126,6 +126,8 @@ class RealVoice {
       if (res.statusCode != 200) {
         String msg = 'HTTP ${res.statusCode}';
         Duration? wait;
+        // Google names the limit: "…PerDay…" is the day's lines, "…PerMinute…" just too fast.
+        final daily = utf8.decode(res.bodyBytes, allowMalformed: true).contains('PerDay');
         try {
           final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           msg = '${j['error']?['message'] ?? msg}';
@@ -135,7 +137,7 @@ class RealVoice {
         if (res.statusCode == 429) {
           // Too fast (a few lines a minute): rest just as long as Google says.
           // The day's lines used up: rest until Google's new day (~2 pm Bhutan).
-          _restUntil = wait != null && wait < const Duration(minutes: 10) ? DateTime.now().add(wait + const Duration(seconds: 1)) : nextQuotaReset(DateTime.now());
+          _restUntil = !daily && wait != null && wait < const Duration(minutes: 10) ? DateTime.now().add(wait + const Duration(seconds: 1)) : nextQuotaReset(DateTime.now());
         } else if (res.statusCode == 404 || msg.toLowerCase().contains('no longer available')) {
           s.ttsModel = ''; // pick another next time
         } else {
