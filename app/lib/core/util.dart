@@ -468,6 +468,32 @@ String? reactionKind(String said) {
   return null;
 }
 
+/// What people call apps → the app's real name ("insta" → instagram).
+String appNickname(String name) {
+  final n = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  const nick = {
+    'insta': 'instagram', 'ig': 'instagram', 'gram': 'instagram',
+    'fb': 'facebook', 'face book': 'facebook',
+    'yt': 'youtube', 'you tube': 'youtube', 'yt music': 'youtube music', 'ytm': 'youtube music',
+    'wa': 'whatsapp', 'whats app': 'whatsapp', 'watsapp': 'whatsapp', 'watts up': 'whatsapp', 'whatsup': 'whatsapp',
+    'tg': 'telegram', 'tele': 'telegram',
+    'tik tok': 'tiktok', 'tick tock': 'tiktok', 'tiktok lite': 'tiktok lite',
+    'snap': 'snapchat', 'snap chat': 'snapchat',
+    'x': 'x', 'twitter': 'x',
+    'mail': 'gmail', 'email': 'gmail', 'g mail': 'gmail',
+    'map': 'maps', 'google map': 'maps', 'google maps': 'maps',
+    'browser': 'chrome', 'google chrome': 'chrome',
+    'play store': 'play store', 'playstore': 'play store', 'store': 'play store',
+    'camera app': 'camera', 'gallery': 'gallery', 'photos': 'photos', 'settings app': 'settings',
+    'calculator': 'calculator', 'calc': 'calculator', 'clock': 'clock', 'alarm clock': 'clock',
+    'netflix': 'netflix', 'spotify': 'spotify', 'messenger': 'messenger', 'fb messenger': 'messenger',
+    'chatgpt': 'chatgpt', 'chat gpt': 'chatgpt', 'gemini': 'gemini', 'wechat': 'wechat', 'we chat': 'wechat',
+    'linkedin': 'linkedin', 'linked in': 'linkedin', 'pinterest': 'pinterest', 'discord': 'discord', 'reddit': 'reddit',
+    'capcut': 'capcut', 'cap cut': 'capcut', 'canva': 'canva', 'threads': 'threads',
+  };
+  return nick[n] ?? n;
+}
+
 /// "Open Insta and open Reels", "open Instagram and go to reels", "open reels
 /// on Insta", "open Insta reels": an app, then a button in it. Several
 /// readings, best first (which app is real is checked on the phone).

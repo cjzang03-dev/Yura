@@ -38,4 +38,18 @@ void main() {
     expect(appThenButton('open whatsapp and go to calls'), [(app: 'whatsapp', button: 'calls')]);
     expect(appThenButton('open youtube and search lofi'), isEmpty); // a bigger task: her brain does it
   });
+
+  test('every app, by the names people use', () {
+    expect(appNickname('insta'), 'instagram');
+    expect(appNickname('FB'), 'facebook');
+    expect(appNickname('tik tok'), 'tiktok');
+    expect(appNickname('whats app'), 'whatsapp');
+    expect(appNickname('YouTube'), 'youtube');
+    expect(appThenButton('open youtube shorts'), [(app: 'youtube', button: 'shorts')]);
+    expect(appThenButton('open whatsapp and go to status'), [(app: 'whatsapp', button: 'status')]);
+    expect(appThenButton('open facebook and open marketplace'), [(app: 'facebook', button: 'marketplace')]);
+    expect(appThenButton('open spotify and go to your library'), [(app: 'spotify', button: 'your library')]);
+    expect(tapNames('status'), contains('updates')); // WhatsApp renamed Status to Updates
+    expect(tapNames('library'), contains('you')); // YouTube's library is now "You"
+  });
 }

@@ -9,6 +9,7 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'settings.dart';
+import 'util.dart' show appNickname;
 
 const webApps = {
   'youtube': 'https://www.youtube.com',
@@ -106,7 +107,7 @@ class Launcher {
 
   /// Best match for an app name among installed apps (Android).
   Future<AppInfo?> findApp(String name) async {
-    final want = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    final want = appNickname(name).replaceAll(RegExp(r'\s+'), ''); // "insta" → instagram, "fb" → facebook
     if (want.isEmpty) return null;
     final apps = await installedApps();
     String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), '');

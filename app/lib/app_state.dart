@@ -1830,10 +1830,12 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /// The installed app he clearly named ("insta" → Instagram), or null.
   Future<({String name, String packageName})?> _realApp(String name) async {
-    final app = await launcher.findApp(name);
+    final real = appNickname(name);
+    final app = await launcher.findApp(real);
     String norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-    const short = {'insta': 'instagram', 'ig': 'instagram', 'fb': 'facebook', 'yt': 'youtube', 'wa': 'whatsapp', 'tg': 'telegram', 'messenger': 'messenger'};
-    final want = norm(short[norm(name)] ?? name);
+    final want = norm(real);
+    // A one-letter name (X) must be the whole name, not a letter inside another.
+    if (app != null && want.length < 3 && norm(app.name) != want) return null;
     if (app == null || want.isEmpty || !(norm(app.name).contains(want) || want.contains(norm(app.name)))) return null;
     return (name: app.name, packageName: app.packageName);
   }
@@ -1875,12 +1877,9 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     if (overLock && const ['switch', 'last', 'recents'].contains(kind) && !await unlockPhone()) return 'Unlock your phone first, then I can do that.';
     switch (kind) {
       case 'switch':
-        final app = await launcher.findApp(name);
         // Only a clear app name (not just a word hidden in some package name).
-        String norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-        const short = {'insta': 'instagram', 'ig': 'instagram', 'fb': 'facebook', 'yt': 'youtube', 'wa': 'whatsapp', 'tg': 'telegram', 'messenger': 'messenger'};
-        final want = norm(short[norm(name)] ?? name);
-        if (app == null || want.isEmpty || !(norm(app.name).contains(want) || want.contains(norm(app.name)))) return null; // not an app: her brain takes it
+        final app = await _realApp(name);
+        if (app == null) return null; // not an app: her brain takes it
         final before = _frontApp;
         if (!await launcher.openPackage(app.packageName)) return null;
         _opened(app.packageName);
