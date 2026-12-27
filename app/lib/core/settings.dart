@@ -46,7 +46,6 @@ class Settings {
   bool festive = true;
   // personality
   String roast = 'medium';
-  bool swearing = true; // casual swearing when the mood fits
   String glow = 'purple';
   String outfit = 'auto'; // auto: kira on special days · kira · usual
   String theme = 'dark'; // always dark (Hiro's choice)
@@ -81,7 +80,7 @@ class Settings {
         'model': model, 'brain': brain, 'claudeModel': claudeModel, 'effort': effort,
         'voice': voice, 'rate': rate, 'pitch': pitch, 'listen': listen, 'captions': captions, 'voiceout': voiceout, 'handsFree': handsFree, 'cameraComments': cameraComments, 'onlyMyVoice': onlyMyVoice, 'tellMessages': tellMessages, 'readMessages': readMessages, 'lockYura': lockYura,
         'realVoice': realVoice, 'realVoiceName': realVoiceName, 'ttsModel': ttsModel, 'groqVoice': groqVoice, 'groqSounds': groqSounds, 'birthday': birthday, 'festive': festive,
-        'roast': roast, 'swearing': swearing, 'glow': glow, 'outfit': outfit,
+        'roast': roast, 'glow': glow, 'outfit': outfit,
         'theme': theme, 'wordsOnScreen': wordsOnScreen, 'phoneToo': phoneToo, 'nightWrap': nightWrap, 'musicApp': musicApp, 'morningBrief': morningBrief, 'scrollEvery': scrollEvery, 'rules': rules, 'wishlist': wishlist,
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'fx': fx, 'city': city, 'lat': lat, 'lon': lon, 'routine': routine, 'followLocation': followLocation,
@@ -114,7 +113,6 @@ class Settings {
     birthday = j['birthday'] ?? birthday;
     festive = j['festive'] ?? festive;
     roast = j['roast'] ?? roast;
-    swearing = j['swearing'] ?? swearing;
     // Always purple and always dark now, whatever an old save says.
     wordsOnScreen = j['wordsOnScreen'] ?? wordsOnScreen;
     phoneToo = j['phoneToo'] ?? phoneToo;

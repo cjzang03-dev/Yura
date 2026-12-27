@@ -394,10 +394,6 @@ final List<Ability> abilities = [
     ctx.settings.roast = v;
     return Note('⚙️ Roast level → ${_roastNames[v]}');
   }),
-  Ability('set swear', '[[set swear=on|off]]', 'casual swearing ("you can swear" / "stop swearing")', (v, ctx) {
-    ctx.settings.swearing = _on(v);
-    return Note('⚙️ Swearing ${ctx.settings.swearing ? 'on' : 'off'}');
-  }),
   Ability('set effects', '[[set effects=on|light|off]]', 'weather effects', (v, ctx) {
     if (!['on', 'light', 'off'].contains(v)) return null;
     ctx.settings.fx = v;
