@@ -763,7 +763,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 st.roast = v ?? 'medium';
                 _save();
               }),
-              _note('🗣️ She always talks like a real friend: blunt, her own opinions, grown-up topics, no lectures, and she swears when the moment fits (never when you\'re sad or it\'s serious). Phone safety rules stay.'),
+              _note('🗣️ No filter: she says what she really thinks about anything, no lectures, and swears freely, no holding back. Phone safety rules stay.'),
               _sub('📝 Your rules for Yura'),
               _note('She always follows these. You can also just tell her, e.g. "stop using emojis".'),
               for (final (i, r) in st.rules.indexed)

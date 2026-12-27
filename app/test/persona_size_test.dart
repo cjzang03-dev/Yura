@@ -26,7 +26,7 @@ void main() {
     expect(stable('write a caption for my insta post'), contains('SOCIAL MEDIA HELPER'));
     expect(stable(''), contains('COOKING HELPER')); // unknown talk: everything
     expect(chat, contains('FREE TALK (this is who you are, always)')); // her personality, no switch
-    expect(chat, contains('You swear; it')); // swearing too, by the situation
+    expect(chat, contains('You swear freely')); // swearing too, by the situation
     expect(chat.length, lessThan(stable('').length - 3000));
   });
 }
