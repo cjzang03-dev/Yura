@@ -469,7 +469,8 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   /// voice counts. Without it: 25 s, and only with Yura on screen (videos in
   /// other apps would set her off).
   bool get openTalk {
-    final last = DateTime.fromMillisecondsSinceEpoch(max(_sayAt.millisecondsSinceEpoch, _lastActive));
+    // (From when she FINISHED talking: a long answer mustn't use up the time.)
+    final last = DateTime.fromMillisecondsSinceEpoch([_sayAt.millisecondsSinceEpoch, _saidEndAt.millisecondsSinceEpoch, _lastActive].reduce(max));
     final since = DateTime.now().difference(last);
     if (cameraOn && !inBackground) return since < const Duration(seconds: 90);
     if (mode == 'dnd' || locked) return false;
@@ -815,6 +816,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     locked = settings.pinHash != null;
     voice.onWord = () => word.value++;
     voice.onSpeaking = (v) {
+      if (!v) _saidEndAt = DateTime.now();
       speaking = v || _saying;
       if (!listening) unawaited(songPlayer.duck(speaking)); // her music goes quiet while she talks
       notifyListeners();
@@ -1508,6 +1510,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
     } finally {
       if (my == _sayToken) {
         _saying = false;
+        _saidEndAt = DateTime.now();
         _talkMood = '';
         speaking = false;
         notifyListeners();
@@ -2004,6 +2007,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
 
   /* ---------- watchdog: she never stays deaf ---------- */
   DateTime _sayAt = DateTime(2000);
+  DateTime _saidEndAt = DateTime(2000); // when she last finished talking
   DateTime? _busySince;
 
   /// Every 15 s: anything stuck that would stop her hearing "Hey Yura" is put right.

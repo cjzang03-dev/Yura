@@ -230,10 +230,20 @@ class NameEar {
     } catch (_) {}
   }
 
+  /// For tests: sound as if from the microphone.
+  void hearForTest(Uint8List pcm) => _onSound(pcm);
+
+  bool _wasBusy = false;
+  double _floorBefore = -50;
+
   void _onSound(Uint8List pcm) {
     lastSound = DateTime.now();
+    final nowBusy = busy();
+    if (nowBusy && !_wasBusy) _floorBefore = _bursts.floor; // the room before she talked
+    if (!nowBusy && _wasBusy) afterBusy();
+    _wasBusy = nowBusy;
     final bursts = _bursts.add(pcm);
-    if (busy()) {
+    if (nowBusy) {
       // While she talks he can still cut in with "Yura, stop" (her own
       // words never count for anything else).
       if (onStop != null && (talking?.call() ?? false)) {
@@ -246,6 +256,15 @@ class NameEar {
     for (final b in bursts) {
       unawaited(_check(b));
     }
+  }
+
+  /// She stopped talking (or listening): her own voice was heard as "the
+  /// room", which would make her deaf to him for a while. Back to how quiet
+  /// the room really was, and nothing of her voice is left over.
+  void afterBusy() {
+    _bursts.reset();
+    _bursts.floor = min(_bursts.floor, _floorBefore);
+    _bursts.loudest = _bursts.floor;
   }
 
   Future<void> _checkStop(Uint8List pcm) async {

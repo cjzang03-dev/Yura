@@ -180,13 +180,15 @@ class _YuraViewState extends State<YuraView> with TickerProviderStateMixin {
       }
       final c = _loop!;
       if (c.value.isInitialized && !_loopOn) {
-        _loopOn = true;
+        setState(() => _loopOn = true);
         c.seekTo(Duration.zero).then((_) => c.play());
       }
     } else if (_loopOn) {
-      _loopOn = false;
+      // Fade the talking video away first (a rebuild, or its last frame would
+      // stay on top of her: frozen mid-gesture), then pause it.
+      setState(() => _loopOn = false);
       final c = _loop;
-      Future.delayed(const Duration(milliseconds: 300), () {
+      Future.delayed(const Duration(milliseconds: 350), () {
         if (!_loopOn) c?.pause();
       });
     }

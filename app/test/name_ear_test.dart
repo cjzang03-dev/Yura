@@ -85,4 +85,20 @@ void main() {
     expect(talkedToHer('Okay okay'), isFalse);
     expect(talkedToHer('Wow'), isFalse);
   });
+
+  test('right after she talks a long answer, a soft "Yura" is still heard', () async {
+    var talking = true;
+    final heard = <String>[];
+    final ear = NameEar(check: (_) async => 'Yura', hasName: (t) => t.contains('Yura'), found: heard.add, busy: () => talking);
+    ear.hearForTest(sound(1000, 0)); // the quiet room
+    for (var i = 0; i < 20; i++) {
+      ear.hearForTest(sound(500, 0.5, seed: i)); // her own loud voice for 10 s
+    }
+    talking = false;
+    ear.hearForTest(sound(300, 0));
+    ear.hearForTest(sound(900, 0.06)); // him, softly, from across the room
+    ear.hearForTest(sound(1000, 0));
+    await Future.delayed(const Duration(milliseconds: 50));
+    expect(heard, ['Yura']);
+  });
 }
