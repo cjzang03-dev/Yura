@@ -25,6 +25,7 @@ void main() {
     expect(stable('what is the news today'), contains('NEWS AND RESEARCH'));
     expect(stable('write a caption for my insta post'), contains('SOCIAL MEDIA HELPER'));
     expect(stable(''), contains('COOKING HELPER')); // unknown talk: everything
+    expect(chat, contains('FREE TALK (this is who you are, always)')); // her personality, no switch
     expect(chat.length, lessThan(stable('').length - 3000));
   });
 }

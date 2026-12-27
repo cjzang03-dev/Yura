@@ -145,15 +145,13 @@ Done, Boss! All set.''';
     expect(ctx.camera, 'close');
   });
 
-  test('free talk and swearing switch by voice and are saved', () async {
+  test('swearing switches by voice and is saved', () async {
     final ctx = FakeCtx();
-    expect(ctx.settings.freeTalk, isTrue);
+    expect(ctx.settings.swearing, isTrue);
     await runAbilities(parseReply('[[set swear=off]]\nFine, clean words only.').actions, ctx);
     expect(ctx.settings.swearing, isFalse);
-    await runAbilities(parseReply('[[set free=off]]\nOkay, polite me.').actions, ctx);
-    expect(ctx.settings.freeTalk, isFalse);
     final back = Settings()..fromJson(ctx.settings.toJson());
-    expect([back.freeTalk, back.swearing], [false, false]);
+    expect(back.swearing, isFalse);
   });
 
   test('her brain can switch back and close apps', () async {
