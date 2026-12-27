@@ -551,6 +551,7 @@ class _SettingsPageState extends State<SettingsPage> {
               '${refusedToday > 0 ? ' Tried but Google said no: $refusedToday (when one model is used up she tries the next, so one message can count several times).' : ''}'
               ' Google\'s free day restarts about 1–2 pm Bhutan time; Groq\'s limits refill through the day.',
             ),
+            _note('🗣️ Natural voice: ${s.voiceStatus()}. Short lines she says often are kept on the phone, so they don\'t use the free limit again.'),
             const SizedBox(height: 6),
             const SizedBox(height: 6),
             _note(st.pinHash != null

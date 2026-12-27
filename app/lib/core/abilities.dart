@@ -632,7 +632,22 @@ final List<Ability> abilities = [
   }),
 ];
 
-String abilityGuide() => abilities.map((a) => '${a.line}   (${a.about})').join('\n');
+/// Her abilities for the brain. With [topics] (what the talk is about), the
+/// ones for cooking, money/habits/focus and changing her settings are only
+/// listed when the talk is about them, so each message is smaller.
+String abilityGuide([String topics = '']) {
+  final t = topics.toLowerCase();
+  bool listed(Ability a) {
+    if (t.isEmpty) return true;
+    if (a.id.startsWith('cook ')) return RegExp(r'cook|recipe|dish|next|step|done|ready|repeat|kitchen|food').hasMatch(t);
+    if (RegExp(r'^(spend|habit|focus) ').hasMatch(a.id)) return RegExp(r'spen[dt]|paid|money|\bnu\b|budget|habit|streak|water|workout|gym|exercise|read|focus|pomodoro|study|done|finished|undo|remove|delete|stop').hasMatch(t);
+    if (a.id.startsWith('set ')) {
+      return RegExp(r'\b(set|turn|switch|change|make|stop|start|enable|disable|on|off|speed|slow|slower|fast|faster|voice|pitch|deep|high|roast|swear|polite|free|filter|brief|tiny|hey yura|hands|city|weather|effects|snow|rain|outfit|kira|dress|location|words|caption|scroll|music app|spotify|wrap|messages|lock|screen|again|go easy|savage|mercy|quiet|talk|speak|silent|text only)\b').hasMatch(t);
+    }
+    return true;
+  }
+  return abilities.where(listed).map((a) => '${a.line}   (${a.about})').join('\n');
+}
 
 Future<List<Note>> runAbilities(List<({String id, String value})> actions, AbilityContext ctx) async {
   final notes = <Note>[];

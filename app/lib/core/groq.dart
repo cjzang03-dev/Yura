@@ -411,6 +411,7 @@ class GroqVoice {
   DateTime? _restUntil;
   String lastProblem = '';
   bool get resting => _restUntil != null && DateTime.now().isBefore(_restUntil!);
+  DateTime? get restUntil => resting ? _restUntil : null;
 
   static List<String> pieces(String text, {int max = 200}) {
     final out = <String>[];

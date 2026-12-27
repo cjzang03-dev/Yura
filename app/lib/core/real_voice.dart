@@ -96,6 +96,7 @@ class RealVoice {
   bool _style = true; // send her mood as a separate instruction
 
   bool get resting => _restUntil != null && DateTime.now().isBefore(_restUntil!);
+  DateTime? get restUntil => resting ? _restUntil : null;
 
   /// WAV bytes, or null (no key, limit reached, offline, error) → phone voice.
   Future<Uint8List?> make(Settings s, String text, String mood) async {
@@ -124,12 +125,17 @@ class RealVoice {
       }
       if (res.statusCode != 200) {
         String msg = 'HTTP ${res.statusCode}';
+        Duration? wait;
         try {
-          msg = '${jsonDecode(utf8.decode(res.bodyBytes))['error']?['message'] ?? msg}';
+          final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          msg = '${j['error']?['message'] ?? msg}';
+          wait = retryDelayOf(j);
         } catch (_) {}
         lastProblem = msg;
         if (res.statusCode == 429) {
-          _restUntil = DateTime.now().add(const Duration(hours: 1));
+          // Too fast (a few lines a minute): rest just as long as Google says.
+          // The day's lines used up: rest until Google's new day (~2 pm Bhutan).
+          _restUntil = wait != null && wait < const Duration(minutes: 10) ? DateTime.now().add(wait + const Duration(seconds: 1)) : nextQuotaReset(DateTime.now());
         } else if (res.statusCode == 404 || msg.toLowerCase().contains('no longer available')) {
           s.ttsModel = ''; // pick another next time
         } else {

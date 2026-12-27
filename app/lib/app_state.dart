@@ -29,6 +29,7 @@ import 'core/voice_id.dart';
 import 'core/voice_match.dart';
 import 'core/her_day.dart';
 import 'core/screen_task.dart';
+import 'core/voice_cache.dart';
 import 'core/news.dart';
 import 'core/device.dart';
 import 'core/extras.dart';
@@ -1138,6 +1139,15 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         outfit: outfitText(sceneNow),
         lastTalked: _lastTalked(),
         recentLines: _recentYura(),
+        // Only the parts of her instructions this talk needs (smaller = more free answers a day).
+        topics: [
+          text,
+          ...chat.where((c) => c.role == 'hiro').toList().reversed.take(4).map((c) => c.text),
+          mode,
+          if (activity.on) activity.kind,
+          if (extras.tracker.session != null) 'focus',
+          if (news.isNotEmpty) 'news',
+        ].join(' '),
         note: (herDay.isEmpty ? '' : 'YOUR OWN DAY (your life in the phone; mention only if it fits): today you ${herDay.join('; then you ')}. ') +
             (screen.isEmpty ? '' : '$screen\n') +
             (inbox.isEmpty ? '' : '$inbox\n') +
@@ -1364,6 +1374,28 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
   int _sayToken = 0;
   bool _toldVoiceRest = false;
 
+  /// For Settings: is her natural voice free to use right now?
+  String voiceStatus() {
+    final g = settings.groqKey.isEmpty ? null : groqVoice.restUntil, r = settings.key.isEmpty ? null : realVoice.restUntil;
+    String at(DateTime t) => DateFormat('h:mm a').format(t);
+    final parts = [
+      if (settings.groqKey.isNotEmpty) 'Groq voice ${g == null ? 'ready ✓' : 'resting until ${at(g)}'}',
+      if (settings.key.isNotEmpty) 'Google voice ${r == null ? 'ready ✓' : 'resting until ${at(r)}'}',
+    ];
+    return parts.isEmpty ? 'no key yet' : parts.join(' · ');
+  }
+
+  /// When her natural voice is back ("back at 2:05 pm"), or ''.
+  String voiceBackText() {
+    final times = [if (settings.groqKey.isNotEmpty) groqVoice.restUntil, if (settings.key.isNotEmpty) realVoice.restUntil].whereType<DateTime>().toList()..sort();
+    if (times.isEmpty) return '';
+    final at = times.first;
+    final mins = at.difference(DateTime.now()).inMinutes;
+    return mins < 2 ? 'It should be back in a minute.' : 'It should be back ${mins < 60 ? 'in about $mins minutes' : 'around ${DateFormat('h:mm a').format(at)}'}.';
+  }
+  /// Short lines in her natural voice, kept so they cost no free voice limit next time.
+  final _voiceCache = VoiceCache(() async => Directory('${(await getApplicationSupportDirectory()).path}/voice_cache'));
+
   bool _saying = false; // between her sentences she's still "talking"
   SpeechFeed? _liveFeed; // her voice while the reply is still being written
 
@@ -1410,9 +1442,24 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
         // Groq's natural voice first (it answers in about a second), Google's
         // when it rests (slower, a few seconds), the phone voice last.
         // Singing: Google's voice first (it can carry a tune).
-        Future<Uint8List?> make(int i) async => mood == 'sing'
-            ? await realVoice.make(settings, pronounce(feed.parts[i]), mood) ?? await groqVoice.make(settings, pronounce(feed.parts[i]), mood)
-            : await groqVoice.make(settings, pronounce(feed.parts[i]), mood) ?? await realVoice.make(settings, pronounce(feed.parts[i]), mood);
+        final who = '${settings.groqVoice}/${settings.realVoiceName}';
+        Future<Uint8List?> make(int i) async {
+          final text = pronounce(feed.parts[i]);
+          final kept = await _voiceCache.get(who, mood, text);
+          if (kept != null) return kept;
+          final wav = mood == 'sing'
+              ? await realVoice.make(settings, text, mood) ?? await groqVoice.make(settings, text, mood)
+              : await groqVoice.make(settings, text, mood) ?? await realVoice.make(settings, text, mood);
+          if (wav != null) {
+            unawaited(_voiceCache.put(who, mood, text, wav));
+            if (_toldVoiceRest) {
+              // Her free voice limit refilled: tell him once.
+              _toldVoiceRest = false;
+              chat.add(ChatItem('note', 'My natural voice is back 💙 (the free limit refilled).', soft: true));
+            }
+          }
+          return wav;
+        }
         var i = 0;
         Future<Uint8List?>? next = make(0);
         while (true) {
@@ -1444,7 +1491,7 @@ class YuraState extends ChangeNotifier with WidgetsBindingObserver implements Ab
           chat.add(g.contains('terms')
               ? ChatItem('note', "My Groq voice needs one tap from you first: open the Groq page below, sign in and accept the voice's terms. Using the phone voice for now.",
                   url: 'https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english', button: 'Accept Groq voice terms ↗', soft: true)
-              : ChatItem('note', 'My natural voices are resting (free daily limit). Using the phone voice for now.${g.isEmpty ? '' : ' (Groq: ${groqVoice.lastProblem.length > 120 ? groqVoice.lastProblem.substring(0, 120) : groqVoice.lastProblem})'}', soft: true));
+              : ChatItem('note', 'My natural voices are resting (free limit used up). Using the phone voice for now. ${voiceBackText()} I\'ll tell you when it\'s back.', soft: true));
           notifyListeners();
         }
         // The phone voice says what's left (once the whole reply is in).

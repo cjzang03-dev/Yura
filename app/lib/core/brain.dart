@@ -61,6 +61,9 @@ Future<String> think({
   // Fresh facts need a web search (Gemini's Google Search; Groq's web search
   // if Gemini is out). Everyday chat goes to Groq first, to save Gemini.
   final lookUp = audio == null && wantsSearch(said) && !system.context.contains("TODAY'S HEADLINES");
+  // Plain news with the feeds down: one Google search at most, never Groq's
+  // web search (it eats a whole day of Groq's free words in a few answers).
+  final plainNews = wantsNews(said);
   final order = audio != null
       ? ['gemini']
       : image != null
@@ -68,7 +71,7 @@ Future<String> think({
       : settings.brain == 'claude'
       ? ['claude', 'gemini', 'groq']
       : lookUp
-      ? ['gemini', 'groqsearch', 'groq', 'claude']
+      ? ['gemini', if (!plainNews) 'groqsearch', 'groq', 'claude']
       : ['groq', 'gemini', 'claude'];
   final usable = order
       .where((b) => switch (b) {
@@ -149,7 +152,10 @@ Future<List<String>> _models(String key) async {
 }
 
 /// Free daily limits reset at midnight Pacific time (about 08:00 UTC).
-DateTime _nextQuotaReset(DateTime now) {
+DateTime _nextQuotaReset(DateTime now) => nextQuotaReset(now);
+
+/// When Google's free day starts again (midnight Pacific, about 2 pm in Bhutan).
+DateTime nextQuotaReset(DateTime now) {
   final u = now.toUtc();
   var reset = DateTime.utc(u.year, u.month, u.day, 8);
   if (!reset.isAfter(u)) reset = reset.add(const Duration(days: 1));
@@ -511,7 +517,10 @@ Future<void> _countUse(String model, {bool answered = true}) async {
   } catch (_) {}
 }
 
-Duration? _retryDelay(Map<String, dynamic> data) {
+Duration? _retryDelay(Map<String, dynamic> data) => retryDelayOf(data);
+
+/// How long Google says to wait ("retryDelay": "23s"), or null.
+Duration? retryDelayOf(Map<String, dynamic> data) {
   for (final d in (data['error']?['details'] as List? ?? const [])) {
     final v = d is Map ? d['retryDelay'] : null;
     final secs = double.tryParse('${v ?? ''}'.replaceAll('s', ''));
